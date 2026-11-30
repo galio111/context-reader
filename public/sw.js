@@ -157,7 +157,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Private tasks and login responses are always served by the network.
-  if (/^\/(?:api\/)?todo(?:\/|$)/.test(url.pathname)) return;
+  if (/^\/(?:api\/)?todo(?:\/|$)/.test(url.pathname) || /^\/(?:api\/)?research(?:\/|$)/.test(url.pathname)) return;
 
   if (url.pathname === "/api/public-articles") {
     event.respondWith(cachedPublicCatalogue(request));

@@ -5,7 +5,7 @@ import { getLearningStorage, flushLearningStorage } from "@/lib/learningStorage"
 import { captureDocumentPenRects, documentPenKey, paintDocumentPen, readDocumentPenMarks, type DocumentPenMark, type DocumentPenColor } from "@/lib/documentPen";
 import { clearDocumentSelectionHighlight } from "@/lib/documentSelection";
 
-export function useDocumentPen(id: string, root: RefObject<HTMLDivElement|null>, iframe: RefObject<HTMLIFrameElement|null>, pdf: boolean, revision: string) {
+export function useDocumentPen(id: string, root: RefObject<HTMLDivElement|null>, iframe: RefObject<HTMLIFrameElement|null>, pdf: boolean, revision: string, researchMarks?:DocumentPenMark[]) {
   const [enabled,setEnabled]=useState(false);
   const [color,setColor]=useState<DocumentPenColor>("red");
   const [marks,setMarks]=useState<DocumentPenMark[]>([]);
@@ -13,23 +13,25 @@ export function useDocumentPen(id: string, root: RefObject<HTMLDivElement|null>,
   const [ready,setReady]=useState(false);
   const current=useRef({enabled,marks,ready,color});current.current={enabled,marks,ready,color};
   const key=documentPenKey(documentCacheOwner(),id);
+  const external=researchMarks!==undefined;
   const content=()=>pdf?root.current:iframe.current?.contentDocument?.body ?? null;
   useEffect(()=>{
     setEnabled(false);setColor("red");setReady(false);setNotice("");setMarks([]);
+    if(external)return;
     try{setMarks(readDocumentPenMarks(getLearningStorage(),key));setReady(true);}
     catch{setNotice("本机划线暂时无法读取，请刷新后重试。");}
-  },[key]);
+  },[key,external]);
   useEffect(()=>{
     const host=content();if(!host)return;
     let frame=0;
     const observer=new MutationObserver(()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(paint);});
     const watch=()=>observer.observe(host,{childList:true,subtree:true});
-    function paint(){observer.disconnect();paintDocumentPen(host!,marks);watch();}
+    function paint(){observer.disconnect();paintDocumentPen(host!,researchMarks??marks);watch();}
     paint();
     return()=>{cancelAnimationFrame(frame);observer.disconnect();};
     // The original DOM is rebuilt after PDF paints and Word render/zoom.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[marks,pdf,revision]);
+  },[marks,researchMarks,pdf,revision]);
   function save(next:DocumentPenMark[]){
     try{getLearningStorage().setItem(key,JSON.stringify(next));setMarks(next);setNotice("");void flushLearningStorage().catch(()=>setNotice("划线尚未写入本机，请保持网页打开后重试。"));}
     catch{setNotice("划线未能保存，请稍后重试。");}

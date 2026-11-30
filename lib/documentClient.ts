@@ -16,7 +16,7 @@ export async function pdfLibrary() {
 export const pdfOptions = { isEvalSupported: false, cMapUrl: `${PDF_RUNTIME}cmaps/`, cMapPacked: true,
   standardFontDataUrl: `${PDF_RUNTIME}standard_fonts/`, wasmUrl: `${PDF_RUNTIME}wasm/`, iccUrl: `${PDF_RUNTIME}iccs/` };
 
-export async function prepareDocument(file: File, progress: (message: string) => void): Promise<ImportedArticle> {
+export async function prepareDocument(file: File, progress: (message: string) => void, research = false): Promise<ImportedArticle> {
   const sourceOwner = documentCacheOwner();
   if (file.size > MAX_DOCUMENT_BYTES) throw new Error("文档不能超过 50MB。");
   const format = file.name.split(".").pop()?.toLowerCase();
@@ -68,14 +68,14 @@ export async function prepareDocument(file: File, progress: (message: string) =>
     return parts.length ? [...parts, { ...block, id: `${block.id}-part${parts.length}`, text: remaining }] : [{ ...block, text: remaining }];
   });
   const text = blocks.map(b => b.text).join("\n\n");
-  if (text.trim().length < 30) throw new Error("文档没有足够的可读取文字，暂不支持扫描件或纯图片文档。");
+  if (!research && text.trim().length < 30) throw new Error("文档没有足够的可读取文字，暂不支持扫描件或纯图片文档。");
   if (text.length > MAX_DOCUMENT_TEXT) throw new Error("文档文字过多，请拆分后导入。");
   progress("正在保存文档…");
   const form = new FormData(); form.set("file", file);
-  const response = await fetch("/api/documents", { method: "POST", body: form, signal: AbortSignal.timeout(180_000) });
-  const result = await response.json();
+  const response = await fetch(research ? "/api/research/files" : "/api/documents", { method: "POST", body: form, signal: AbortSignal.timeout(180_000) });
+  const result = await response.json().catch(()=>({}));
   if (!response.ok || !result.document) throw new Error(result.error || "文档未能保存，请稍后重试。");
-  await cacheDocument(sourceOwner, result.document.id, await file.arrayBuffer());
+  await cacheDocument(sourceOwner, (research ? "research:" : "") + result.document.id, await file.arrayBuffer());
   return { title: file.name.replace(/\.(pdf|docx)$/i, ""), url: "", siteName: format === "pdf" ? "PDF 文档" : "Word 文档",
     text, blocks, document: { ...result.document, pageCount } };
 }

@@ -14,7 +14,7 @@ export function middleware(request: NextRequest) {
     return response;
   }
   const blocked = protectApiRequest(request);
-  const privateTodo = /^\/(?:api\/)?todo(?:\/|$)/.test(request.nextUrl.pathname);
+  const privateTodo = /^\/(?:api\/)?todo(?:\/|$)/.test(request.nextUrl.pathname) || /^\/(?:api\/)?research(?:\/|$)/.test(request.nextUrl.pathname);
   if (blocked) {
     if (privateTodo) {
       blocked.headers.set("Cache-Control", "private, no-store");
@@ -33,5 +33,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/api/:path*", "/_next/static/:path*", "/todo/:path*"],
+  matcher: ["/api/:path*", "/_next/static/:path*", "/todo/:path*", "/research/:path*"],
 };

@@ -138,7 +138,8 @@ function routeRules(pathname: string, method: string): RateRule[] {
 
 function maxRequestBytes(pathname: string): number {
   if (pathname === "/api/todo") return 4 * 1024 * 1024;
-  if (pathname === "/api/documents") return MAX_DOCUMENT_BYTES + 16 * 1024;
+  if (pathname === "/api/research") return 8 * 1024 * 1024;
+  if (pathname === "/api/research/files" || pathname === "/api/documents") return MAX_DOCUMENT_BYTES + 16 * 1024;
   if (/^\/api\/ocr-image(?:-layout)?$/.test(pathname)) {
     return 9 * 1024 * 1024;
   }

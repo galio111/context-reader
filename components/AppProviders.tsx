@@ -8,5 +8,5 @@ import { FocusModality } from "./FocusModality";
 export function AppProviders({children}:{children:ReactNode}) {
   const path=usePathname();
   if(path.startsWith("/admin/experience")||path.startsWith("/admin/ui-studio"))return <><FocusModality/>{children}</>;
-  return <><FocusModality/><AccountProvider>{children}<StudyHost/></AccountProvider><PwaRegistration/></>;
+  return <><FocusModality/><AccountProvider>{children}{path!=="/research"&&<StudyHost/>}</AccountProvider><PwaRegistration/></>;
 }

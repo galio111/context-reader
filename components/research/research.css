@@ -1,0 +1,660 @@
+/* Reading surfaces share a quiet ink palette; colour identifies actions and file types. */
+.research-app,
+.research-reader,
+.research-dialog {
+  --ink: #20332f;
+  --muted: #586964;
+  --line: #d8e1dd;
+  --wash: #edf3ef;
+  --accent: #245647;
+  color: var(--ink);
+  font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  color-scheme: light;
+}
+.research-app {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  background: #fff;
+}
+.research-app button,
+.research-reader button,
+.research-dialog button {
+  cursor: pointer;
+}
+.research-app button:disabled,
+.research-reader button:disabled,
+.research-dialog button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+:is(.research-app, .research-reader, .research-dialog)
+  :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid #517766;
+  outline-offset: 2px;
+}
+.rs-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #f1f5f2;
+  border-right: 1px solid var(--line);
+  padding: 32px 16px;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  min-width: 0;
+}
+.rs-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  margin: 0 8px 32px;
+}
+.rs-mark {
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: white;
+  width: 34px;
+  height: 38px;
+  border-radius: 4px 8px 8px 4px;
+  font: 25px Georgia;
+}
+.rs-rail nav {
+  display: grid;
+  gap: 3px;
+}
+.rs-rail nav button,
+.rs-settings {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  gap: 9px;
+}
+.rs-rail nav button[aria-current="page"] {
+  background: #dce8df;
+  color: #183d30;
+  font-weight: 650;
+}
+.rs-rail nav button:hover,
+.rs-settings:hover,
+.rs-actions button:hover,
+.rs-row:hover,
+.rs-inspector button:not(.rs-primary):hover {
+  background: #edf2ee;
+}
+.rs-railhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 30px 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.rs-railhead button,
+.rs-inspector header button,
+.research-dialog header button {
+  width: 32px;
+  height: 32px;
+  font-size: 20px;
+  border-radius: 5px;
+}
+.rs-tree {
+  overflow: auto;
+  align-content: start;
+}
+.rs-settings {
+  margin-top: auto;
+  color: var(--muted);
+}
+.rs-work {
+  min-width: 0;
+}
+.rs-top,
+.rs-dochead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 4.5%;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+.rs-crumb {
+  flex: 1;
+  color: var(--muted);
+  font-size: 13px;
+}
+.rs-crumb span {
+  overflow-wrap: anywhere;
+}
+.rs-crumb button:hover {
+  text-decoration: underline;
+}
+.rs-avatar {
+  display: grid;
+  place-content: center;
+  border: 1px solid #bbcec1;
+  background: #e5efe7;
+  color: #305741;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  font: 600 14px Georgia;
+}
+.rs-content {
+  max-width: 1280px;
+  margin: auto;
+  padding: clamp(32px, 6vw, 80px) 6%;
+}
+.rs-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.rs-title h1 {
+  font-size: clamp(26px, 3vw, 38px);
+  font-weight: 620;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.rs-title p,
+.rs-empty p,
+.rs-dialog span {
+  color: var(--muted);
+}
+.rs-title p {
+  margin: 5px 0;
+  font-size: 13px;
+}
+.rs-primary {
+  background: var(--accent);
+  color: white !important;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  white-space: nowrap;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.rs-primary:hover {
+  background: #183f33;
+}
+.rs-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 32px 0 20px;
+}
+.rs-actions input,
+.research-dialog input,
+.research-dialog select,
+.research-dialog textarea,
+.rs-inspector textarea,
+.research-reader select {
+  border: 1px solid #c9d4ce;
+  border-radius: 6px;
+  padding: 9px 12px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+}
+.rs-actions input {
+  width: min(320px, 60%);
+  background: #f8faf8;
+}
+.rs-actions input::placeholder,
+.rs-inspector textarea::placeholder {
+  color: #5e7069;
+}
+.rs-actions button,
+.rs-dochead button,
+.rs-row > div button,
+.rs-notes article > div button,
+.rs-word button {
+  padding: 6px 9px;
+  border-radius: 5px;
+  color: #456056;
+}
+.rs-listhead,
+.rs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.rs-listhead {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 9px 16px;
+  background: #f4f7f5;
+  border-top: 1px solid var(--line);
+}
+.rs-row {
+  padding: 6px 8px;
+  min-height: 62px;
+}
+.rs-row > div {
+  display: flex;
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.rs-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  padding: 7px 8px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.rs-item small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.rs-folder {
+  display: inline-block;
+  position: relative;
+  flex: none;
+  width: 21px;
+  height: 15px;
+  margin-top: 3px;
+  background: #d0dfce;
+  border: 1px solid #78977c;
+  border-radius: 3px;
+}
+.rs-folder:before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 47%;
+  height: 4px;
+  background: #c7dbc6;
+  border: 1px solid #78977c;
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+.rs-format {
+  width: 30px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-content: center;
+  border-radius: 3px 7px 3px 3px;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  background: #f3e5df;
+  color: #8d4231;
+}
+.rs-format.docx {
+  background: #e3ebf7;
+  color: #345982;
+}
+.rs-empty {
+  text-align: center;
+  padding: clamp(50px, 11vh, 120px) 16px;
+  color: var(--muted);
+}
+.rs-empty .large {
+  transform: scale(2);
+  margin-bottom: 20px;
+}
+.rs-empty h2 {
+  font-weight: 550;
+  font-size: 19px;
+  color: var(--ink);
+  margin: 8px 0;
+}
+[data-over="true"] {
+  outline: 2px dashed #477b62;
+  outline-offset: -3px;
+  background: #e8f2ea !important;
+}
+.rs-word,
+.rs-notes article,
+.rs-chats article {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.rs-word h3,
+.rs-chats h3 {
+  font-weight: 650;
+}
+.rs-word blockquote,
+.research-dialog blockquote,
+.rs-quote {
+  background: #edf3ef;
+  color: #3f5d50;
+  padding: 9px 12px;
+  border-radius: 5px;
+  text-align: left;
+  white-space: pre-wrap;
+}
+.rs-status,
+.rs-toast {
+  padding: 10px 14px;
+  background: #edf3ef;
+  color: #254c3d;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.research-dialog {
+  margin: auto;
+  width: min(440px, calc(100vw - 28px));
+  max-height: 85dvh;
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 12px;
+}
+.research-dialog::backdrop {
+  background: rgb(25 40 34 / 0.32);
+}
+.research-dialog header,
+.rs-inspector header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.research-dialog h2,
+.rs-inspector h2 {
+  font-size: 18px;
+  font-weight: 620;
+}
+.research-dialog form,
+.research-dialog label {
+  display: grid;
+  gap: 8px;
+}
+.research-dialog form {
+  gap: 18px;
+  margin-top: 18px;
+}
+.research-dialog label span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.research-dialog blockquote {
+  max-height: 130px;
+  overflow: auto;
+}
+.research-reader {
+  background: #e7ece9;
+  min-height: 100dvh;
+  padding-bottom: 40px;
+}
+.rs-dochead {
+  padding: 9px 2.5%;
+  min-height: 54px;
+}
+.rs-dochead h1 {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rs-dochead .rs-format {
+  width: 24px;
+  height: 29px;
+}
+.rs-dochead button {
+  white-space: nowrap;
+}
+.rs-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  padding: 16px clamp(10px, 2.5vw, 44px);
+}
+.rs-desk.with-side {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+}
+.rs-sheet {
+  width: 100%;
+  max-width: 1060px;
+  min-width: 0;
+  margin: auto;
+}
+.rs-sheet [data-document-toolbar] {
+  background: #fff;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.rs-sheet [data-document-toolbar] button {
+  border-color: #d0dad3;
+}
+.research-reader select {
+  font-size: 13px;
+  padding: 6px;
+}
+.rs-sheet [data-document-selection-root] {
+  background: #e7ece9;
+}
+.rs-inspector {
+  position: sticky;
+  top: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  max-height: calc(100dvh - 102px);
+  min-height: 210px;
+  overflow: auto;
+}
+.rs-inspector h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+.rs-inspector p,
+.rs-word p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+}
+.rs-inspector .rs-chats,
+.rs-notes {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.rs-inspector form {
+  display: grid;
+  gap: 8px;
+}
+.rs-inspector form button {
+  justify-self: end;
+}
+.rs-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rs-prompts button {
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  text-align: left;
+}
+.rs-quote {
+  width: 100%;
+  font-size: 13px;
+}
+.rs-lookup h3 {
+  font:
+    600 20px/1.45 Georgia,
+    serif;
+  overflow-wrap: anywhere;
+}
+.rs-docfoot {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f6f8f6;
+  border-top: 1px solid var(--line);
+  color: #52685b;
+  padding: 5px 3%;
+  font-size: 12px;
+  z-index: 5;
+}
+.rs-pet {
+  position: fixed;
+  right: 20px;
+  bottom: 43px;
+  display: grid;
+  place-items: center;
+  width: 49px;
+  height: 49px;
+  border: 1px solid #acc4b4;
+  border-radius: 50%;
+  background: #f7fbf8;
+  box-shadow: 0 3px 7px #173a2526;
+  font-size: 27px;
+  z-index: 6;
+  transition: transform 0.16s ease-out;
+}
+.rs-pet:hover {
+  transform: translateY(-2px);
+}
+.rs-toast {
+  position: fixed;
+  bottom: 40px;
+  left: 14px;
+  max-width: 75vw;
+  background: #244b3d;
+  color: white;
+  z-index: 9;
+}
+.rs-toast button {
+  padding: 2px 8px;
+}
+.rs-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 800px) {
+  .research-app {
+    grid-template-columns: 1fr;
+  }
+  .rs-rail {
+    height: auto;
+    position: static;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .rs-brand {
+    margin: 0 auto 0 0;
+    font-size: 16px;
+  }
+  .rs-mark {
+    width: 24px;
+    height: 28px;
+    font-size: 18px;
+  }
+  .rs-rail nav:not(.rs-tree) {
+    display: flex;
+    gap: 2px;
+  }
+  .rs-rail nav button,
+  .rs-settings {
+    font-size: 12px;
+    padding: 6px;
+    min-height: 36px;
+  }
+  .rs-railhead,
+  .rs-rail .rs-tree {
+    display: none;
+  }
+  .rs-settings {
+    margin: 0;
+  }
+  .rs-top {
+    min-height: 42px;
+  }
+  .rs-content {
+    padding: 28px 16px;
+  }
+  .rs-desk.with-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rs-inspector {
+    position: fixed;
+    bottom: 32px;
+    left: 8px;
+    right: 8px;
+    top: auto;
+    max-height: 55dvh;
+    z-index: 7;
+    box-shadow: 0 0 8px #263c3022;
+  }
+  .rs-dochead {
+    gap: 4px;
+  }
+  .rs-row {
+    gap: 2px;
+  }
+  .rs-item {
+    gap: 8px;
+  }
+  .rs-row > div button {
+    padding: 6px;
+  }
+  .rs-dochead h1 {
+    font-size: 14px;
+  }
+  .rs-desk {
+    padding: 10px 6px;
+  }
+  .rs-title h1 {
+    font-size: 25px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rs-pet {
+    transition: none;
+  }
+}

@@ -19,6 +19,7 @@ import { retainPdfSelectionGeometry } from "@/lib/pdfSelectionGeometry";
 import styles from "./DocumentReader.module.css";
 import { useDocumentZoomAnchor } from "./useDocumentZoomAnchor";
 import { normalizeDocxImageCrops } from "@/lib/docxImageLayout";
+import { captureDocumentPenRects,type DocumentPenMark,type DocumentPenRect } from "@/lib/documentPen";
 import { useDocumentPen } from "./useDocumentPen";
 
 
@@ -162,7 +163,7 @@ function PdfPage({ pdf, number, width, zoom, preload, settled, enabled, detailRe
     return () => { disposed = true; controller.abort(); render?.cancel(); layer?.cancel(); staging?.remove(); };
   }, [pdf, number, width, zoom, near, full, settled, preload, enabled, visible, detail, onPaint, attempt]);
   return <section ref={pageSection} className={styles.page} data-reader-block={`doc-p${number}-b0`} aria-label={`第 ${number} 页`} style={{ width: pageWidth, height }}>
-    <div ref={ref} data-document-page={number} data-rendered={ready} data-original={originalReady} style={{ transformOrigin: "top left" }} />
+    <div ref={ref} data-document-page={number} data-original-width={baseSize.current.width * 96 / 72} data-rendered={ready} data-original={originalReady} style={{ transformOrigin: "top left" }} />
     {!ready && !error && <span className={styles.pageStatus}>第 {number} 页</span>}
     {error && <p className={styles.pageStatus} role="alert">{error} <button type="button" onClick={() => setAttempt(v => v + 1)}>重新显示</button></p>}
   </section>;
@@ -170,8 +171,16 @@ function PdfPage({ pdf, number, width, zoom, preload, settled, enabled, detailRe
 
 const WORD_SHELL = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline';"><style>body{margin:0;background:#eee}*{box-sizing:border-box}::selection{background:#bddcff} .docx-wrapper{padding:0!important;background:#eee!important}section.docx{margin-bottom:16px!important;box-shadow:none!important}</style></head><body></body></html>`;
 
-export function DocumentReader({ article, onLookup }: { article: ImportedArticle; onLookup: (context: WordContext) => void }) {
+export interface ResearchReadingTools {
+  shortcut:"Control"|"Alt"|"Shift"|"Meta"; marks:DocumentPenMark[]; controls:React.ReactNode;
+  onSelect:(context:WordContext,modifier:boolean,rects:()=>DocumentPenRect[])=>void;
+}
+export function DocumentReader({ article, onLookup, research }: { article: ImportedArticle; onLookup: (context: WordContext) => void; research?:ResearchReadingTools }) {
   const source = article.document!;
+  const fileUrl = research ? "/api/research/files/"+source.id+"?format="+source.format : documentUrl(source);
+  const cacheId = research ? "research:"+source.id : source.id;
+  const modifier=useRef(false);
+  const researchRef=useRef(research); researchRef.current=research;
   const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const iframe = useRef<HTMLIFrameElement>(null);
@@ -217,12 +226,43 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
   const [zoom, setZoom] = useState(0);
   const captureZoomAnchor = useDocumentZoomAnchor(root,scroller,source.id);
   function changeZoom(next: number | ((value:number)=>number)) { captureZoomAnchor(); setZoom(next); }
+  const wordSize=useRef<{width:number;height:number}|null>(null);
+  const researchActive=!!research;
+  const fittedZoom=useCallback(()=>{
+    const originalWidth=wordSize.current?.width || Number(scroller.current?.querySelector<HTMLElement>("[data-original-width]")?.dataset.originalWidth) || 816;
+    return width/originalWidth;
+  },[width]);
+  useEffect(()=>{
+    const host=scroller.current;if(!researchActive||!host)return;
+    const wheel=(event:WheelEvent)=>{
+      if(!event.ctrlKey&&!event.metaKey)return;
+      event.preventDefault();captureZoomAnchor();
+      const factor=Math.exp(-Math.max(-160,Math.min(160,event.deltaY))*.002);
+      setZoom(old=>Math.max(.25,Math.min(4,(old||fittedZoom())*factor)));
+    };
+    host.addEventListener("wheel",wheel,{passive:false});
+    return()=>host.removeEventListener("wheel",wheel);
+  },[researchActive,fittedZoom,captureZoomAnchor]);
+  const scaleWord=useCallback(()=>{
+    const frame=iframe.current, size=wordSize.current;
+    if(!frame||!frame.parentElement||!size)return;
+    const scale=zoom||width/size.width;
+    frame.style.width=size.width+"px";frame.style.height=size.height+"px";
+    frame.style.transform="scale("+scale+")";
+    frame.parentElement.style.width=size.width*scale+"px";frame.parentElement.style.height=size.height*scale+"px";
+  },[zoom,width]);
+  const scaleRef=useRef(scaleWord);scaleRef.current=scaleWord;
+  useLayoutEffect(scaleWord,[scaleWord]);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [frameReady, setFrameReady] = useState(false);
-  const pen = useDocumentPen(source.id, scroller, iframe, source.format === "pdf", `${source.id}:${width}:${zoom}:${frameReady}:${Boolean(wordBytes)}`);
-  callback.current = context => { if (!pen.capture()) onLookup(context); };
+  const pen = useDocumentPen(source.id, scroller, iframe, source.format === "pdf", `${source.id}:${width}:${zoom}:${frameReady}:${Boolean(wordBytes)}`,research?.marks);
+  callback.current = context => {
+    if(!research){if(!pen.capture())onLookup(context);return;}
+    const host=source.format==="pdf"?scroller.current:iframe.current?.contentDocument?.body;
+    research.onSelect(context,modifier.current,()=>host?captureDocumentPenRects(host):[]);
+  };
   useEffect(() => {
     const host = root.current;
     if (!host) return;
@@ -242,14 +282,14 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
         return library;
       }) : null;
       void libraryPromise?.catch(() => undefined);
-      let bytes = await readCachedDocument(owner, source.id);
+      let bytes = await readCachedDocument(owner, cacheId);
       if (controller.signal.aborted) return;
       if (!bytes && source.format === "pdf") {
         const library = await libraryPromise!;
         if (controller.signal.aborted) return;
         // Fetch only the first source page before displaying the reader. Other
         // pages enter the existing visible-first render queue after first paint.
-        pages = createPageReader(library, worker!, owner, source.id, documentUrl(source), source.pageCount, controller.signal);
+        pages = createPageReader(library, worker!, owner, cacheId, fileUrl, source.pageCount, controller.signal);
         try {
           await pages.reader.getPage(1);
           if (controller.signal.aborted) return;
@@ -258,7 +298,7 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
           await pages.destroy(); pages = undefined;
           if (controller.signal.aborted) return;
         }
-        const ranges = await openDocumentRanges(owner, source.id, documentUrl(source), controller.signal);
+        const ranges = await openDocumentRanges(owner, cacheId, fileUrl, controller.signal);
         if (controller.signal.aborted) return;
         warmOriginal.current = () => ranges.warm();
         const transport = new class extends library.PDFDataRangeTransport {
@@ -285,7 +325,7 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
       let response: Response | undefined;
       for (let retry = 0; retry < 3; retry++) {
         try {
-          response = await fetch(documentUrl(source), { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(180_000)]), cache: "no-store" });
+          response = await fetch(fileUrl, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(180_000)]), cache: "no-store" });
           if (response.ok || response.status < 500) break;
         } catch (failure) { if (controller.signal.aborted || retry === 2) throw failure; }
         await new Promise(resolve => setTimeout(resolve, 500 * (retry + 1)));
@@ -294,7 +334,7 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
       if (!response.ok) throw new Error("文档暂时无法读取，请确认已联网并登录原账号。");
       bytes = await response.arrayBuffer();
       if (controller.signal.aborted) return;
-      void cacheDocument(owner, source.id, bytes);
+      void cacheDocument(owner, cacheId, bytes);
       }
       if (source.format === "pdf") {
         const library = await libraryPromise!;
@@ -306,7 +346,7 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
       setLoading(false);
     })().catch(e => { if (!controller.signal.aborted) { setError(e instanceof Error ? e.message : "文档打开失败。"); setLoading(false); } });
     return () => { controller.abort(); if (pages) { void pages.destroy().finally(() => worker?.destroy()); return; } if (task) void task.destroy().finally(() => worker?.destroy()); else worker?.destroy(); };
-  }, [source.id, source.format, attempt]);
+  }, [source.id, source.format, attempt, fileUrl, cacheId]);
   useEffect(() => {
     if (!wordBytes || !frameReady || !iframe.current?.contentDocument) return;
     const frame = iframe.current, doc = frame.contentDocument!;
@@ -319,6 +359,7 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
     const down = (event: MouseEvent) => {
       eventsUntil = Date.now() + 500;
       if (event.button !== 0) return;
+      modifier.current = event.getModifierState(researchRef.current?.shortcut??"Control");
       anchor = documentCaretAtPoint(doc.body, event.clientX, event.clientY);
       moved = false; startX = event.clientX; startY = event.clientY;
       if (!anchor) return;
@@ -344,6 +385,7 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
       if (selected) submit();
     };
     const keyup = (event: KeyboardEvent) => {
+      modifier.current=event.getModifierState(researchRef.current?.shortcut??"Control");
       eventsUntil = Date.now() + 500;
       if (event.shiftKey && event.key.startsWith("Arrow")) submit();
     };
@@ -359,7 +401,7 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
     const surface = wordMouseSurface.current;
     const frameEvent = (event: MouseEvent) => {
       const bounds = frame.getBoundingClientRect();
-      return new MouseEvent(event.type, { button: event.button, buttons: event.buttons,
+      return new MouseEvent(event.type, { button: event.button, buttons: event.buttons, ctrlKey:event.ctrlKey,altKey:event.altKey,shiftKey:event.shiftKey,metaKey:event.metaKey,
         clientX: (event.clientX - bounds.left) * frame.clientWidth / bounds.width,
         clientY: (event.clientY - bounds.top) * frame.clientHeight / bounds.height });
     };
@@ -381,11 +423,8 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
       doc.querySelectorAll("a").forEach(a => a.removeAttribute("href"));
       const contentWidth = doc.body.scrollWidth;
       frame.style.width = `${contentWidth}px`;
-      const scale = zoom || width / contentWidth;
-      frame.style.transform = `scale(${scale})`;
-      frame.style.height = `${doc.body.scrollHeight}px`;
-      frame.parentElement!.style.width = `${contentWidth * scale}px`;
-      frame.parentElement!.style.height = `${doc.body.scrollHeight * scale}px`;
+      wordSize.current={width:contentWidth,height:doc.body.scrollHeight};
+      scaleRef.current();
       doc.addEventListener("mousedown", down);
       doc.addEventListener("mousemove", move);
       doc.addEventListener("mouseup", up);
@@ -409,19 +448,20 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
       surface?.removeEventListener("dblclick", surfaceDoubleClick);
       frame.ownerDocument.removeEventListener("mousemove", surfaceMove);
     };
-  }, [wordBytes, frameReady, article, width, zoom]);
+  }, [wordBytes, frameReady, article]);
   return <div ref={root} className={styles.root} data-native-selection="blue" onPointerDown={e => e.stopPropagation()} onPointerMove={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
     <DocumentViewportControls root={root} scroller={scroller}>
       <span>{source.format.toUpperCase()} · {source.format === "pdf" ? `${source.pageCount} 页` : "原文排版"}</span>
       <DocumentPageNavigation root={root} iframe={iframe} documentId={source.id} word={source.format!=="pdf"} revision={`${width}:${zoom}:${frameReady}:${Boolean(wordBytes)}:${firstPaint}`} onJump={()=>captureZoomAnchor.cancel()} afterJump={()=>captureZoomAnchor()}/>
-      <div><button type="button" onClick={() => changeZoom(v => Math.max(.25, (v || 1) - .25))} disabled={zoom === .25} aria-label="缩小文档">−</button><span>{zoom ? `${Math.round(zoom * 100)}%` : "适合宽度"}</span><button type="button" onClick={() => changeZoom(v => Math.min(4, (v || 1) + .25))} disabled={zoom === 4} aria-label="放大文档">＋</button><button className={styles.scaleChoice} type="button" aria-label="原始比例 100%" onClick={() => changeZoom(1)}>100%</button><button className={styles.scaleChoice} type="button" onClick={() => changeZoom(0)}>适宽</button></div>
-      <div><button className={styles.penButton} type="button" aria-label="画笔：选句划线" aria-pressed={pen.enabled} disabled={!pen.ready} onClick={pen.toggle} title={pen.enabled ? "关闭画笔，恢复划词翻译" : "开启画笔，选句划线"}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m15 4 5 5M4 20l5-1L20 8a2.1 2.1 0 0 0-3-3L6 16l-2 4Z"/><path d="M4 22h16"/></svg><span>画笔</span></button><DocumentPenColors color={pen.color} disabled={!pen.ready} onChange={pen.selectColor}/><button type="button" className={styles.scaleChoice} disabled={!pen.count || !pen.ready} onClick={pen.undo} aria-label="撤销上一处划线">撤销划线</button><a href={documentUrl(source)} download={source.name}>下载原件</a></div>
+      <div><button type="button" onClick={() => changeZoom(v => Math.max(.25, (v || (research?fittedZoom():1)) - .25))} disabled={zoom === .25} aria-label="缩小文档">−</button>{research?<input className={styles.zoomEntry} aria-label="文档缩放百分比" type="number" min="25" max="400" key={zoom+":"+width} placeholder="适宽" defaultValue={zoom?Math.round(zoom*100):""} onFocus={e=>e.target.select()} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}} onBlur={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n))changeZoom(Math.max(.25,Math.min(4,n/100)));}}/>:<span>{zoom ? `${Math.round(zoom * 100)}%` : "适合宽度"}</span>}{research&&zoom>0&&<span>%</span>}<button type="button" onClick={() => changeZoom(v => Math.min(4, (v || (research?fittedZoom():1)) + .25))} disabled={zoom === 4} aria-label="放大文档">＋</button><button className={styles.scaleChoice} type="button" aria-label="原始比例 100%" onClick={() => changeZoom(1)}>100%</button><button className={styles.scaleChoice} type="button" onClick={() => changeZoom(0)}>适宽</button></div>
+      <div>{research?research.controls:<><button className={styles.penButton} type="button" aria-label="画笔：选句划线" aria-pressed={pen.enabled} disabled={!pen.ready} onClick={pen.toggle} title={pen.enabled ? "关闭画笔，恢复划词翻译" : "开启画笔，选句划线"}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m15 4 5 5M4 20l5-1L20 8a2.1 2.1 0 0 0-3-3L6 16l-2 4Z"/><path d="M4 22h16"/></svg><span>画笔</span></button><DocumentPenColors color={pen.color} disabled={!pen.ready} onChange={pen.selectColor}/><button type="button" className={styles.scaleChoice} disabled={!pen.count || !pen.ready} onClick={pen.undo} aria-label="撤销上一处划线">撤销划线</button></>}<a href={fileUrl} download={source.name}>下载原件</a></div>
     </DocumentViewportControls>
     {pen.enabled && <p className={styles.penHint} role="status">画笔已开启：拖选句子添加下划线</p>}
     {pen.notice && <p role="alert">{pen.notice}</p>}
     {loading && <p role="status">正在打开文档…</p>}
     {error && <p role="alert">原件暂时未能打开，页面、图片和标注仍保存在原文件中。<button className={styles.retry} type="button" onClick={() => setAttempt(v => v + 1)}>重新打开原件</button></p>}
     <div ref={scroller} className={styles.scroll} data-document-selection-root onMouseDown={event => {
+      modifier.current=event.getModifierState(researchRef.current?.shortcut??"Control");
       if (event.button !== 0 || !(event.target as Element).closest(".textLayer")) return;
       const anchor = documentCaretAtPoint(event.currentTarget, event.clientX, event.clientY);
       drag.current = anchor ? { anchor, x: event.clientX, y: event.clientY, moved: false } : null;
@@ -447,6 +487,7 @@ export function DocumentReader({ article, onLookup }: { article: ImportedArticle
       const context = selectDocumentWord(event.nativeEvent, event.currentTarget, article);
       if (context) callback.current(context);
     }} onKeyUp={event => {
+      modifier.current=event.getModifierState(researchRef.current?.shortcut??"Control");
       if (event.shiftKey && event.key.startsWith("Arrow")) {
         const context = readDocumentSelection(event.currentTarget, article);
         if (context) callback.current(context);
