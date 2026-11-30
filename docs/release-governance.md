@@ -2,6 +2,10 @@
 
 ## Current production release
 
+Accepted 20261130T173551, parent 20261128T204357, source 2170f24a00c5a5345c084f2a57e2fdd6688f0b19. The owner-only research library is live. The new tables and private original-file namespace survive an app rollback. [Evidence](evidence/research-library-20261130.json)
+
+## Previous planner release
+
 Accepted 20261128T204357, parent 20261128T201059, source 3ea197ef930449f201bc9a453aebe98db0075d6b. Calendar events appear as ordinary schedule entries throughout the planner. [Evidence](evidence/todo-schedule-only-20261128.json)
 
 ## Previous journal release

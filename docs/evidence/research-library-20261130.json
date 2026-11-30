@@ -1,0 +1,38 @@
+{
+  "release": "20261130T173551",
+  "parent": "20261128T204357",
+  "source": "2170f24a00c5a5345c084f2a57e2fdd6688f0b19",
+  "path": "/research",
+  "production": {
+    "verifiedBoundAccount": "gggg",
+    "ownerBrowser": "Existing signed-in Chrome opened the empty library and import controls",
+    "guestStatus": 401,
+    "ordinaryAccountStatus": 403,
+    "checked": [
+      "index/HEAD",
+      "mutation",
+      "vocabulary",
+      "file upload/download",
+      "question"
+    ],
+    "migration": "Tested folder cycle rejection, movement and entry writes inside rolled-back transactions. Browser database roles have no table grant.",
+    "readingCore": "Signed-in word and sentence explanation, dictionary and article translation succeeded on deepseek-flash.",
+    "health": "passed",
+    "admin": "passed",
+    "rollback": "Current and parent accepted images verified; no live rollback performed."
+  },
+  "local": {
+    "architecture": 178,
+    "critical": 90,
+    "focused": 13,
+    "providerFallback": 7,
+    "productionBuild": "passed",
+    "browser": "Edge with real PDF and DOCX, local fixture storage and controlled translation/chat responses. Import, nested placement by drag, rename, normal versus modified selection, vocabulary, anchored note reopen, PDF page jumps and Ctrl-wheel, DOCX zoom without rebuilding content, per-paper chat, settings and mobile-width library.",
+    "model": "One synthetic paper queried through the real provider with the research prompt. Correct 12 kPa difference, second-page attribution and identification of an unmeasured property."
+  },
+  "open": [
+    "Owner production library was left empty. Live edits, cross-device replay and mobile hardware remain for owner acceptance.",
+    "Image-only text lookup/figure interpretation and legacy binary .doc conversion are outside current support.",
+    "Standalone tsc also checks six pre-existing test fixture typing errors. Next production build and executable test suites pass."
+  ]
+}
