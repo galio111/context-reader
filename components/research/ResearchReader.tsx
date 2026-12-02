@@ -1,28 +1,37 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DocumentReader } from "@/components/DocumentReader";
-import { documentSelectionMode } from "@/lib/documentSelection";
+import dynamic from "next/dynamic";
+import { ResearchRibbon, type Mode } from "./ResearchRibbon";
+import { ResearchPageTools } from "./ResearchPageTools";
+const Lookup = dynamic(() => import("./ResearchLookup"), {
+  ssr: false,
+  loading: () => <p role="status">正在打开翻译…</p>,
+});
 import { documentPenPages, type DocumentPenRect } from "@/lib/documentPen";
-import { selectionTranslationBlocks } from "@/components/DocumentSelectionTranslation";
-import { PronunciationButtons } from "@/components/PronunciationButtons";
+
 import type {
   Entry,
   Paper,
   ResearchNode,
   Settings,
 } from "@/lib/researchLibrary";
-import type { WordContext, WordExplanation } from "@/types/reader";
+import type { WordContext } from "@/types/reader";
 import { request, update, message } from "./client";
 import { Dialog } from "./Dialog";
-type Mode = "read" | "translate" | "underline" | "note";
+
 type Selection = { context: WordContext; rects: DocumentPenRect[] };
 export default function ResearchReader({
   node,
+  owner,
+  openWords,
   settings,
   back,
   settingsOpen,
 }: {
   node: ResearchNode;
+  owner: string;
+  openWords: () => void;
   settings: Settings;
   back: () => void;
   settingsOpen: () => void;
@@ -30,24 +39,68 @@ export default function ResearchReader({
   const [paper, setPaper] = useState<Paper | null>(null),
     [mode, setMode] = useState<Mode>("read"),
     [side, setSide] = useState<"notes" | "chat" | "lookup" | null>(null);
-  const [selected, setSelected] = useState<WordContext | null>(null),
-    [lookup, setLookup] = useState<{
-      source: string;
-      detail: string;
-      phonetic: string;
-      extra?: string;
-    } | null>(null);
-  const [lookupSentence, setLookupSentence] = useState("");
+  const [selected, setSelected] = useState<WordContext | null>(null);
+  const [rail, setRail] = useState(
+      () => typeof window !== "undefined" && window.innerWidth >= 800,
+    ),
+    [focus, setFocus] = useState(false);
+  const [pagesHost, setPagesHost] = useState<HTMLDivElement | null>(null),
+    [statusHost, setStatusHost] = useState<HTMLDivElement | null>(null);
+  const initial = useMemo(
+    () =>
+      node.document
+        ? {
+            title: node.name,
+            siteName: node.kind.toUpperCase(),
+            url: "",
+            text: "",
+            blocks: [],
+            document: node.document,
+          }
+        : null,
+    [node],
+  );
+  const article = paper?.article ?? initial;
+  const wordCache = useRef(
+    new Map<
+      string,
+      { word: import("@/types/reader").WordExplanation; display: string }
+    >(),
+  );
+  useEffect(() => {
+    const media = matchMedia("(min-width:800px)");
+    const resize = () => setRail(media.matches);
+    media.addEventListener("change", resize);
+    return () => media.removeEventListener("change", resize);
+  }, []);
+  const invoker = useRef<HTMLElement | null>(null);
+  function popup(next: typeof side) {
+    invoker.current = document.activeElement as HTMLElement;
+    setSide(next);
+  }
+  function closePopup() {
+    setSide(null);
+    invoker.current?.focus({ preventScroll: true });
+  }
+  useEffect(() => {
+    if (!side) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
+        setSide(null);
+        invoker.current?.focus({ preventScroll: true });
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [side]);
   const [note, setNote] = useState<Selection | null>(null),
     [noteText, setNoteText] = useState(""),
     [question, setQuestion] = useState(""),
     [pending, setPending] = useState("");
   const [saving, setSaving] = useState(false),
-    [working, setWorking] = useState(false),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
-  const lookupJob = useRef<AbortController | null>(null),
-    area = useRef<HTMLDivElement>(null),
+  const area = useRef<HTMLDivElement>(null),
     chatEnd = useRef<HTMLDivElement>(null);
   const last = useRef(""),
     askLock = useRef(false),
@@ -65,7 +118,6 @@ export default function ResearchReader({
     return () => {
       mounted.current = false;
       c.abort();
-      lookupJob.current?.abort();
     };
   }, [node.id, retry]);
   useEffect(() => {
@@ -102,63 +154,6 @@ export default function ResearchReader({
       created_at: new Date().toISOString(),
     });
   }
-  async function fetchLookup(context: WordContext) {
-    const article = paper?.article;
-    if (!article) return;
-    lookupJob.current?.abort();
-    const c = new AbortController();
-    lookupJob.current = c;
-    setLookup(null);
-    setWorking(true);
-    setLookupSentence(context.sentence);
-    setError("");
-    setSide("lookup");
-    try {
-      if (documentSelectionMode(context.word) === "lookup") {
-        const { explanation: e } = await request<{
-          explanation: WordExplanation;
-        }>("/api/explain-word", context, c.signal);
-        if (!c.signal.aborted)
-          setLookup({
-            source: context.word,
-            detail: e.contextMeaning || e.basicMeaning,
-            phonetic: e.phonetic,
-            extra: [
-              e.basicMeaning !== e.contextMeaning ? e.basicMeaning : "",
-              e.usageNote,
-              e.sentenceTranslation,
-            ]
-              .filter(Boolean)
-              .join("\n\n"),
-          });
-      } else {
-        const blocks = selectionTranslationBlocks(context.word, article),
-          parts = [];
-        for (const b of blocks) {
-          const r = await request<{
-            translations: { id: string; translation: string }[];
-          }>(
-            "/api/translate-article",
-            { blocks: [b], contextBlocks: [b] },
-            c.signal,
-          );
-          const text = r.translations?.find((t) => t.id === b.id)?.translation;
-          if (!text) throw Error("译文不完整，请重试。");
-          parts.push(text);
-        }
-        if (!c.signal.aborted)
-          setLookup({
-            source: context.word,
-            detail: parts.join("\n\n"),
-            phonetic: "",
-          });
-      }
-    } catch (e) {
-      if (!c.signal.aborted) setError(message(e));
-    } finally {
-      if (!c.signal.aborted) setWorking(false);
-    }
-  }
   function select(
     context: WordContext,
     modifier: boolean,
@@ -166,10 +161,14 @@ export default function ResearchReader({
   ) {
     setSelected(context);
     if (modifier || mode === "translate") {
-      void fetchLookup(context);
+      popup("lookup");
       return;
     }
     if (mode === "read") return;
+    if (!paper) {
+      setError("批注正在载入，请稍后再划选。");
+      return;
+    }
     const rects = geometry();
     if (!rects.length) {
       setError("没有定位到这段文字，请重新拖选。");
@@ -208,11 +207,11 @@ export default function ResearchReader({
         ? bounds.top + bounds.height * r.y
         : frame!.getBoundingClientRect().top +
           (bounds.top + bounds.height * r.y) * scale;
-    window.scrollBy({
+    (root.closest(".wp-canvas") ?? window).scrollBy({
       top: top - window.innerHeight * 0.35,
       behavior: "instant",
     });
-    if (innerWidth < 800) setSide(null);
+    setSide(null);
   }
   async function ask(text: string) {
     if (!text.trim() || askLock.current) return;
@@ -249,80 +248,87 @@ export default function ResearchReader({
       if (mounted.current) setPending("");
     }
   }
-  const captured = paper?.entries.some(
-    (e) =>
-      e.kind === "word" &&
-      e.data.text === lookup?.source &&
-      e.data.sentence === lookupSentence,
-  );
   const keys: Record<string, string> = {
     Control: "Ctrl",
     Alt: "Alt",
     Meta: "⌘",
     Shift: "Shift",
   };
-  const controls = (
-    <>
-      <select
-        aria-label="阅读工具模式"
-        value={mode}
-        onChange={(e) => {
-          setMode(e.target.value as Mode);
-          last.current = "";
-        }}
-      >
-        <option value="read">普通阅读</option>
-        <option value="translate">划词翻译</option>
-        <option value="underline">下划线</option>
-        <option value="note">文字批注</option>
-      </select>
-    </>
-  );
   return (
-    <main className="research-reader">
-      <header className="rs-dochead">
-        <button onClick={back}>‹ 论文库</button>
-        <span className={"rs-format " + node.kind}>
-          {node.kind === "pdf" ? "PDF" : "W"}
-        </span>
-        <h1>{node.name}</h1>
-        <button
-          aria-pressed={side === "notes"}
-          onClick={() => setSide(side === "notes" ? null : "notes")}
-        >
-          批注{notes.length ? " (" + notes.length + ")" : ""}
-        </button>
-        <button aria-label="阅读设置" onClick={settingsOpen}>
-          ⚙
-        </button>
-      </header>
-      <div className={"rs-desk" + (side ? " with-side" : "")}>
-        <div className="rs-sheet" ref={area}>
-          {paper ? (
-            <DocumentReader
-              article={paper.article}
-              onLookup={(c) => void fetchLookup(c)}
-              research={{
-                shortcut: settings.shortcut,
-                marks,
-                controls,
-                onSelect: select,
-              }}
-            />
-          ) : (
-            <p role="status">
-              {error ? (
-                <button onClick={() => setRetry((n) => n + 1)}>
-                  重新打开论文
-                </button>
-              ) : (
-                "正在读取论文…"
-              )}
-            </p>
-          )}
+    <main className="research-reader wp-reader">
+      <ResearchRibbon
+        node={node}
+        mode={mode}
+        change={(m) => {
+          last.current = "";
+          setMode(m);
+        }}
+        rail={rail}
+        toggleRail={() => setRail((v) => !v)}
+        back={back}
+        settings={settingsOpen}
+        words={openWords}
+        notes={() => popup("notes")}
+        chat={() => popup("chat")}
+        focus={focus}
+        toggleFocus={() => setFocus((v) => !v)}
+        source={article?.document}
+      />
+      <div className="wp-body">
+        {rail && (
+          <nav className="wp-rail" aria-label="页面导航">
+            <header>
+              <span>缩略图</span>
+              <button aria-label="收起页面导航" onClick={() => setRail(false)}>
+                ‹
+              </button>
+            </header>
+            <div className="wp-pages" ref={setPagesHost} />
+          </nav>
+        )}
+        <div className="wp-canvas" data-document-workspace>
+          <div className="rs-sheet" ref={area}>
+            {article ? (
+              <DocumentReader
+                article={article}
+                onLookup={(c) => {
+                  setSelected(c);
+                  popup("lookup");
+                }}
+                research={{
+                  shortcut: settings.shortcut,
+                  marks,
+                  renderViewport: (view) => (
+                    <ResearchPageTools
+                      viewport={view}
+                      rail={pagesHost}
+                      footer={statusHost}
+                    />
+                  ),
+                  onSelect: select,
+                }}
+              />
+            ) : (
+              <p role="status">
+                {error ? (
+                  <button onClick={() => setRetry((n) => n + 1)}>
+                    重新打开论文
+                  </button>
+                ) : (
+                  "正在读取论文…"
+                )}
+              </p>
+            )}
+          </div>
         </div>
         {side && (
-          <aside className="rs-inspector" aria-label="阅读侧栏">
+          <section
+            className={"rs-inspector wp-popup wp-popup-" + side}
+            role="dialog"
+            aria-label={
+              { chat: "论文问答", lookup: "划词翻译", notes: "我的批注" }[side]
+            }
+          >
             <header>
               <h2>
                 {
@@ -331,7 +337,7 @@ export default function ResearchReader({
                   ]
                 }
               </h2>
-              <button aria-label="收起侧栏" onClick={() => setSide(null)}>
+              <button aria-label="关闭浮窗" onClick={closePopup}>
                 ×
               </button>
             </header>
@@ -434,70 +440,42 @@ export default function ResearchReader({
                   </article>
                 ))}
               </div>
+            ) : selected && paper ? (
+              <Lookup
+                cache={wordCache.current}
+                context={selected}
+                owner={owner}
+                article={paper.article}
+                entries={paper.entries}
+                save={(data) => saveEntry("word", data)}
+              />
             ) : (
-              <div className="rs-lookup">
-                {working ? (
-                  <p role="status">正在翻译所选文字…</p>
-                ) : lookup ? (
-                  <>
-                    <h3>{lookup.source}</h3>
-                    {lookup.phonetic && (
-                      <>
-                        <p>{lookup.phonetic}</p>
-                        <PronunciationButtons text={lookup.source} />
-                      </>
-                    )}
-                    <p>{lookup.detail}</p>
-                    {lookup.extra && <p>{lookup.extra}</p>}
-                    <button
-                      className="rs-primary"
-                      disabled={saving || captured}
-                      onClick={async () => {
-                        setSaving(true);
-                        try {
-                          await saveEntry("word", {
-                            text: lookup.source,
-                            detail: lookup.detail,
-                            phonetic: lookup.phonetic,
-                            sentence: lookupSentence,
-                          });
-                        } catch (e) {
-                          setError(message(e));
-                        } finally {
-                          setSaving(false);
-                        }
-                      }}
-                    >
-                      {captured ? "已收藏到专区" : "收藏到专区"}
-                    </button>
-                  </>
-                ) : (
-                  selected && (
-                    <button onClick={() => void fetchLookup(selected)}>
-                      重新翻译
-                    </button>
-                  )
-                )}
-              </div>
+              <p role="status">正在读取论文语境…</p>
             )}
-          </aside>
+          </section>
         )}
       </div>
-      <footer className="rs-docfoot">
-        <span>
-          {mode === "read"
-            ? "普通阅读"
-            : mode === "note"
-              ? "拖选文字添加批注"
-              : mode === "underline"
-                ? "拖选文字添加下划线"
-                : "拖选文字即可翻译"}
-        </span>
-        <span>{keys[settings.shortcut]} + 划选翻译</span>
+      <footer className="rs-docfoot wp-status">
+        <div className="wp-status-tools" ref={setStatusHost} />
+        <div className="wp-status-hint">
+          <span>
+            {mode === "read"
+              ? "普通阅读"
+              : mode === "note"
+                ? "拖选文字添加批注"
+                : mode === "underline"
+                  ? "拖选文字添加下划线"
+                  : "拖选文字即可翻译"}
+          </span>
+          <span>{keys[settings.shortcut]} + 划选翻译</span>
+        </div>
       </footer>
       {error && (
         <div role="alert" className="rs-toast">
-          {error}
+          {error}{" "}
+          {!paper && (
+            <button onClick={() => setRetry((n) => n + 1)}>重新读取</button>
+          )}
           <button onClick={() => setError("")} aria-label="关闭提示">
             ×
           </button>
@@ -508,7 +486,7 @@ export default function ResearchReader({
         aria-expanded={side === "chat"}
         aria-label="打开论文问答宠物"
         title="问问这篇论文"
-        onClick={() => setSide(side === "chat" ? null : "chat")}
+        onClick={() => (side === "chat" ? closePopup() : popup("chat"))}
       >
         <span aria-hidden="true">🦉</span>
       </button>

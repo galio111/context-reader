@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default async function ResearchPage() {
   const access = await privateTodoAccess(false);
   return access.kind === "owner" ? (
-    <ResearchLibrary />
+    <ResearchLibrary owner={access.id} />
   ) : (
     <PrivateTodoLogin research access={access.kind} />
   );

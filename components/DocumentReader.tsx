@@ -12,7 +12,7 @@ import { pdfLibrary, pdfOptions } from "@/lib/documentClient";
 import { readDocumentSelection, selectDocumentWord, documentCaretAtPoint, setDocumentDragRange, clearDocumentSelectionHighlight } from "@/lib/documentSelection";
 import { observeSandboxedSelection } from "@/lib/documentSelectionObserver";
 import { acquirePdfRender } from "@/lib/pdfRenderQueue";
-import { createPageReader, type ReadingPdf } from "@/lib/documentPageReader";
+import { createPageReader, readPageBytes, type ReadingPdf } from "@/lib/documentPageReader";
 import { DOCUMENT_RANGE_CHUNK, openDocumentRanges } from "@/lib/documentRangeReader";
 import { cleanDocumentText } from "@/lib/documentUnicode";
 import { retainPdfSelectionGeometry } from "@/lib/pdfSelectionGeometry";
@@ -172,13 +172,14 @@ function PdfPage({ pdf, number, width, zoom, preload, settled, enabled, detailRe
 const WORD_SHELL = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline';"><style>body{margin:0;background:#eee}*{box-sizing:border-box}::selection{background:#bddcff} .docx-wrapper{padding:0!important;background:#eee!important}section.docx{margin-bottom:16px!important;box-shadow:none!important}</style></head><body></body></html>`;
 
 export interface ResearchReadingTools {
-  shortcut:"Control"|"Alt"|"Shift"|"Meta"; marks:DocumentPenMark[]; controls:React.ReactNode;
+  shortcut:"Control"|"Alt"|"Shift"|"Meta"; marks:DocumentPenMark[]; renderViewport:(view:import("./research/ResearchPageTools").ResearchViewport)=>React.ReactNode;
   onSelect:(context:WordContext,modifier:boolean,rects:()=>DocumentPenRect[])=>void;
 }
 export function DocumentReader({ article, onLookup, research }: { article: ImportedArticle; onLookup: (context: WordContext) => void; research?:ResearchReadingTools }) {
   const source = article.document!;
   const fileUrl = research ? "/api/research/files/"+source.id+"?format="+source.format : documentUrl(source);
   const cacheId = research ? "research:"+source.id : source.id;
+  const articleRef=useRef(article); articleRef.current=article;
   const modifier=useRef(false);
   const researchRef=useRef(research); researchRef.current=research;
   const root = useRef<HTMLDivElement>(null);
@@ -223,7 +224,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
   const [pdf, setPdf] = useState<ReadingPdf | null>(null);
   const [wordBytes, setWordBytes] = useState<ArrayBuffer | null>(null);
   const [width, setWidth] = useState(700);
-  const [zoom, setZoom] = useState(0);
+  const [zoom, setZoom] = useState(()=>research && typeof window !== "undefined" && window.innerWidth>=800 ? 1 : 0);
   const captureZoomAnchor = useDocumentZoomAnchor(root,scroller,source.id);
   function changeZoom(next: number | ((value:number)=>number)) { captureZoomAnchor(); setZoom(next); }
   const wordSize=useRef<{width:number;height:number}|null>(null);
@@ -285,11 +286,14 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
       let bytes = await readCachedDocument(owner, cacheId);
       if (controller.signal.aborted) return;
       if (!bytes && source.format === "pdf") {
+        // Start the owner-checked request while PDF.js initializes the worker.
+        const initialPage = researchActive ? readPageBytes(owner, cacheId, fileUrl, 1, source.pageCount <= 24, controller.signal) : undefined;
+        void initialPage?.catch(() => undefined);
         const library = await libraryPromise!;
         if (controller.signal.aborted) return;
         // Fetch only the first source page before displaying the reader. Other
         // pages enter the existing visible-first render queue after first paint.
-        pages = createPageReader(library, worker!, owner, cacheId, fileUrl, source.pageCount, controller.signal);
+        pages = createPageReader(library, worker!, owner, cacheId, fileUrl, source.pageCount, controller.signal, initialPage);
         try {
           await pages.reader.getPage(1);
           if (controller.signal.aborted) return;
@@ -346,7 +350,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
       setLoading(false);
     })().catch(e => { if (!controller.signal.aborted) { setError(e instanceof Error ? e.message : "文档打开失败。"); setLoading(false); } });
     return () => { controller.abort(); if (pages) { void pages.destroy().finally(() => worker?.destroy()); return; } if (task) void task.destroy().finally(() => worker?.destroy()); else worker?.destroy(); };
-  }, [source.id, source.format, attempt, fileUrl, cacheId]);
+  }, [source.id, source.format, attempt, fileUrl, cacheId, source.pageCount, researchActive]);
   useEffect(() => {
     if (!wordBytes || !frameReady || !iframe.current?.contentDocument) return;
     const frame = iframe.current, doc = frame.contentDocument!;
@@ -375,7 +379,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
       if (focus) { moved = true; setDocumentDragRange(anchor, focus); }
     };
     const submit = () => {
-      const context = readDocumentSelection(doc.body, article);
+      const context = readDocumentSelection(doc.body, articleRef.current);
       if (context) callback.current(context);
     };
     const up = () => {
@@ -392,7 +396,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
     const touchend = () => requestAnimationFrame(() => { if (!disposed) { eventsUntil = Date.now() + 500; submit(); } });
     const doubleClick = (event: MouseEvent) => {
       eventsUntil = Date.now() + 500;
-      const context = selectDocumentWord(event, doc.body, article);
+      const context = selectDocumentWord(event, doc.body, articleRef.current);
       if (context) callback.current(context);
     };
     // Mouse events in a script-disabled iframe are suppressed by WebKit. The
@@ -425,6 +429,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
       frame.style.width = `${contentWidth}px`;
       wordSize.current={width:contentWidth,height:doc.body.scrollHeight};
       scaleRef.current();
+      setFirstPaint(true);
       doc.addEventListener("mousedown", down);
       doc.addEventListener("mousemove", move);
       doc.addEventListener("mouseup", up);
@@ -448,14 +453,14 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
       surface?.removeEventListener("dblclick", surfaceDoubleClick);
       frame.ownerDocument.removeEventListener("mousemove", surfaceMove);
     };
-  }, [wordBytes, frameReady, article]);
+  }, [wordBytes, frameReady]);
   return <div ref={root} className={styles.root} data-native-selection="blue" onPointerDown={e => e.stopPropagation()} onPointerMove={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
-    <DocumentViewportControls root={root} scroller={scroller}>
+    {research ? research.renderViewport({root,iframe,pdf,firstPaint,zoom:zoom||fittedZoom(),changeZoom,beforeJump:()=>captureZoomAnchor.cancel(),revision:`${width}:${zoom}:${frameReady}`}) : <DocumentViewportControls root={root} scroller={scroller}>
       <span>{source.format.toUpperCase()} · {source.format === "pdf" ? `${source.pageCount} 页` : "原文排版"}</span>
       <DocumentPageNavigation root={root} iframe={iframe} documentId={source.id} word={source.format!=="pdf"} revision={`${width}:${zoom}:${frameReady}:${Boolean(wordBytes)}:${firstPaint}`} onJump={()=>captureZoomAnchor.cancel()} afterJump={()=>captureZoomAnchor()}/>
-      <div><button type="button" onClick={() => changeZoom(v => Math.max(.25, (v || (research?fittedZoom():1)) - .25))} disabled={zoom === .25} aria-label="缩小文档">−</button>{research?<input className={styles.zoomEntry} aria-label="文档缩放百分比" type="number" min="25" max="400" key={zoom+":"+width} placeholder="适宽" defaultValue={zoom?Math.round(zoom*100):""} onFocus={e=>e.target.select()} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}} onBlur={e=>{const n=e.target.valueAsNumber;if(Number.isFinite(n))changeZoom(Math.max(.25,Math.min(4,n/100)));}}/>:<span>{zoom ? `${Math.round(zoom * 100)}%` : "适合宽度"}</span>}{research&&zoom>0&&<span>%</span>}<button type="button" onClick={() => changeZoom(v => Math.min(4, (v || (research?fittedZoom():1)) + .25))} disabled={zoom === 4} aria-label="放大文档">＋</button><button className={styles.scaleChoice} type="button" aria-label="原始比例 100%" onClick={() => changeZoom(1)}>100%</button><button className={styles.scaleChoice} type="button" onClick={() => changeZoom(0)}>适宽</button></div>
-      <div>{research?research.controls:<><button className={styles.penButton} type="button" aria-label="画笔：选句划线" aria-pressed={pen.enabled} disabled={!pen.ready} onClick={pen.toggle} title={pen.enabled ? "关闭画笔，恢复划词翻译" : "开启画笔，选句划线"}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m15 4 5 5M4 20l5-1L20 8a2.1 2.1 0 0 0-3-3L6 16l-2 4Z"/><path d="M4 22h16"/></svg><span>画笔</span></button><DocumentPenColors color={pen.color} disabled={!pen.ready} onChange={pen.selectColor}/><button type="button" className={styles.scaleChoice} disabled={!pen.count || !pen.ready} onClick={pen.undo} aria-label="撤销上一处划线">撤销划线</button></>}<a href={fileUrl} download={source.name}>下载原件</a></div>
-    </DocumentViewportControls>
+      <div><button type="button" onClick={() => changeZoom(v => Math.max(.25, (v || 1) - .25))} disabled={zoom === .25} aria-label="缩小文档">−</button><span>{zoom ? `${Math.round(zoom * 100)}%` : "适合宽度"}</span><button type="button" onClick={() => changeZoom(v => Math.min(4, (v || 1) + .25))} disabled={zoom === 4} aria-label="放大文档">＋</button><button className={styles.scaleChoice} type="button" aria-label="原始比例 100%" onClick={() => changeZoom(1)}>100%</button><button className={styles.scaleChoice} type="button" onClick={() => changeZoom(0)}>适宽</button></div>
+      <div><><button className={styles.penButton} type="button" aria-label="画笔：选句划线" aria-pressed={pen.enabled} disabled={!pen.ready} onClick={pen.toggle} title={pen.enabled ? "关闭画笔，恢复划词翻译" : "开启画笔，选句划线"}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m15 4 5 5M4 20l5-1L20 8a2.1 2.1 0 0 0-3-3L6 16l-2 4Z"/><path d="M4 22h16"/></svg><span>画笔</span></button><DocumentPenColors color={pen.color} disabled={!pen.ready} onChange={pen.selectColor}/><button type="button" className={styles.scaleChoice} disabled={!pen.count || !pen.ready} onClick={pen.undo} aria-label="撤销上一处划线">撤销划线</button></><a href={fileUrl} download={source.name}>下载原件</a></div>
+    </DocumentViewportControls>}
     {pen.enabled && <p className={styles.penHint} role="status">画笔已开启：拖选句子添加下划线</p>}
     {pen.notice && <p role="alert">{pen.notice}</p>}
     {loading && <p role="status">正在打开文档…</p>}

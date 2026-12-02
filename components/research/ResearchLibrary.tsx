@@ -11,6 +11,8 @@ import {
 import { request, update, message } from "./client";
 import { Dialog } from "./Dialog";
 import "./research.css";
+import "./workbench.css";
+const Notebook = dynamic(() => import("./ResearchNotebook"), { ssr: false });
 const Reader = dynamic(() => import("./ResearchReader"), {
   ssr: false,
   loading: () => <p role="status">正在打开阅读桌…</p>,
@@ -20,11 +22,20 @@ type Editor = {
   id: string | null;
   value: string;
 };
+function warmReader(kind: ResearchNode["kind"]) {
+  if (kind === "folder") return;
+  void import("./ResearchReader").catch(() => {});
+  const runtime =
+    kind === "pdf"
+      ? import("@/lib/documentClient").then((m) => m.pdfLibrary())
+      : import("docx-preview");
+  void runtime.catch(() => {});
+}
 const dragKey = "application/x-research-node";
 const compare = (a: ResearchNode, b: ResearchNode) =>
   Number(b.kind === "folder") - Number(a.kind === "folder") ||
   a.name.localeCompare(b.name, "zh-CN", { numeric: true });
-export default function ResearchLibrary() {
+export default function ResearchLibrary({ owner }: { owner: string }) {
   const [nodes, setNodes] = useState<ResearchNode[]>([]),
     [settings, setSettings] = useState(defaults);
   const [view, setView] = useState<"library" | "words">("library"),
@@ -273,10 +284,12 @@ export default function ResearchLibrary() {
       <>
         <Reader
           key={paper}
+          owner={owner}
           node={current}
           settings={settings}
           back={() => navigate(current.parent)}
           settingsOpen={showSettings}
+          openWords={() => navigate(current.parent, null, "words")}
         />
         {settingsDialog}
       </>
@@ -449,6 +462,8 @@ export default function ResearchLibrary() {
                 >
                   <button
                     className="rs-item"
+                    onPointerEnter={() => warmReader(n.kind)}
+                    onFocus={() => warmReader(n.kind)}
                     onClick={() =>
                       n.kind === "folder"
                         ? navigate(n.id)
@@ -511,35 +526,12 @@ export default function ResearchLibrary() {
               {!ready && !status && <p role="status">正在读取论文库…</p>}
             </>
           ) : (
-            <div>
-              {words.map((w) => (
-                <article className="rs-word" key={w.id}>
-                  <h3>
-                    {w.data.text} <small>{w.data.phonetic}</small>
-                  </h3>
-                  <p>{w.data.detail}</p>
-                  {w.data.sentence && (
-                    <blockquote>{w.data.sentence}</blockquote>
-                  )}
-                  <button
-                    onClick={() =>
-                      navigate(
-                        nodes.find((n) => n.id === w.paper)?.parent ?? null,
-                        w.paper,
-                      )
-                    }
-                  >
-                    打开《{nodes.find((n) => n.id === w.paper)?.name ?? "论文"}
-                    》
-                  </button>
-                </article>
-              ))}
-              {!words.length && (
-                <p className="rs-empty">
-                  在论文中划词翻译后，点「收藏到专区」即可在这里回看。
-                </p>
-              )}
-            </div>
+            <Notebook
+              rows={words}
+              openPaper={(id) =>
+                navigate(nodes.find((n) => n.id === id)?.parent ?? null, id)
+              }
+            />
           )}
         </div>
       </section>

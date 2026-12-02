@@ -7,6 +7,7 @@ export type ResearchNode = {
   kind: "folder" | "pdf" | "docx";
   name: string;
   created_at: string;
+  document?: ImportedArticle["document"];
 };
 export type Settings = {
   shortcut: "Control" | "Alt" | "Shift" | "Meta";
@@ -31,6 +32,8 @@ export type Entry = {
     rects?: DocumentPenRect[];
     phonetic?: string;
     sentence?: string;
+    entryKind?: "sentence";
+    importedLearning?: Partial<import("@/types/vocabulary").VocabularyEntry>;
   };
 };
 export type Paper = { article: ImportedArticle; entries: Entry[] };

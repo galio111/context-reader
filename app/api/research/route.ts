@@ -66,7 +66,7 @@ export function GET(request: Request) {
       );
     const [nodes, prefs] = await Promise.all([
       rows<ResearchNode>(
-        "research_nodes?select=id,parent,kind,name,created_at&" +
+        "research_nodes?select=id,parent,kind,name,created_at,document:article->document&" +
           filter +
           "&order=created_at,id",
       ),
@@ -139,12 +139,47 @@ export function POST(request: Request) {
                 ),
             ),
         );
+      const input = b.importedLearning;
+      let learning;
+      if (b.op === "word" && input !== undefined) {
+        check(
+          input &&
+            typeof input === "object" &&
+            !Array.isArray(input) &&
+            JSON.stringify(input).length <= 96000,
+        );
+        const fields = input as Record<string, unknown>;
+        const keys = [
+          "word",
+          "lemma",
+          "phonetic",
+          "phoneticFor",
+          "partOfSpeech",
+          "basicMeaning",
+          "contextMeaning",
+          "sentenceTranslation",
+          "usageNote",
+          "collocation",
+          "exampleEnglish",
+          "exampleChinese",
+          "previousSentence",
+          "nextSentence",
+        ];
+        learning = Object.fromEntries(
+          keys.flatMap((key) => {
+            const val = fields[key];
+            return typeof val === "string" ? [[key, val.slice(0, 24000)]] : [];
+          }),
+        );
+      }
       await insertEntry(owner, b.id, b.paper, b.op, {
         text: b.text,
         detail: b.detail,
         ...(b.op === "note"
           ? { rects: b.rects }
           : {
+              ...(b.entryKind === "sentence" ? { entryKind: "sentence" } : {}),
+              ...(learning ? { importedLearning: learning } : {}),
               phonetic: String(b.phonetic ?? "").slice(0, 200),
               sentence: String(b.sentence ?? "").slice(0, 8000),
             }),

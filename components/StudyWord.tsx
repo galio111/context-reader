@@ -22,9 +22,13 @@ function StudyWordDetails({entry,onSource,onLookup,spelling}:StudyWordProps) {
   const {isOffline}=useAccount();
   const {result,updatedAt}=useStudyDictionary(entry);
   const standalone = !entry.sourceSentence.trim();
+  if(standalone && result)return <BookDictionary key={entry.id} embedded compact panel detailResult={result} detailUpdatedAt={updatedAt} offline={isOffline} preload={false} onRelatedLookup={onLookup} onAddToVocabulary={()=>{}} isInVocabulary={()=>true}/>;
+  return <StudyWordContent entry={entry} spelling={spelling} onSource={onSource}/>;
+}
+export function StudyWordContent({entry,spelling,onSource}:Pick<StudyWordProps,"entry"|"spelling"|"onSource">) {
+  const standalone = !entry.sourceSentence.trim();
   const phonetic = currentFormPhonetic(entry);
   const lemma = originalFormLabel(entry.lemma,entry.word);
-  if(standalone && result)return <BookDictionary key={entry.id} embedded compact panel detailResult={result} detailUpdatedAt={updatedAt} offline={isOffline} preload={false} onRelatedLookup={onLookup} onAddToVocabulary={()=>{}} isInVocabulary={()=>true}/>;
   return <>
     {!standalone&&<div className={styles.contextSentence}><p lang="en"><StudySpellingResult sentence={entry.sourceSentence} word={entry.word} typed={spelling}/></p>{entry.sentenceTranslation&&<p>{entry.sentenceTranslation}</p>}</div>}
     <div className={styles.wordHeading}><h2 lang="en">{entry.word}</h2>{!standalone&&<button className={styles.sourceLink} onClick={()=>onSource(entry)} aria-label={`查看 ${entry.word} 的原文`}>原文<StudyIcon name="external"/></button>}</div>

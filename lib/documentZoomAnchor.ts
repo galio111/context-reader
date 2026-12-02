@@ -6,7 +6,8 @@ export interface DocumentZoomAnchor {
 }
 export function captureDocumentZoomAnchor(root: HTMLElement, scroller: HTMLElement): DocumentZoomAnchor | null {
   const doc=root.ownerDocument, win=doc.defaultView!;
-  const visibleTop=Math.max(0,root.getBoundingClientRect().top);
+  const desk=root.closest<HTMLElement>("[data-document-workspace]");
+  const visibleTop=Math.max(desk?.getBoundingClientRect().top??0,root.getBoundingClientRect().top);
   const toolbar=Array.from(doc.querySelectorAll<HTMLElement>('[data-document-toolbar]')).find(e=>e.getBoundingClientRect().bottom>visibleTop);
   const top=Math.max(visibleTop,toolbar?.getBoundingClientRect().bottom??0);
   const bottom=Math.min(win.innerHeight,root.getBoundingClientRect().bottom);
@@ -30,6 +31,6 @@ export function restoreDocumentZoomAnchor(anchor:DocumentZoomAnchor,scroller:HTM
   const bounds=anchor.element.getBoundingClientRect();
   const dx=bounds.left+anchor.x*bounds.width-anchor.screenX;
   const dy=bounds.top+anchor.y*bounds.height-anchor.screenY;
-  if(Math.abs(dx)>.5)scroller.scrollLeft+=dx;
+  if(Math.abs(dx)>.5)(scroller.closest<HTMLElement>("[data-document-workspace]")??scroller).scrollLeft+=dx;
   if(Math.abs(dy)>.5)anchor.vertical.scrollTop+=dy;
 }

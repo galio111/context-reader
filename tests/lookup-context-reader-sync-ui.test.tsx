@@ -39,6 +39,7 @@ async function readerHarness() {
   let nextExplanation = explanation("生成后的精确语境释义");
   const nullComponent = () => null;
   const modules: Record<string, unknown> = {
+    "pdfjs-dist/package.json": { default: nodeRequire("pdfjs-dist/package.json") },
     react: React, "next/dynamic": { default: () => nullComponent }, "lz-string": { default: nodeRequire("lz-string") },
     "@/lib/learningStorage": { getLearningStorage: () => storage, isLearningStorage: () => false, flushLearningStorage: async () => {} },
     "@/components/AccountProvider": { useAccount: () => ({ account: { authenticated: true, configured: true, profile: { userId: "account-reader" } },
