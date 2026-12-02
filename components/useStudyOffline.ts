@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef} from "react";
-import type {StudySnapshot} from "@/types/study";
+import type {StudyAnswer,StudySnapshot} from "@/types/study";
 import {updateStudyLocalRecord} from "@/lib/studyOfflineStore";
 import {acknowledgeStudyEvent,canUndoStudy,localReceipt,projectStudyRecord,type StudyLocalEvent,type StudyLocalRecord,type StudyLocalAck} from "@/lib/studyOffline";
 
@@ -99,7 +99,7 @@ export function useStudyOffline(owner:string,network:<T>(body?:unknown)=>Promise
     if(op==="present")return {token:crypto.randomUUID()} as T;
     if(op==="review"||op==="undo"||op==="settings"){
       const event:StudyLocalEvent={id:op==="review"?String(b!.id):crypto.randomUUID(),at:new Date(Date.now()+(record.clockOffset??0)).toISOString(),permit:record.base.offlinePermit!,
-        ...(op==="review"?{kind:"review" as const,cardId:String(b!.cardId),answer:b!.answer as "forgot",activeMs:Number(b!.activeMs)}:
+        ...(op==="review"?{kind:"review" as const,cardId:String(b!.cardId),answer:b!.answer as StudyAnswer,activeMs:Number(b!.activeMs)}:
           op==="undo"?{kind:"undo" as const,reviewId:String(b!.id)}:{kind:"settings" as const,settings:b!.settings as StudySnapshot["settings"]})};
       record=await updateStudyLocalRecord(owner,r=>{
         if(!r)throw new Error("本机学习记录无法读取，请重新打开。");

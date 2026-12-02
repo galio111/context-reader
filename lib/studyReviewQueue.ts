@@ -1,3 +1,4 @@
+import { isStudyAnswer } from "@/types/study";
 import type { StudyAnswer, StudySnapshot, StudyReviewReceipt } from "@/types/study";
 
 export interface PendingStudyReview {
@@ -9,7 +10,7 @@ const prefix = (owner: string) => "context-reader-study-outbox:v1:" + owner + ":
 const uuid = /^[0-9a-f-]{36}$/i;
 const valid = (p: PendingStudyReview) => p?.op === "review" && uuid.test(p.id) && uuid.test(p.token)
   && /^[a-f0-9]{40}$/.test(p.cardId) && Number.isSafeInteger(p.version) && p.version >= 0
-  && ["forgot", "unsure_wrong", "unsure_right", "remembered"].includes(p.answer)
+  && isStudyAnswer(p.answer)
   && Number.isFinite(p.activeMs) && p.activeMs >= 0 && p.activeMs <= 60000 && Number.isFinite(p.queuedAt);
 
 export function readStudyReviews(storage: QueueStorage, owner: string): PendingStudyReview[] {

@@ -10,6 +10,7 @@ test("uncertain correctness preserves FSRS success/failure semantics without an 
  assert.equal(studyRating("unsure_wrong"),Rating.Again);
  assert.equal(studyRating("unsure_right"),Rating.Hard);
  assert.equal(studyRating("remembered"),Rating.Good);
+ assert.equal(studyRating("familiar"),Rating.Easy);
 });
 test("a multi-month mixed history agrees with the upstream FSRS implementation at every review",()=>{
  const upstream=fsrs({request_retention:.9,enable_fuzz:false,enable_short_term:true,learning_steps:["5m","10m"],relearning_steps:["5m"],maximum_interval:36500}).useStrategy(StrategyMode.LEARNING_STEPS,(params,state,step)=>{
@@ -20,8 +21,8 @@ test("a multi-month mixed history agrees with the upstream FSRS implementation a
  const answers:StudyAnswer[]=["forgot","unsure_wrong","unsure_right","remembered"];
  for(let n=0;n<240;n++){
   if(n)date=new Date(reference.due.getTime()+(n%17===0?45*86400000:0));
-  const a=n%13===0?answers[n%3]:"remembered";
-  const nativeRating=a==="forgot"||a==="unsure_wrong"?Rating.Again:a==="unsure_right"?Rating.Hard:Rating.Good;
+  const a=n%13===0?answers[n%3]:n%7===0?"familiar":"remembered";
+  const nativeRating=a==="forgot"||a==="unsure_wrong"?Rating.Again:a==="unsure_right"?Rating.Hard:a==="familiar"?Rating.Easy:Rating.Good;
   reference=upstream.next(reference,date,nativeRating).card;ours=scheduleStudy(ours,a,date,.9).memory;
   assert.equal(ours.due,reference.due.toISOString());assert.equal(ours.stability,reference.stability);
   assert.equal(ours.difficulty,reference.difficulty);assert.equal(ours.lapses,reference.lapses);

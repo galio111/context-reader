@@ -61,7 +61,7 @@ function normalizeVocabularyEntry(value: unknown): VocabularyEntry | null {
     entry.word === entry.sourceSentence && typeof entry.sentenceTranslation === "string" && Boolean(entry.sentenceTranslation.trim())
   );
   const normalizedBase = {
-    ...(isSentence ? { entryKind: "sentence" as const, sentenceStudyEnabled: true } : {}),
+    ...(isSentence ? { entryKind: "sentence" as const, sentenceStudyEnabled: entry.sentenceStudyEnabled === true } : {}),
     ...(entry.dictionaryResult && normalizeDictionaryQuery(entry.dictionaryResult.query || "") === normalizeDictionaryQuery(dictionaryQuery)
       && normalizeStandaloneDictionaryCacheItem({
       schemaVersion: 2, query: entry.dictionaryResult.query, result: entry.dictionaryResult,

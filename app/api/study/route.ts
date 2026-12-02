@@ -5,7 +5,8 @@ import { requestExternalOrigin } from "@/lib/requestSecurity";
 import { readJsonBody, RequestBodyTooLargeError } from "@/lib/limitedBody";
 import { buildStudyPlan, sanitizeStudySettings, scheduleStudy, shanghaiDay, STUDY_ALGORITHM, studyPaused, studyRating } from "@/lib/studyScheduler";
 import { getStudyEntry, getStudyReminder, getStudyRevision, getStudySettings, getStudySnapshot, reconcileStudyCards, saveStudySettings, studyRpc } from "@/lib/studyStore";
-import type { StudyAnswer, StudyCard, StudyDay, StudyReview, StudySnapshot } from "@/types/study";
+import { isStudyAnswer } from "@/types/study";
+import type { StudyCard, StudyDay, StudyReview, StudySnapshot } from "@/types/study";
 import { recordServerError } from "@/lib/serverErrorReporting";
 import { compactStudyResponse, STUDY_COMPACT_FORMAT } from "@/lib/studyTransport";
 import { saveStudyLocalEvent } from "@/lib/studyOfflineServer";
@@ -138,8 +139,8 @@ export async function POST(request: Request) {
         if (!state.token) throw new StudyError("这张卡片暂时不能作答，请刷新学习记录。", 409, "presentation_changed");
         return result(request, state);
       }
-      const answer = body.answer as StudyAnswer;
-      if (!["forgot","unsure_wrong","unsure_right","remembered"].includes(answer)) throw new StudyError("请选择本次回忆结果。");
+      const answer = body.answer;
+      if (!isStudyAnswer(answer)) throw new StudyError("请选择本次回忆结果。");
       if (!/^[0-9a-f-]{36}$/i.test(String(body.id)) || !/^[0-9a-f-]{36}$/i.test(String(body.token))) throw new StudyError("本次答题凭据无效。");
       const [settings, days] = await Promise.all([
         getStudySettings(userId),

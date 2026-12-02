@@ -69,12 +69,16 @@ export async function getStudyRevision(userId: string): Promise<string> {
   ]);
   return createHash("sha256").update(JSON.stringify([day,state])).digest("hex");
 }
+function isStudyEntry(entry: VocabularyEntry) {
+  return entry.entryKind !== "sentence" || entry.sentenceStudyEnabled === true;
+}
 export async function reconcileStudyCards(userId: string, changedSentence?: VocabularyEntry): Promise<VocabularyEntry[]> {
   const cardFilter = changedSentence ? "&entry_id=eq." + encodeURIComponent(changedSentence.id) : "&order=id.asc";
   const [entries, cards] = await Promise.all([changedSentence ? [changedSentence] : getStudyEntries(userId), studyRows<StudyCard>("study_cards", userId, "*", cardFilter)]);
   const existing = new Map(cards.map(c => [c.entry_id, c]));
   const now = new Date();
-  const fresh = entries.filter(e => !existing.has(e.id)).map(e => ({
+  const eligible = entries.filter(isStudyEntry);
+  const fresh = eligible.filter(e => !existing.has(e.id)).map(e => ({
     user_id: userId, id: createHash("sha256").update(e.id).digest("hex").slice(0, 40),
     entry_id: e.id, mode: e.anki.cardMode, memory: newMemory(now), anki_pending: Boolean(e.anki.ankiNoteId),
     reward_key:createHash("sha256").update(e.word.normalize("NFKC").toLowerCase().trim().replace(/\s+/g," ")).digest("hex"),
@@ -83,7 +87,7 @@ export async function reconcileStudyCards(userId: string, changedSentence?: Voca
     await accountFetch("study_cards?on_conflict=user_id,id", { method: "POST",
       headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify(fresh.slice(offset, offset + 100)) });
   }
-  const active = new Set(entries.map(e => e.id));
+  const active = new Set(eligible.map(e => e.id));
   const imported = new Map(entries.map(e => [e.id, Boolean(e.anki.ankiNoteId)]));
   for (const card of cards) {
     const suspended = !active.has(card.entry_id);
@@ -107,7 +111,7 @@ export async function getStudySnapshot(userId: string, prepared?: { entries: Voc
     studyRows<StudySnapshot["claims"][number]>("study_claims",userId,"id,day,milestone,points,claimed_points,plan,months,earned_at,claimed_at","&order=earned_at.desc"),
     studyRows<StudyVoucher>("study_vouchers",userId,"milestone,unit,earned_day,redeemed_at,choice","&order=earned_day.desc,milestone.asc,unit.asc"),
   ]);
-  const ids = new Set(entries.map(e => e.id));
+  const ids = new Set(entries.filter(isStudyEntry).map(e => e.id));
   const active=cards.filter(c=>ids.has(c.entry_id)&&!c.suspended);
   const visible=active.filter(c=>!c.anki_pending||settings.includeAnki);
   const visibleIds=new Set(visible.map(c=>c.entry_id));

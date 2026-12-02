@@ -12,7 +12,7 @@ begin
  p:=jsonb_build_object('word',original,'sourceSentence',original,'sentenceTranslation','我们一起读这句话。','id',k,'anki','{}'::jsonb,'createdAt',now());
  perform merge_user_data_objects(u,jsonb_build_array(jsonb_build_object('kind','vocabulary','objectKey',k,'payload',p,'clientUpdatedAt',now(),'serverVersion',0)));
  select server_version,payload into v,p from user_data_objects where user_id=u and object_key=k;
- assert p->>'entryKind'='sentence' and p->>'sentenceStudyEnabled'='true','stripped legacy record restored';
+ assert p->>'entryKind'='sentence' and p->>'sentenceStudyEnabled'='false','stripped legacy record restored';
  perform merge_user_data_objects(u,jsonb_build_array(jsonb_build_object('kind','vocabulary','objectKey',k,'payload',p-'entryKind'-'sentenceStudyEnabled','clientUpdatedAt',now(),'serverVersion',v)));
  assert (select payload->>'entryKind'='sentence' from user_data_objects where user_id=u and object_key=k),'old client cannot strip kind again';
  update user_data_objects set payload=jsonb_build_object('id',k,'word',original) where user_id=u and object_key=k;

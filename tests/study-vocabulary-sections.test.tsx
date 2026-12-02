@@ -7,7 +7,7 @@ import type { VocabularyEntry } from "../types/vocabulary";
 import type { StudyCard, StudySnapshot } from "../types/study";
 import { newMemory } from "../lib/studyScheduler";
 
-test("studied categories use the last review, unstudied lists use collection time, and sentences enroll automatically", async t=>{
+test("studied categories use the last review, unstudied lists use collection time, and sentences have a separate collection", async t=>{
   const require=createRequire(import.meta.url);
   const css=require.extensions[".css"];require.extensions[".css"]=(m)=>{m.exports={};};
   const account=require.resolve("../components/AccountProvider"), prior=require.cache[account];
