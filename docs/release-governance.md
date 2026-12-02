@@ -2,6 +2,14 @@
 
 ## Current production release
 
+Accepted 20261202T122228, parent 20261202T120601, source f24e608c5b6ef486d47f2a9a070c74075006eb64. The private research reader uses an office ribbon and floating paper tools. [Evidence](evidence/research-workbench-20261202.json)
+
+## Previous study release
+
+Accepted 20261202T120601, parent 20261130T173551, source 19b17bfdc80859ae5a82d62b87eb5eec61e99dba. Easy recall and notebook-only sentence saves are included.
+
+## Previous private research library release
+
 Accepted 20261130T173551, parent 20261128T204357, source 2170f24a00c5a5345c084f2a57e2fdd6688f0b19. The owner-only research library is live. The new tables and private original-file namespace survive an app rollback. [Evidence](evidence/research-library-20261130.json)
 
 ## Previous planner release

@@ -1,0 +1,56 @@
+{
+  "release": "20261202T122228",
+  "parent": "20261202T120601",
+  "source": "f24e608c5b6ef486d47f2a9a070c74075006eb64",
+  "path": "/research",
+  "local": {
+    "productionBuild": true,
+    "architectureTests": 178,
+    "focusedTests": 30,
+    "browsers": "Edge desktop and mobile viewport, real PDF and DOCX, controlled translation and chat transports",
+    "flows": [
+      "paper geometry before and after opening chat",
+      "thumbnail navigation and zoom",
+      "modifier lookup, annotation and reopen",
+      "word details and saved sentence sections",
+      "per-paper chat and editable shortcut settings"
+    ],
+    "benchmark": {
+      "fixture": "42-page PDF, cold browser contexts, 400ms simulated full-context response latency, five click-to-first-page samples per version",
+      "beforeMs": [
+        1475,
+        1438,
+        1457,
+        1436,
+        1455
+      ],
+      "afterMs": [
+        998,
+        959,
+        978,
+        1011,
+        988
+      ]
+    }
+  },
+  "production": {
+    "ops": {
+      "release": "20261202T122228",
+      "parent": "20261202T120601",
+      "health": true,
+      "admin": true,
+      "rollbackImages": true,
+      "backupTimers": 2,
+      "todoTimer": "active"
+    },
+    "guestAndOtherDenied": true,
+    "protectedMetadataProjection": true,
+    "importedCollectionPresent": true,
+    "signedInReadingCore": true
+  },
+  "limits": [
+    "Real owner desktop tab verification blocked by overlapping recording window.",
+    "Benchmark uses local fixtures; device and network latency vary.",
+    "Physical mobile device and final WPS visual preference require owner acceptance."
+  ]
+}
