@@ -73,7 +73,7 @@ export function GuidePageContent({ embedded = false, onOpenFeedback }: { embedde
 
         <section id="reading-tools" className={styles.section}><SectionHeading title="阅读时怎么操作" copy="点击加号查看说明。你提供操作录屏后，这里会直接显示相应的动图演示。" /><div className={styles.toolList}>{readingTools.map((tool) => <details key={tool.title}><summary><span>{tool.title}</span><i aria-hidden="true">＋</i></summary><div className={styles.toolAnswer}><p>{tool.copy}</p><ToolDemo demo={tool.demo} /></div></details>)}</div><div className={styles.readingRhythm}><strong>一个容易坚持的节奏</strong><ol><li><b>读</b><span>先连续读一小段</span></li><li><b>查</b><span>只解决真实阻碍</span></li><li><b>留</b><span>每次保存少量表达</span></li><li><b>回</b><span>用生词本定期回看</span></li></ol></div></section>
 
-        <section id="study" className={styles.section}><SectionHeading title="背单词" copy="阅读时收藏的生词，可以直接在本站学习。" /><p>先复习，再学新词。按自己的回忆选择“不记得”“模糊”或“记得”，核对答案后继续。</p></section>
+        <section id="study" className={styles.section}><SectionHeading title="背单词" copy="阅读时收藏的生词，可以直接在本站学习。" /><p>先复习，再学新词。按自己的回忆选择“不记得”“模糊”“记得”或“熟悉”，核对答案后继续。</p></section>
 
         <section id="faq" className={styles.section}><SectionHeading title="常见问题" copy="按问题所属阶段查找。" /><div className={styles.faqGroups}>{faqGroups.map(([group, items]) => <section key={group}><h3>{group}</h3><div>{items.map(([question, answer]) => <details key={question}><summary><span>{question}</span><i aria-hidden="true">＋</i></summary><p>{answer}</p></details>)}</div></section>)}</div></section>
 

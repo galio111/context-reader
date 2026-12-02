@@ -53,9 +53,9 @@ test("offline answers and undo survive reopening; a due timer cannot steal the r
   await ui.findByText("alpha");
   server.cards[1].memory.due=new Date(Date.now()+1300).toISOString();
   await updateStudyLocalRecord(owner,r=>({...r!,base:{...r!.base,cards:server.cards}}));
-  fireEvent.click(ui.getByRole("button",{name:/不记得/}));
-  await waitFor(()=>assert.equal(ui.getByRole("button",{name:"下一个"}).hasAttribute("disabled"),false));
-  fireEvent.click(ui.getByRole("button",{name:"下一个"}));
+  fireEvent.click(ui.getByRole("button",{name:/熟悉/}));
+  await waitFor(()=>assert.equal(ui.getByRole("button",{name:"答对了"}).hasAttribute("disabled"),false));
+  fireEvent.click(ui.getByRole("button",{name:"答对了"}));
   await waitFor(async()=>assert.equal((await updateStudyLocalRecord(owner,r=>r))?.events.length,1));
   await waitFor(()=>assert.equal(ui.getByRole("button",{name:"回到上一张"}).hasAttribute("disabled"),false));
   fireEvent.click(ui.getByRole("button",{name:"回到上一张"}));
@@ -72,5 +72,6 @@ test("offline answers and undo survive reopening; a due timer cannot steal the r
   await act(async()=>{await new Promise(r=>setTimeout(r,30));dom.window.dispatchEvent(new dom.window.Event("online"));});
   await waitFor(async()=>assert.equal((await updateStudyLocalRecord(owner,r=>r))?.events.length,0),{timeout:4000});
   assert.equal(received.size,2);assert.equal(networkEvents.length,3);assert.equal(networkEvents[0],networkEvents[1]);assert.equal(server.reviews[0].undone,true);
+  assert.equal(server.reviews[0].answer,"familiar");assert.equal(server.reviews[0].rating,4);
  }finally{cleanup();globalThis.fetch=original;dom.window.close();}
 });

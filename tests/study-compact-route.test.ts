@@ -1,3 +1,4 @@
+import { isStudyAnswer } from "../types/study";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -29,7 +30,7 @@ function harness() {
     return module.exports as typeof import("../lib/studyStore") & typeof import("../app/api/study/route");
   }
   const store = load("lib/studyStore.ts", { "server-only": {}, "node:crypto": { createHash }, "@/lib/accountStore": { accountFetch }, "@/lib/studyScheduler": scheduler });
-  const route = load("app/api/study/route.ts", {
+  const route = load("app/api/study/route.ts", {"@/types/study":{isStudyAnswer},
     "next/server": { NextResponse: { json: (data: unknown, init?: ResponseInit) => Response.json(data, init) } },
     "@/lib/accountStore": { accountFetch }, "@/lib/userAuth": { getAuthenticatedUser: async () => authenticated ? { id: "owner" } : null },
     "@/lib/requestSecurity": { requestExternalOrigin: () => "https://context-reader.com" },

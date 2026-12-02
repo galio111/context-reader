@@ -8,7 +8,7 @@ import { vocabularyIdentity } from "../lib/vocabularyMerge";
 import { activeStudySnapshot } from "../lib/studyPresentation";
 import { compactStudyResponse, hydrateStudyResponse } from "../lib/studyTransport";
 
-test("sentence collection is per owner, automatic and restores sentence identity without resetting review memory", async t => {
+test("sentence collection is per owner, collection-only for new saves and restores sentence identity without resetting review memory", async t => {
   const require=createRequire(import.meta.url);
   const path=require.resolve("../lib/accountStore"), prior=require.cache[path];
   t.after(()=>{if(prior)require.cache[path]=prior;else delete require.cache[path];});
@@ -39,20 +39,28 @@ test("sentence collection is per owner, automatic and restores sentence identity
   const original="It was worth the wait.",zh="这次等待是值得的。";conflict=true;
   const first=await saveSelectedSentence("A",original,zh);
   assert.equal(first.entryKind,"sentence");assert.equal(first.sourceSentence,original);assert.equal(first.sentenceTranslation,zh);
-  assert.equal(first.sentenceStudyEnabled,true);assert.equal(first.anki.cardMode,"basic_cn_to_en");
+  assert.equal(first.sentenceStudyEnabled,false);assert.equal(first.anki.cardMode,"basic_cn_to_en");
   assert.equal(normalizeVocabularyEntries([first])[0].entryKind,"sentence");
   const oldClient={...first,entryKind:undefined,sentenceStudyEnabled:undefined};
   assert.equal(vocabularyIdentity(normalizeVocabularyEntries([oldClient])[0]),vocabularyIdentity(first));
   assert.equal(normalizeVocabularyEntries([{...oldClient,id:"ordinary-word"}])[0].entryKind,undefined);
   await saveSelectedSentence("A",original,zh);assert.equal(writes,1);
-  await reconcileStudyCards("A",first); assert.equal(cards.size,1);
+  await reconcileStudyCards("A",first); assert.equal(cards.size,0);
   await assert.rejects(setSentenceStudyEnabled("B",first.id,true),/已移除/);
-  const included=await setSentenceStudyEnabled("A",first.id,true);
-  await reconcileStudyCards("A",included);const card=cards.get("A:"+first.id)!;assert.ok(card);card.memory.reps=7;
-  const updated=await saveSelectedSentence("A",original,"值得为此等待。");assert.equal(updated.id,first.id);assert.equal(updated.createdAt,first.createdAt);assert.equal(updated.sentenceStudyEnabled,true);
+  await assert.rejects(setSentenceStudyEnabled("A",first.id,true),/只保存在生词本/);
+  assert.equal((await setSentenceStudyEnabled("A",first.id,false)).id,first.id);
+  const updated=await saveSelectedSentence("A",original,"值得为此等待。");
+  assert.equal(updated.id,first.id);assert.equal(updated.createdAt,first.createdAt);assert.equal(updated.sentenceStudyEnabled,false);
+  assert.equal(normalizeVocabularyEntries([oldClient])[0].sentenceStudyEnabled,false);
+  await reconcileStudyCards("A",updated);assert.equal(cards.size,0);
   const snapshot={serverNow:new Date().toISOString(),settings:{includeAnki:false},cards:[],entries:[updated],today:null} as unknown as StudySnapshot;
   assert.equal(activeStudySnapshot(snapshot).entries[0].id,first.id);
   assert.deepEqual(hydrateStudyResponse(compactStudyResponse(snapshot)).entries[0],updated);
-  assert.throws(()=>setSentenceStudyEnabled("A",first.id,false),/自动加入背诵/);
-  await reconcileStudyCards("A",await setSentenceStudyEnabled("A",first.id,true));assert.equal(card.suspended,false);assert.equal(card.memory.reps,7);assert.equal(cards.size,1);
+  const record=objects.get("A:"+first.id)!;
+  record.payload={...updated,sentenceStudyEnabled:true};
+  await reconcileStudyCards("A",record.payload);
+  const card=cards.get("A:"+first.id)!;card.memory.reps=7;
+  const legacy=await saveSelectedSentence("A",original,"此前已经加入背诵。");
+  assert.equal(legacy.sentenceStudyEnabled,true);
+  await reconcileStudyCards("A",legacy);assert.equal(card.suspended,false);assert.equal(card.memory.reps,7);
 });

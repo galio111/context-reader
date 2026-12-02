@@ -45,7 +45,7 @@
 .prompt p{font-size:27px;line-height:1.65;letter-spacing:-.4px;margin:0;white-space:pre-wrap;text-wrap:pretty}
 .prompt p.word{font-size:49px;line-height:1.2;letter-spacing:-1px;font-weight:550}
 .cue{font-size:15px;color:var(--study-muted)}
-.answers{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;flex-shrink:0}
+.answers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;flex-shrink:0}
 .dialog .answers button{min-height:52px;border:1px solid var(--study-control);background:var(--study-surface);font-size:15px;gap:12px}
 .dialog .answers button:hover{background:var(--study-soft)}
 .dialog .answers button[data-rating=forgot]:hover{color:var(--study-error);background:var(--study-error-bg)}

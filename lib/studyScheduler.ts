@@ -7,11 +7,12 @@ export const DEFAULT_STUDY_SETTINGS: StudySettings = {
   learningOrder: "review_first", reviewsPerNew: 5,
   reviewsPerDay: 40, reviewBudgetVersion: 1, retention: 0.9, forgotMinutes:5, unsureMinutes:10, pausedUntil: null, reminders: true, includeAnki: false,
 };
-export function studyRating(answer: StudyAnswer): Rating.Again | Rating.Hard | Rating.Good {
+export function studyRating(answer: StudyAnswer): Rating.Again | Rating.Hard | Rating.Good | Rating.Easy {
   switch (answer) {
     case "forgot": case "unsure_wrong": return Rating.Again;
     case "unsure_right": return Rating.Hard;
     case "remembered": return Rating.Good;
+    case "familiar": return Rating.Easy;
     default: throw new Error("Invalid recall outcome");
   }
 }

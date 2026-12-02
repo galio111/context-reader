@@ -1,4 +1,5 @@
 import "server-only";
+import { isStudyAnswer } from "@/types/study";
 import {getStudySettings,studyRows,studyRpc} from "./studyStore";
 import {accountFetch} from "./accountStore";
 import {buildStudyPlan,sanitizeStudySettings,scheduleStudy,STUDY_ALGORITHM} from "./studyScheduler";
@@ -11,7 +12,7 @@ export async function saveStudyLocalEvent(owner:string,input:unknown){
  const event=input as StudyLocalEvent;
  if(!event||! /^[0-9a-f-]{36}$/i.test(event.id)||typeof event.permit!=="string"||!verifyStudyOfflinePermit(event.permit,owner,event.at))throw new Error("Invalid offline study event");
  if(!["review","undo","settings"].includes(event.kind))throw new Error("Invalid offline operation");
- if(event.kind==="review"&&(!/^[a-f0-9]{40}$/.test(event.cardId)||!["forgot","unsure_wrong","unsure_right","remembered"].includes(event.answer)||!Number.isInteger(event.activeMs)||event.activeMs<0||event.activeMs>60000))throw new Error("Invalid offline answer");
+ if(event.kind==="review"&&(!/^[a-f0-9]{40}$/.test(event.cardId)||!isStudyAnswer(event.answer)||!Number.isInteger(event.activeMs)||event.activeMs<0||event.activeMs>60000))throw new Error("Invalid offline answer");
  if(event.kind==="undo"&&!/^[0-9a-f-]{36}$/i.test(event.reviewId))throw new Error("Invalid offline undo");
  for(let attempt=0;attempt<4;attempt++){
   const [settings,cards]=await Promise.all([getStudySettings(owner),studyRows<StudyCard>("study_cards",owner,"*","&order=id.asc")]);

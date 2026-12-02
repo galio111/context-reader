@@ -2402,3 +2402,8 @@ DOCX 裁剪图使用固定尺寸且 overflow:hidden 的渲染容器，图片按 
 
 
 联网问答已发布：生产接受 20261115T195040，parent 20261115T130457，source 6a8d91fe02fff5fb1a5c272ff0135ad38cc43ea3。公网扩展 1.2.0 与本地 ZIP SHA 一致。临时账号真实完成人物介绍、Apollo 11 事件、连续追问、2026-11-13 DeepSeek 新发布查询，均有外部来源；纯语法问题未搜索。原有语境解释含句译、词典和全文翻译成功，执行模型均为 deepseek-flash；连接撤销返回 401，临时账号已删除并核验。五个持久服务 ID 未变；Admin、健康及 41 表隔离备份恢复通过，当前/父版回滚镜像保留，未实际回滚。按既有镜像保留脚本清理缓存后磁盘 73%。浏览器工具仅空 MCP Apps，Chrome/Mac 真实外观保持待验。GitHub CI 的 study-device-sync.test.tsx:37 失败与父版 main 完全一致，未修改学习同步实现，不标记全绿。详见 docs/evidence/extension-web-search-20261115.json。
+
+
+## 2026-12-02 背词评分与好句收藏
+
+新增「熟悉」，核对答对写入 FSRS Easy（4）。新收藏的好句只进生词本，既有句子卡及学习记录继续沿用。

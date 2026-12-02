@@ -1,3 +1,4 @@
+import { isStudyAnswer } from "../types/study";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -42,7 +43,7 @@ function harness(count: number) {
   return module.exports as typeof import('../lib/studyStore') & typeof import('../app/api/study/route');
  }
  const store=load('lib/studyStore.ts',{'server-only':{},'node:crypto':{createHash},'@/lib/accountStore':{accountFetch},'@/lib/studyScheduler':scheduler});
- const route=load('app/api/study/route.ts',{'next/server':{NextResponse:{json:(data:unknown,init?:ResponseInit)=>Response.json(data,init)}},'@/lib/accountStore':{accountFetch},'@/lib/userAuth':{getAuthenticatedUser:async()=>({id:'owner'})},'@/lib/requestSecurity':{requestExternalOrigin:()=> 'https://context-reader.com'},'@/lib/limitedBody':{readJsonBody:(r:Request)=>r.json(),RequestBodyTooLargeError:class extends Error{}},'@/lib/studyScheduler':scheduler,'@/lib/studyStore':store,'@/lib/serverErrorReporting':{recordServerError:async()=>{}}});
+ const route=load('app/api/study/route.ts',{"@/types/study":{isStudyAnswer},'next/server':{NextResponse:{json:(data:unknown,init?:ResponseInit)=>Response.json(data,init)}},'@/lib/accountStore':{accountFetch},'@/lib/userAuth':{getAuthenticatedUser:async()=>({id:'owner'})},'@/lib/requestSecurity':{requestExternalOrigin:()=> 'https://context-reader.com'},'@/lib/limitedBody':{readJsonBody:(r:Request)=>r.json(),RequestBodyTooLargeError:class extends Error{}},'@/lib/studyScheduler':scheduler,'@/lib/studyStore':store,'@/lib/serverErrorReporting':{recordServerError:async()=>{}}});
  return {store,route,reads,entries,cards};
 }
 test('start reads a 1200-entry vocabulary once while preserving the latest card versions',async()=>{

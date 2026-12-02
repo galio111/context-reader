@@ -1,6 +1,10 @@
 import type { VocabularyEntry } from "./vocabulary";
 
-export type StudyAnswer = "forgot" | "unsure_wrong" | "unsure_right" | "remembered";
+const studyAnswers = ["forgot", "unsure_wrong", "unsure_right", "remembered", "familiar"] as const;
+export type StudyAnswer = typeof studyAnswers[number];
+export function isStudyAnswer(value: unknown): value is StudyAnswer {
+  return studyAnswers.some(answer => answer === value);
+}
 export interface StudyMemory {
   due: string; stability: number; difficulty: number; elapsed_days: number;
   scheduled_days: number; reps: number; lapses: number; state: number;
