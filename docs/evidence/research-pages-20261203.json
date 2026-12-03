@@ -1,0 +1,72 @@
+{
+  "release": "20261203T180430",
+  "parent": "20261203T175709",
+  "source": "57d2b6e4fe051143743472fd1ed2f08e218d3754",
+  "initialRelease": "20261203T175709",
+  "path": "/research",
+  "local": {
+    "productionBuild": true,
+    "architectureTests": 178,
+    "researchTests": 9,
+    "contractsPassed": true,
+    "networkFixture": "Shared file bandwidth about 2 Mbit/s and 250 ms file response latency. Fresh Edge browser contexts, actual protected source copied for private QA, controlled lookup response.",
+    "sourceBytes": 22558245,
+    "selectAndLookupMilliseconds": {
+      "previous": [
+        30484,
+        448,
+        71981
+      ],
+      "current": [
+        3253,
+        1453,
+        1468
+      ],
+      "order": [
+        "first page",
+        "jump to page 13",
+        "jump to page 7"
+      ]
+    },
+    "wholeFileRequests": 0,
+    "reopenWithoutCompactPageTransfer": true,
+    "warmedPages": 13,
+    "wordAndPdfCommentAtSelection": true,
+    "underlineWithoutComment": true,
+    "independentColorsAndDeletion": true,
+    "twoPdfTabsFinalPageText": true,
+    "actualCtrlDragOnBothFinalPages": true,
+    "subpixelTextRunStartRegression": true
+  },
+  "production": {
+    "ops": {
+      "release": "20261203T180430",
+      "parent": "20261203T175709",
+      "health": true,
+      "admin": true,
+      "rollbackImages": true,
+      "backupTimers": 2,
+      "todoTimer": "active"
+    },
+    "privateDocuments": 12,
+    "privateWords": 84,
+    "pdfFiles": 10,
+    "storedPagesRead": 228,
+    "normalizedMuPDFTextMatches": 213,
+    "taggedPdfTextVerification": "The remaining extraction differences occur in one tagged source. PDF.js returned identical text runs for all 19 of its pages. Run positions and page boxes also matched within 0.003 PDF points. A second 13-page source passed the same browser-engine comparison.",
+    "storageAssetCheck": {
+      "protectedStorageRead": true,
+      "compact": 127693,
+      "original": 158919,
+      "thumbnail": 14596,
+      "width": 148,
+      "height": 198
+    },
+    "guestAndOtherAccountDenied": true,
+    "ownerBound": true
+  },
+  "limits": [
+    "Browser interaction measurements use local fixtures. Physical second-device latency and networked AI response times have not been measured.",
+    "Private source files, text snippets, images, and account identifiers are excluded."
+  ]
+}

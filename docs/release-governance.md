@@ -2,6 +2,10 @@
 
 ## Current production release
 
+Accepted 20261203T180430, parent 20261203T175709, source 57d2b6e4fe051143743472fd1ed2f08e218d3754. Cold research PDFs open as individually selectable pages. Underlining and text comments have separate tools, colors and deletion. The parent introduced the new reading path, and this revision also covers fractional mouse coordinates on PDF text edges. [Evidence](evidence/research-pages-20261203.json)
+
+## Previous multi-paper research release
+
 Accepted 20261203T171623, parent 20261203T170156, source dcb5cfa7019db0b59f08e06ef577ae21630a44ce. The private paper reader keeps multiple documents open, displays margin notes, supports movable lookup windows and streams protected originals with first-page previews. [Evidence](evidence/research-tabs-20261203.json)
 
 ## Previous Today category grouping release
