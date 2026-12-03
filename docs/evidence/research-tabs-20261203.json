@@ -1,0 +1,91 @@
+{
+  "release": "20261203T171623",
+  "parent": "20261203T170156",
+  "source": "dcb5cfa7019db0b59f08e06ef577ae21630a44ce",
+  "path": "/research",
+  "production": {
+    "health": true,
+    "rollbackImages": true,
+    "ownerGateGuestAndNonOwner": true,
+    "ownerPapers": 12,
+    "independentVocabulary": 84,
+    "synchronizedPdfPreviews": 10,
+    "totalPdfs": 10
+  },
+  "local": {
+    "build": "passed",
+    "architectureTests": 178,
+    "targetedTests": 30,
+    "releaseContracts": "passed",
+    "browser": "Edge, 42-page PDF and six-page Word with protected endpoints simulated locally, actual browser render",
+    "tabs": {
+      "scrollSamples": 22,
+      "blankCenterSamples": 0,
+      "page": "5",
+      "zoom": 115,
+      "scrollDifference": 0,
+      "compactHeader": 32
+    },
+    "annotations": "PDF and Word margin pin hover, color and deletion",
+    "translation": "modifier, floating window drag, resize, separate pronunciation, collect and reopen",
+    "themes": "desktop and 390px light/dark",
+    "coldOpen": {
+      "samples": 5,
+      "originalResponseDelayMs": 350,
+      "paperContextDelayMs": 400,
+      "sameCanvasWaitBeforeMs": [
+        2012,
+        1979,
+        1454,
+        1451,
+        1452
+      ],
+      "sameCanvasWaitAfterMs": [
+        962,
+        885,
+        878,
+        885,
+        881
+      ],
+      "coverDelayMs": 350,
+      "separatePixelAndTextMeasurements": [
+        {
+          "preview": 418,
+          "firstKind": "preview",
+          "ready": 636,
+          "requests": 2,
+          "repeat": 0
+        },
+        {
+          "preview": 404,
+          "firstKind": "preview",
+          "ready": 610,
+          "requests": 2,
+          "repeat": 0
+        },
+        {
+          "preview": 410,
+          "firstKind": "preview",
+          "ready": 626,
+          "requests": 2,
+          "repeat": 0
+        },
+        {
+          "preview": 404,
+          "firstKind": "preview",
+          "ready": 633,
+          "requests": 2,
+          "repeat": 0
+        },
+        {
+          "preview": 402,
+          "firstKind": "preview",
+          "ready": 623,
+          "requests": 2,
+          "repeat": 0
+        }
+      ]
+    }
+  },
+  "limits": "Browser measurements are controlled local tests. The Windows browser control could not verify the current Chrome URL, so the production owner visual flow and physical second-device timings were not measured."
+}

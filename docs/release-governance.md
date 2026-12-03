@@ -2,6 +2,10 @@
 
 ## Current production release
 
+Accepted 20261203T171623, parent 20261203T170156, source dcb5cfa7019db0b59f08e06ef577ae21630a44ce. The private paper reader keeps multiple documents open, displays margin notes, supports movable lookup windows and streams protected originals with first-page previews. [Evidence](evidence/research-tabs-20261203.json)
+
+## Previous Today category grouping release
+
 Accepted 20261203T170156, parent 20261203T164733, source 51e37aedfa43a75c3ea9961e81a46b33ac6e2daa. Unscheduled tasks in Today use the same categories and saved ordering as All Tasks. [Evidence](evidence/todo-undated-categories-20261203.json)
 
 ## Previous unscheduled list release
