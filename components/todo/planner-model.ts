@@ -155,7 +155,7 @@ export function reorderCategory(state:TodoData,category:string,move:TaskMove|nul
   return {...state,tasks:state.tasks.map(t=>order.has(t.id)?{...t,sortOrder:order.get(t.id)}:t)};
 }
 const rank = {high: 0, normal: 1, "": 1, low: 2};
-export function taskGroups(state: TodoData, view: View, today: string, selected: string, now: number) {
+export function taskGroups(state: TodoData, view: View | "undated", today: string, selected: string, now: number) {
   const completed = new Set(state.history.map(h => h.key));
   const pending = (e: Entry) => !completed.has(occurrenceKey(e.task, e.occ));
   const groups: {title: string; category?: string; rows: Entry[]}[] = [];
@@ -163,16 +163,18 @@ export function taskGroups(state: TodoData, view: View, today: string, selected:
     const rows = entries.filter(pending).sort((a, b) => (prioritySort ? rank[a.task.priority] - rank[b.task.priority] : 0) || byDeadline(a, b));
     if (rows.length) groups.push({title, rows});
   }
-  if (view === "all") {
+  if (view === "all" || view === "undated") {
     const byCategory = new Map<string, Entry[]>(state.categories.map(category => [category, []]));
     for (const task of state.tasks) {
       const entry = {task, occ: task.date};
-      if (task.daily || !pending(entry)) continue;
+      if (task.daily || (view === "undated" && task.date) || !pending(entry)) continue;
       if (!byCategory.has(task.category)) byCategory.set(task.category, []);
       byCategory.get(task.category)!.push(entry);
     }
-    for (const [category, entries] of byCategory)
+    for (const [category, entries] of byCategory) {
+      if (view === "undated" && !entries.length) continue;
       groups.push({title: category || "未分类", category, rows: entries.sort(categoryOrder)});
+    }
     return groups;
   }
   if (view === "day") {

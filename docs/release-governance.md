@@ -2,6 +2,10 @@
 
 ## Current production release
 
+Accepted 20261203T170156, parent 20261203T164733, source 51e37aedfa43a75c3ea9961e81a46b33ac6e2daa. Unscheduled tasks in Today use the same categories and saved ordering as All Tasks. [Evidence](evidence/todo-undated-categories-20261203.json)
+
+## Previous unscheduled list release
+
 Accepted 20261203T164733, parent 20261202T122228, source 2a5c094944b1ee77728271f49a4c66d6d0cedb79. Today lists pending unscheduled tasks below its completed section. [Evidence](evidence/todo-undated-20261203.json)
 
 ## Previous research workbench release
