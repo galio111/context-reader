@@ -174,6 +174,13 @@ test("PDF blank-space hit testing cannot jump to a distant paragraph",async()=>{
  Object.defineProperty(doc,'elementFromPoint',{value:()=>glyph,configurable:true});
  Object.defineProperty(glyph,'getBoundingClientRect',{value:()=>({left:10,top:10,width:30,height:15,right:40,bottom:25})});
  assert.equal(documentCaretAtPoint(root,12,12)?.startContainer,glyph.firstChild);
+ const run=doc.createElement("span");run.textContent="paper";layer.append(run);
+ Object.defineProperty(run,'getBoundingClientRect',{value:()=>({left:12.3,right:38.4,top:10.2,bottom:20.4})});
+ Object.defineProperty(doc,'elementFromPoint',{value:()=>run,configurable:true});
+ assert.ok(documentCaretAtPoint(root,12,15),"a rounded mouse coordinate can still hit the first glyph");
+ assert.equal(fallbackCalls,1);
+ assert.equal(documentCaretAtPoint(root,9,15),null);
+
  dom.window.close();
 });
 

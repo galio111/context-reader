@@ -143,7 +143,9 @@ export function documentCaretAtPoint(root: HTMLElement, x: number, y: number): R
     const run = doc.elementFromPoint(x, y)?.closest(".textLayer span:not(.pdfGlyphLine)");
     if (!run || !root.contains(run)) return null;
     const bounds = run.getBoundingClientRect();
-    if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return null;
+    // MouseEvent coordinates can round down while PDF spans retain fractional bounds.
+    // The browser must already have hit this exact span; blank gutters still stop above.
+    if (x < bounds.left - 1 || x > bounds.right + 1 || y < bounds.top - 1 || y > bounds.bottom + 1) return null;
   }
   const compatible = doc as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null;
     caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
