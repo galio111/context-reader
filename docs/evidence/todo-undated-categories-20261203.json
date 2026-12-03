@@ -1,0 +1,51 @@
+{
+  "release": "20261203T170156",
+  "parent": "20261203T164733",
+  "source": "51e37aedfa43a75c3ea9961e81a46b33ac6e2daa",
+  "site": "https://context-reader.com/todo",
+  "local": {
+    "productionBuild": true,
+    "plannerTests": 31,
+    "providerTests": 8,
+    "critical": 90,
+    "architecture": 178,
+    "contracts": true,
+    "tested": [
+      "all pending undated one-time tasks visible at bottom",
+      "completed and daily items excluded",
+      "interleaved input grouped in configured category order",
+      "saved manual order respected",
+      "uncategorized and hidden empty groups",
+      "last task completion and category reassignment",
+      "day and night themes on desktop and mobile"
+    ]
+  },
+  "production": {
+    "public": {
+      "journal": 401,
+      "release": "20261203T170156",
+      "parent": "20261203T164733",
+      "page": 200,
+      "login": true,
+      "privateForm": 0,
+      "cache": "private, no-store",
+      "api": 401,
+      "head": 401,
+      "parse": 401,
+      "cron": 401,
+      "ownerDataCache": "private, no-store",
+      "capture": 200,
+      "home": 200,
+      "account": 200,
+      "browserErrors": []
+    },
+    "liveUndatedList": true,
+    "accountSession": true,
+    "ordinaryAccountTodoDenied": true,
+    "persistentServices": 5,
+    "health": true,
+    "rollbackImages": true,
+    "ownerDataEditedByVerification": false,
+    "journalPrivate": true
+  }
+}
