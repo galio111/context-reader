@@ -101,6 +101,15 @@ test("selected translation replays exact cache, cancels stale selection and hide
       };
     });
     assert.deepEqual(new Uint8Array((await readCachedDocument("A", "legacy"))!), new Uint8Array(original), "cache metadata upgrade preserves existing original bytes");
+    const privateId = "research:" + "1".repeat(64);
+    getLearningStorage().removeItem("context-reader:local-account-owner:v1");
+    await cacheDocument("A", privateId, original, "A");
+    assert.deepEqual(new Uint8Array((await readCachedDocument("A",privateId,"A"))!),new Uint8Array(original));
+    assert.equal(await readCachedDocument("B",privateId,"B"), null);
+    assert.equal(await readCachedDocument("A",privateId), null);
+    getLearningStorage().setItem("context-reader:local-account-owner:v1","B");
+    assert.equal(await readCachedDocument("A",privateId,"A"), null);
+    getLearningStorage().setItem("context-reader:local-account-owner:v1","A");
     const pendingOriginal = cacheDocument("A","source-id",original);
     const immediate = (await readCachedDocument("A","source-id"))!;
     assert.deepEqual(new Uint8Array(immediate),new Uint8Array(original), "import opens from its local bytes before persistence completes");

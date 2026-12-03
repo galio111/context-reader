@@ -21,7 +21,7 @@ import {
   MAX_DOCUMENT_TEXT,
 } from "@/lib/documentSource";
 import type { ImportedArticle } from "@/types/article";
-import type { DocumentPenRect } from "@/lib/documentPen";
+import { isDocumentPenColor, type DocumentPenRect } from "@/lib/documentPen";
 export const dynamic = "force-dynamic";
 export function HEAD() {
   return ownerRoute(
@@ -33,6 +33,29 @@ export function GET(request: Request) {
   return ownerRoute(async (owner) => {
     const query = new URL(request.url).searchParams,
       filter = "owner_id=eq." + owner;
+    const coverId = query.get("cover");
+    if (coverId) {
+      check(uuid(coverId));
+      const [row] = await accountFetch<{ image: string | null }[]>(
+        "research_nodes?select=image:article->>cover&" +
+          filter +
+          "&kind=eq.pdf&id=eq." +
+          coverId,
+      );
+      const image = row?.image;
+      if (!image?.startsWith("data:image/webp;base64,"))
+        return new Response(null, { status: 404, headers: todoPrivateHeaders });
+      return new Response(
+        new Uint8Array(Buffer.from(image.slice(23), "base64")),
+        {
+          headers: {
+            ...todoPrivateHeaders,
+            "Content-Type": "image/webp",
+            "X-Content-Type-Options": "nosniff",
+          },
+        },
+      );
+    }
     const id = query.get("paper");
     if (id) {
       check(uuid(id));
@@ -52,6 +75,9 @@ export function GET(request: Request) {
             "&order=created_at,id",
         ),
       ]);
+      if (papers[0])
+        delete (papers[0].article as ImportedArticle & { cover?: string })
+          .cover;
       return papers[0]
         ? todoResponse({ ...papers[0], entries })
         : todoResponse({ error: "找不到论文。" }, 404);
@@ -66,7 +92,7 @@ export function GET(request: Request) {
       );
     const [nodes, prefs] = await Promise.all([
       rows<ResearchNode>(
-        "research_nodes?select=id,parent,kind,name,created_at,document:article->document&" +
+        "research_nodes?select=id,parent,kind,name,created_at,document:article->document,coverVersion:article->>coverVersion,openingText:article->blocks->0->>text&" +
           filter +
           "&order=created_at,id",
       ),
@@ -104,6 +130,24 @@ export function POST(request: Request) {
       check(updated.length);
       return todoResponse({ ok: true });
     }
+    if (b.op === "noteColor") {
+      check(isDocumentPenColor(b.color) && uuid(b.paper));
+      const match = filter + "&kind=eq.note&paper=eq." + b.paper;
+      const [entry] = await accountFetch<Pick<Entry, "data">[]>(
+        "research_entries?select=data&" + match,
+      );
+      check(entry);
+      const changed = await accountFetch<unknown[]>(
+        "research_entries?" + match,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({ data: { ...entry.data, color: b.color } }),
+        },
+      );
+      check(changed.length);
+      return todoResponse({ ok: true });
+    }
     if (b.op === "removeEntry") {
       await accountFetch(
         "research_entries?" + filter + "&kind=in.(note,word)",
@@ -127,7 +171,8 @@ export function POST(request: Request) {
       check(paper.length);
       if (b.op === "note")
         check(
-          Array.isArray(b.rects) &&
+          (b.color === undefined || isDocumentPenColor(b.color)) &&
+            Array.isArray(b.rects) &&
             b.rects.length > 0 &&
             b.rects.length <= 400 &&
             b.rects.every(
@@ -176,7 +221,7 @@ export function POST(request: Request) {
         text: b.text,
         detail: b.detail,
         ...(b.op === "note"
-          ? { rects: b.rects }
+          ? { rects: b.rects, ...(b.color ? { color: b.color } : {}) }
           : {
               ...(b.entryKind === "sentence" ? { entryKind: "sentence" } : {}),
               ...(learning ? { importedLearning: learning } : {}),
@@ -211,7 +256,17 @@ export function POST(request: Request) {
       }));
       const text = blocks.map((v) => v.text).join("\n\n");
       check(text.length <= MAX_DOCUMENT_TEXT);
+      const cover = (a as ImportedArticle & { cover?: string }).cover;
+      if (cover !== undefined) {
+        check(
+          doc.format === "pdf" &&
+            typeof cover === "string" &&
+            cover.length <= 180000 &&
+            /^data:image\/webp;base64,UklGR[A-Za-z0-9+/=]+$/.test(cover),
+        );
+      }
       article = {
+        ...(cover ? { cover, coverVersion: 1 } : {}),
         document: doc,
         blocks,
         text,

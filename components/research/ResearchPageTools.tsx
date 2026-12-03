@@ -1,5 +1,6 @@
 "use client";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -147,12 +148,12 @@ export function ResearchPageTools({
   const [targets, setTargets] = useState<DocumentPageTarget[]>([]),
     [active, setActive] = useState(1);
   const [draft, setDraft] = useState("1");
-  function edge() {
+  const edge = useCallback(() => {
     return (
-      (document.querySelector(".wp-head")?.getBoundingClientRect().bottom ??
-        0) + 16
+      (root.current?.closest(".wp-canvas")?.getBoundingClientRect().top ?? 0) +
+      16
     );
-  }
+  }, [root]);
   useLayoutEffect(() => {
     if (!root.current) return;
     const pages = documentPageTargets(root.current, iframe.current);
@@ -173,7 +174,7 @@ export function ResearchPageTools({
       window.removeEventListener("scroll", schedule, true);
       window.removeEventListener("resize", schedule);
     };
-  }, [root, iframe, pdf, firstPaint, revision]);
+  }, [root, iframe, pdf, firstPaint, revision, edge]);
   useEffect(() => {
     setDraft(String(active));
   }, [active]);

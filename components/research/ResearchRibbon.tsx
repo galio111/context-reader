@@ -66,7 +66,6 @@ function Group({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 export function ResearchRibbon({
-  node,
   mode,
   change,
   rail,
@@ -77,10 +76,9 @@ export function ResearchRibbon({
   notes,
   chat,
   focus,
-  toggleFocus,
+
   source,
 }: {
-  node: ResearchNode;
   mode: Mode;
   change: (m: Mode) => void;
   rail: boolean;
@@ -91,7 +89,7 @@ export function ResearchRibbon({
   notes: () => void;
   chat: () => void;
   focus: boolean;
-  toggleFocus: () => void;
+
   source?: ResearchNode["document"];
 }) {
   const [tab, setTab] = useState("开始");
@@ -101,19 +99,6 @@ export function ResearchRibbon({
     file = tab === "文件";
   return (
     <header className="wp-head">
-      <div className="wp-tabs">
-        <button onClick={back} className="wp-home" aria-label="返回论文库">
-          <Symbol name="library" />
-          论文库
-        </button>
-        <div className="wp-document">
-          <b data-kind={node.kind}>{node.kind === "pdf" ? "P" : "W"}</b>
-          <h1 title={node.name}>{node.name}</h1>
-          <button onClick={back} aria-label="关闭论文">
-            ×
-          </button>
-        </div>
-      </div>
       <nav className="wp-menu" aria-label="文档功能区">
         {["文件", "开始", "批注", "视图"].map((t) => (
           <button key={t} aria-pressed={t === tab} onClick={() => setTab(t)}>
@@ -123,9 +108,6 @@ export function ResearchRibbon({
         <button className="wp-ai-menu" onClick={chat}>
           <Symbol name="chat" />
           论文 AI
-        </button>
-        <button className="wp-focus" onClick={toggleFocus}>
-          {focus ? "展开功能区" : "收起功能区"}
         </button>
       </nav>
       {!focus && (

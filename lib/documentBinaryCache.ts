@@ -28,6 +28,19 @@ export function documentCacheOwner(): string | null {
   catch { return null; }
 }
 
+function mayUseCache(owner:string|null, id:string, researchOwner?:string) {
+  if (!owner) return false;
+  if (researchOwner === owner && /^research:[a-f0-9]{64}$/.test(id)) {
+    // A direct owner-authenticated /research login can precede main Study sync.
+    try {
+      const storage = getLearningStorage();
+      const local = storage.getItem("context-reader:local-account-owner:v1");
+      return !isAccountStorageTransition(storage) && (!local || local === owner);
+    } catch { return false; }
+  }
+  return documentCacheOwner() === owner;
+}
+
 function openCache(): Promise<IDBDatabase> {
   return new Promise((resolve,reject) => {
     const request = indexedDB.open(DATABASE,2);
@@ -50,8 +63,8 @@ function openCache(): Promise<IDBDatabase> {
   });
 }
 
-export async function readCachedDocument(owner: string | null, id: string): Promise<ArrayBuffer | null> {
-  if (!owner || documentCacheOwner() !== owner) return null;
+export async function readCachedDocument(owner: string | null, id: string, researchOwner?:string): Promise<ArrayBuffer | null> {
+  if (!owner || !mayUseCache(owner,id,researchOwner)) return null;
   const resident = memory.get(`${owner}:${id}`);
   if (resident) { memory.delete(`${owner}:${id}`); memory.set(`${owner}:${id}`, resident); return resident.slice(0); }
   let db: IDBDatabase | undefined;
@@ -61,7 +74,7 @@ export async function readCachedDocument(owner: string | null, id: string): Prom
       const request = db!.transaction(STORE).objectStore(STORE).get(`${owner}:${id}`);
       request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
     });
-    if (documentCacheOwner() !== owner || value?.owner !== owner || value.id !== id || !value.bytes.byteLength || value.bytes.byteLength > MAX_DOCUMENT_BYTES) return null;
+    if (!mayUseCache(owner,id,researchOwner) || value?.owner !== owner || value.id !== id || !value.bytes.byteLength || value.bytes.byteLength > MAX_DOCUMENT_BYTES) return null;
     remember(owner, id, value.bytes);
     return value.bytes;
   } catch { return null; }
@@ -71,14 +84,14 @@ export async function readCachedDocument(owner: string | null, id: string): Prom
 /** Private local cache, never synced or served across owners. Bounded to 1 GiB on disk and 128 MiB in memory.
  * Cache failures never prevent opening an original from its authenticated route.
  */
-export async function cacheDocument(owner: string | null, id: string, bytes: ArrayBuffer): Promise<void> {
-  if (!owner || documentCacheOwner() !== owner || !bytes.byteLength || bytes.byteLength > MAX_DOCUMENT_BYTES) return;
+export async function cacheDocument(owner: string | null, id: string, bytes: ArrayBuffer, researchOwner?:string): Promise<void> {
+  if (!owner || !mayUseCache(owner,id,researchOwner) || !bytes.byteLength || bytes.byteLength > MAX_DOCUMENT_BYTES) return;
   remember(owner, id, bytes);
   const copy = bytes.slice(0); // PDF.js transfers/detaches its input buffer.
   let db: IDBDatabase | undefined;
   try {
     db = await openCache();
-    if (documentCacheOwner() !== owner) return;
+    if (!mayUseCache(owner,id,researchOwner)) return;
     await new Promise<void>((resolve,reject) => {
       const transaction = db!.transaction([STORE,META],"readwrite"), store = transaction.objectStore(STORE), sizes = transaction.objectStore(META);
       const row: CachedDocument = { key:`${owner}:${id}`,owner,id,bytes:copy,touched:Date.now() };

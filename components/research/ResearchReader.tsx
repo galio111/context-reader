@@ -2,6 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DocumentReader } from "@/components/DocumentReader";
 import dynamic from "next/dynamic";
+import { LookupWindow, type LookupPlacement } from "./LookupWindow";
+import { noteColor, ResearchPins } from "./ResearchPins";
+import { DocumentPenColors } from "../DocumentPenColors";
+import type { DocumentPenColor } from "@/lib/documentPen";
 import { ResearchRibbon, type Mode } from "./ResearchRibbon";
 import { ResearchPageTools } from "./ResearchPageTools";
 const Lookup = dynamic(() => import("./ResearchLookup"), {
@@ -24,6 +28,8 @@ type Selection = { context: WordContext; rects: DocumentPenRect[] };
 export default function ResearchReader({
   node,
   owner,
+  active,
+  compact,
   openWords,
   settings,
   back,
@@ -31,6 +37,8 @@ export default function ResearchReader({
 }: {
   node: ResearchNode;
   owner: string;
+  active: boolean;
+  compact: boolean;
   openWords: () => void;
   settings: Settings;
   back: () => void;
@@ -41,9 +49,12 @@ export default function ResearchReader({
     [side, setSide] = useState<"notes" | "chat" | "lookup" | null>(null);
   const [selected, setSelected] = useState<WordContext | null>(null);
   const [rail, setRail] = useState(
-      () => typeof window !== "undefined" && window.innerWidth >= 800,
-    ),
-    [focus, setFocus] = useState(false);
+    () => typeof window !== "undefined" && window.innerWidth >= 800,
+  );
+  const [color, setColor] = useState<DocumentPenColor>("blue");
+  const [anchor, setAnchor] = useState({ x: 24, y: 120 });
+  const placement = useRef<LookupPlacement | null>(null);
+  const pointer = useRef({ x: 24, y: 120 });
   const [pagesHost, setPagesHost] = useState<HTMLDivElement | null>(null),
     [statusHost, setStatusHost] = useState<HTMLDivElement | null>(null);
   const initial = useMemo(
@@ -83,7 +94,7 @@ export default function ResearchReader({
     invoker.current?.focus({ preventScroll: true });
   }
   useEffect(() => {
-    if (!side) return;
+    if (!side || !active) return;
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
         setSide(null);
@@ -92,7 +103,7 @@ export default function ResearchReader({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [side]);
+  }, [side, active]);
   const [note, setNote] = useState<Selection | null>(null),
     [noteText, setNoteText] = useState(""),
     [question, setQuestion] = useState(""),
@@ -121,8 +132,9 @@ export default function ResearchReader({
     };
   }, [node.id, retry]);
   useEffect(() => {
-    if (side === "chat") chatEnd.current?.scrollIntoView({ block: "nearest" });
-  }, [paper?.entries.length, side, pending]);
+    if (active && side === "chat")
+      chatEnd.current?.scrollIntoView({ block: "nearest" });
+  }, [paper?.entries.length, side, pending, active]);
   const notes = useMemo(
     () => paper?.entries.filter((e) => e.kind === "note") ?? [],
     [paper?.entries],
@@ -132,7 +144,7 @@ export default function ResearchReader({
       notes.map((n) => ({
         id: n.id,
         rects: n.data.rects ?? [],
-        color: n.data.detail ? ("blue" as const) : ("red" as const),
+        color: noteColor(n),
       })),
     [notes],
   );
@@ -161,6 +173,7 @@ export default function ResearchReader({
   ) {
     setSelected(context);
     if (modifier || mode === "translate") {
+      setAnchor({ ...pointer.current });
       popup("lookup");
       return;
     }
@@ -181,12 +194,42 @@ export default function ResearchReader({
       setNote({ context, rects });
       setNoteText("");
     } else
-      void saveEntry("note", { text: context.word, detail: "", rects }).catch(
-        (e) => {
-          last.current = "";
-          setError(message(e));
-        },
+      void saveEntry("note", {
+        text: context.word,
+        detail: "",
+        rects,
+        color,
+      }).catch((e) => {
+        last.current = "";
+        setError(message(e));
+      });
+  }
+  async function remove(e: Entry) {
+    try {
+      await update({ op: "removeEntry", id: e.id });
+      last.current = "";
+      setPaper(
+        (p) => p && { ...p, entries: p.entries.filter((v) => v.id !== e.id) },
       );
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  async function recolor(e: Entry, next: DocumentPenColor) {
+    try {
+      await update({ op: "noteColor", id: e.id, paper: node.id, color: next });
+      setPaper(
+        (p) =>
+          p && {
+            ...p,
+            entries: p.entries.map((v) =>
+              v.id === e.id ? { ...v, data: { ...v.data, color: next } } : v,
+            ),
+          },
+      );
+    } catch (err) {
+      setError(message(err));
+    }
   }
   function jump(e: Entry) {
     const r = e.data.rects?.[0],
@@ -256,24 +299,35 @@ export default function ResearchReader({
   };
   return (
     <main className="research-reader wp-reader">
-      <ResearchRibbon
-        node={node}
-        mode={mode}
-        change={(m) => {
-          last.current = "";
-          setMode(m);
-        }}
-        rail={rail}
-        toggleRail={() => setRail((v) => !v)}
-        back={back}
-        settings={settingsOpen}
-        words={openWords}
-        notes={() => popup("notes")}
-        chat={() => popup("chat")}
-        focus={focus}
-        toggleFocus={() => setFocus((v) => !v)}
-        source={article?.document}
-      />
+      {!compact && (
+        <ResearchRibbon
+          mode={mode}
+          change={(m) => {
+            last.current = "";
+            setMode(m);
+            if (m === "note" || m === "underline") setSide(null);
+          }}
+          rail={rail}
+          toggleRail={() => setRail((v) => !v)}
+          back={back}
+          settings={settingsOpen}
+          words={openWords}
+          notes={() => popup("notes")}
+          chat={() => popup("chat")}
+          focus={false}
+          source={article?.document}
+        />
+      )}
+      {!compact && (mode === "underline" || mode === "note") && (
+        <div className="rp-colors">
+          标记颜色{" "}
+          <DocumentPenColors
+            color={color}
+            disabled={false}
+            onChange={setColor}
+          />
+        </div>
+      )}
       <div className="wp-body">
         {rail && (
           <nav className="wp-rail" aria-label="页面导航">
@@ -287,7 +341,16 @@ export default function ResearchReader({
           </nav>
         )}
         <div className="wp-canvas" data-document-workspace>
-          <div className="rs-sheet" ref={area}>
+          <div
+            className="rs-sheet"
+            ref={area}
+            onPointerUpCapture={(e) => {
+              pointer.current = { x: e.clientX, y: e.clientY };
+            }}
+            onPointerDownCapture={(e) => {
+              pointer.current = { x: e.clientX, y: e.clientY };
+            }}
+          >
             {article ? (
               <DocumentReader
                 article={article}
@@ -297,7 +360,12 @@ export default function ResearchReader({
                 }}
                 research={{
                   shortcut: settings.shortcut,
+                  owner,
                   marks,
+                  openingCover: node.coverVersion
+                    ? "/api/research?cover=" + node.id
+                    : undefined,
+                  openingText: node.openingText ?? undefined,
                   renderViewport: (view) => (
                     <ResearchPageTools
                       viewport={view}
@@ -319,9 +387,36 @@ export default function ResearchReader({
                 )}
               </p>
             )}
+            <ResearchPins
+              area={area}
+              entries={notes}
+              active={active}
+              remove={remove}
+              recolor={recolor}
+            />
           </div>
         </div>
-        {side && (
+        {side === "lookup" && (
+          <LookupWindow
+            placement={placement}
+            anchor={anchor}
+            close={closePopup}
+          >
+            {selected && paper ? (
+              <Lookup
+                cache={wordCache.current}
+                context={selected}
+                owner={owner}
+                article={paper.article}
+                entries={paper.entries}
+                save={(data) => saveEntry("word", data)}
+              />
+            ) : (
+              <p role="status">正在读取论文语境…</p>
+            )}
+          </LookupWindow>
+        )}
+        {side && side !== "lookup" && (
           <section
             className={"rs-inspector wp-popup wp-popup-" + side}
             role="dialog"
@@ -377,11 +472,11 @@ export default function ResearchReader({
                     void ask(question);
                   }}
                 >
-                  <label className="rs-sr" htmlFor="rs-question">
+                  <label className="rs-sr" htmlFor={"rs-question-" + node.id}>
                     论文问题
                   </label>
                   <textarea
-                    id="rs-question"
+                    id={"rs-question-" + node.id}
                     placeholder="问问这篇论文…"
                     rows={3}
                     maxLength={500}
@@ -402,7 +497,7 @@ export default function ResearchReader({
                   </button>
                 </form>
               </>
-            ) : side === "notes" ? (
+            ) : (
               <div className="rs-notes">
                 {!notes.length && (
                   <p>从工具栏选择「文字批注」或「下划线」，再拖选原文。</p>
@@ -415,42 +510,18 @@ export default function ResearchReader({
                     {e.data.detail && <p>{e.data.detail}</p>}
                     <div>
                       <button onClick={() => jump(e)}>定位原文</button>
-                      <button
-                        onClick={() =>
-                          void update({ op: "removeEntry", id: e.id })
-                            .then(() => {
-                              last.current = "";
-                              setPaper((p) =>
-                                p
-                                  ? {
-                                      ...p,
-                                      entries: p.entries.filter(
-                                        (v) => v.id !== e.id,
-                                      ),
-                                    }
-                                  : p,
-                              );
-                            })
-                            .catch((err) => setError(message(err)))
-                        }
-                      >
-                        移除
+                      <DocumentPenColors
+                        color={noteColor(e)}
+                        disabled={false}
+                        onChange={(c) => void recolor(e, c)}
+                      />
+                      <button onClick={() => void remove(e)}>
+                        删除{e.data.detail ? "批注" : "下划线"}
                       </button>
                     </div>
                   </article>
                 ))}
               </div>
-            ) : selected && paper ? (
-              <Lookup
-                cache={wordCache.current}
-                context={selected}
-                owner={owner}
-                article={paper.article}
-                entries={paper.entries}
-                save={(data) => saveEntry("word", data)}
-              />
-            ) : (
-              <p role="status">正在读取论文语境…</p>
             )}
           </section>
         )}
@@ -490,7 +561,7 @@ export default function ResearchReader({
       >
         <span aria-hidden="true">🦉</span>
       </button>
-      {note && (
+      {note && active && (
         <Dialog
           title="添加文字批注"
           close={() => {
@@ -507,9 +578,11 @@ export default function ResearchReader({
                   text: note.context.word,
                   detail: noteText.trim(),
                   rects: note.rects,
+                  color,
                 });
                 setNote(null);
-                setSide("notes");
+                last.current = "";
+                setSide(null);
               } catch (err) {
                 setError(message(err));
               } finally {
@@ -518,6 +591,11 @@ export default function ResearchReader({
             }}
           >
             <blockquote>{note.context.word}</blockquote>
+            <DocumentPenColors
+              color={color}
+              disabled={saving}
+              onChange={setColor}
+            />
             <label>
               批注内容
               <textarea

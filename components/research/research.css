@@ -104,7 +104,7 @@
   font-weight: 600;
 }
 .rs-railhead button,
-.rs-inspector header button,
+.rs-inspector > header button,
 .research-dialog header button {
   width: 32px;
   height: 32px;
@@ -373,14 +373,14 @@
   background: rgb(25 40 34 / 0.32);
 }
 .research-dialog header,
-.rs-inspector header {
+.rs-inspector > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 .research-dialog h2,
-.rs-inspector h2 {
+.rs-inspector > header h2 {
   font-size: 18px;
   font-weight: 620;
 }
@@ -472,11 +472,11 @@
   min-height: 210px;
   overflow: auto;
 }
-.rs-inspector h3 {
+.rs-inspector:not(.rp-lookup) h3 {
   font-size: 15px;
   font-weight: 600;
 }
-.rs-inspector p,
+.rs-inspector:not(.rp-lookup) p,
 .rs-word p {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

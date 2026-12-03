@@ -1,5 +1,5 @@
 import type { ImportedArticle } from "@/types/article";
-import type { DocumentPenRect } from "./documentPen";
+import type { DocumentPenRect, DocumentPenColor } from "./documentPen";
 
 export type ResearchNode = {
   id: string;
@@ -7,6 +7,8 @@ export type ResearchNode = {
   kind: "folder" | "pdf" | "docx";
   name: string;
   created_at: string;
+  coverVersion?: string | null;
+  openingText?: string | null;
   document?: ImportedArticle["document"];
 };
 export type Settings = {
@@ -29,6 +31,7 @@ export type Entry = {
   data: {
     text: string;
     detail: string;
+    color?: DocumentPenColor;
     rects?: DocumentPenRect[];
     phonetic?: string;
     sentence?: string;

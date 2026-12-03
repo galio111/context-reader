@@ -16,8 +16,8 @@ export async function pdfLibrary() {
 export const pdfOptions = { isEvalSupported: false, cMapUrl: `${PDF_RUNTIME}cmaps/`, cMapPacked: true,
   standardFontDataUrl: `${PDF_RUNTIME}standard_fonts/`, wasmUrl: `${PDF_RUNTIME}wasm/`, iccUrl: `${PDF_RUNTIME}iccs/` };
 
-export async function prepareDocument(file: File, progress: (message: string) => void, research = false): Promise<ImportedArticle> {
-  const sourceOwner = documentCacheOwner();
+export async function prepareDocument(file: File, progress: (message: string) => void, research = false, onCover?: (webp: string) => void, researchOwner?:string): Promise<ImportedArticle> {
+  const sourceOwner = research && researchOwner ? researchOwner : documentCacheOwner();
   if (file.size > MAX_DOCUMENT_BYTES) throw new Error("文档不能超过 50MB。");
   const format = file.name.split(".").pop()?.toLowerCase();
   if (format !== "pdf" && format !== "docx") throw new Error("支持 PDF 和 .docx；旧版 .doc 请先另存为 .docx。");
@@ -35,6 +35,29 @@ export async function prepareDocument(file: File, progress: (message: string) =>
       for (let i = 1; i <= pageCount; i++) {
         progress(`正在读取第 ${i} / ${pageCount} 页…`);
         const page = await pdf.getPage(i);
+        if (i === 1 && research && onCover) {
+          try {
+            const base = page.getViewport({scale:1});
+            const viewport = page.getViewport({scale: Math.min(1000/base.width, 1350/base.height)});
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+            await page.render({canvas,viewport}).promise;
+            for (const quality of [.82,.55,.3,.42]) {
+              if (quality === .42) {
+                const smaller = document.createElement("canvas");
+                smaller.width = Math.max(1,Math.round(canvas.width/2));
+                smaller.height = Math.max(1,Math.round(canvas.height/2));
+                smaller.getContext("2d")?.drawImage(canvas,0,0,smaller.width,smaller.height);
+                const image = smaller.toDataURL("image/webp",quality);
+                if (image.startsWith("data:image/webp;base64,") && image.length<=180000) onCover(image);
+                break;
+              }
+              const image = canvas.toDataURL("image/webp",quality);
+              if (image.startsWith("data:image/webp;base64,") && image.length <= 180000) {onCover(image);break;}
+            }
+            canvas.width = canvas.height = 0;
+          } catch { /* Importing the original remains available when preview rendering fails. */ }
+        }
         const content = await page.getTextContent();
         blocks.push(...pdfPageBlocks(content.items.filter(v => "str" in v) as PdfTextItem[], i));
         page.cleanup();
@@ -75,7 +98,7 @@ export async function prepareDocument(file: File, progress: (message: string) =>
   const response = await fetch(research ? "/api/research/files" : "/api/documents", { method: "POST", body: form, signal: AbortSignal.timeout(180_000) });
   const result = await response.json().catch(()=>({}));
   if (!response.ok || !result.document) throw new Error(result.error || "文档未能保存，请稍后重试。");
-  await cacheDocument(sourceOwner, (research ? "research:" : "") + result.document.id, await file.arrayBuffer());
+  await cacheDocument(sourceOwner, (research ? "research:" : "") + result.document.id, await file.arrayBuffer(),research ? researchOwner : undefined);
   return { title: file.name.replace(/\.(pdf|docx)$/i, ""), url: "", siteName: format === "pdf" ? "PDF 文档" : "Word 文档",
     text, blocks, document: { ...result.document, pageCount } };
 }
