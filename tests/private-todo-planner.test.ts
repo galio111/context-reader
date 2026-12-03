@@ -44,6 +44,17 @@ test("daily tasks only appear in Today and categories can accept their first tas
   assert.deepEqual(taskGroups(s,"all",day,day,now).map(g=>[g.title,g.rows.map(e=>e.task.id)]),
     [["Work",["regular"]],["Empty",[]],["Daily",[]],["未分类",["unscheduled"]]]);
 });
+test("unscheduled groups follow category and saved task order, hiding empty categories",()=>{
+  const task=(id:string,category:string,sortOrder?:number)=>({...base,id,title:id,category,date:"",sortOrder});
+  const s=workspace([task("A","科研",1),task("B","课程"),task("C","科研",0),task("D",""),
+    {...task("dated","课程"),date:day},{...task("daily","例行"),daily:true},task("done","已清空")]);
+  s.categories=["课程","例行","科研","已清空"];
+  s.history.push({key:"done@once",taskId:"done",occ:"",daily:false,title:"done",category:"已清空",finished:now});
+  const groups=()=>taskGroups(s,"undated",day,day,now).map(g=>[g.title,g.rows.map(e=>e.task.id)]);
+  assert.deepEqual(groups(),[["课程",["B"]],["科研",["C","A"]],["未分类",["D"]]]);
+  s.tasks.reverse();
+  assert.deepEqual(groups(),[["课程",["B"]],["科研",["C","A"]],["未分类",["D"]]]);
+});
 test("urgency respects start dates, upcoming deadlines, recurring dates and explicit priority",()=>{
   assert.equal(urgencyLabel(base,day,now),"已到开工日");
   assert.equal(urgencyLabel({...base,lead:0},day,now),"");
