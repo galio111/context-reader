@@ -70,9 +70,19 @@ export function nearestFragment<T extends PaperBox>(
     sameSide.length && sameSide.some((r) => distance(x, r.left, r.right) < 60)
       ? sameSide
       : band;
+  // At a ragged right edge, a glyph on the previous row (especially a
+  // subscript) can be horizontally closer than the end of this row.
+  let nearestRow = Infinity;
+  for (const r of candidates)
+    nearestRow = Math.min(nearestRow, distance(y, r.top, r.bottom));
   let best: T | undefined,
     score = Infinity;
   for (const r of candidates) {
+    if (
+      distance(y, r.top, r.bottom) >
+      nearestRow + Math.min(2, (r.bottom - r.top) * 0.16)
+    )
+      continue;
     const value =
       distance(x, r.left, r.right) +
       2 * distance(y, r.top, r.bottom) +

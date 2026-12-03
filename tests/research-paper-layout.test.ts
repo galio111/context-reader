@@ -31,3 +31,9 @@ test("the full marker hit area clears surrounding text and earlier pins", () => 
     boxes.push({ ...p, right: p.left + 22, bottom: p.top + 22 });
   }
 });
+
+test("blank past a wrapped line ends on that line even when a subscript above is closer horizontally", () => {
+  const wrapped = { left: 94, right: 226, top: 800, bottom: 817 };
+  const subscript = { left: 534, right: 540, top: 790, bottom: 802 };
+  assert.equal(nearestFragment([subscript, wrapped], 798, 808), wrapped);
+});
