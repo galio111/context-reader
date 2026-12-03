@@ -282,7 +282,7 @@
   text-align: right;
   color: var(--muted);
 }
-.wp-thumb canvas {
+.wp-thumb :is(canvas,img) {
   display: block;
   width: min(72%, 160px);
   height: auto;
@@ -290,7 +290,7 @@
   box-shadow: 0 1px 4px #162a3a30;
   border-radius: 2px;
 }
-.wp-thumb[aria-current="page"] canvas {
+.wp-thumb[aria-current="page"] :is(canvas,img) {
   outline: 2px solid #e36224;
   outline-offset: 2px;
 }
@@ -1034,3 +1034,15 @@
   border-radius: 3px;
   font-size: 10px;
 }
+
+.rp-palette,.rp-mark-types{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.rp-palette{font-size:12px;color:var(--ink)}
+.rp-palette>span{font-weight:600;margin-right:4px}
+.rp-palette button,.rp-mark-types button{display:inline-flex;align-items:center;gap:5px;padding:3px 7px;min-height:26px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:4px}
+.rp-palette button[aria-pressed=true],.rp-mark-types button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:-2px;font-weight:700}
+.rp-palette i{display:grid;place-items:center;width:17px;height:17px;border-radius:3px;color:white;font: bold 14px/1 sans-serif}
+.rp-palette small{font-size:11px;color:var(--muted)}
+.rp-pin{width:22px;height:22px}
+.rp-pin i{width:15px;height:15px;border:1px solid #fff;border-radius:3px;box-shadow:0 0 0 1px #18263799}
+.rp-pin-wrap[data-align=start] .rp-pin-card{left:0;right:auto}
+.rp-mark-types{padding:4px 2px 10px}

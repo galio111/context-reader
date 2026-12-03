@@ -31,6 +31,7 @@ export type Entry = {
   data: {
     text: string;
     detail: string;
+    annotationType?: "comment" | "underline";
     color?: DocumentPenColor;
     rects?: DocumentPenRect[];
     phonetic?: string;
@@ -39,6 +40,9 @@ export type Entry = {
     importedLearning?: Partial<import("@/types/vocabulary").VocabularyEntry>;
   };
 };
+export function annotationType(entry:Entry) {
+  return entry.data.annotationType ?? (entry.data.detail?.trim() ? "comment" : "underline");
+}
 export type Paper = { article: ImportedArticle; entries: Entry[] };
 export function breadcrumbs(nodes: ResearchNode[], id: string | null) {
   const byId = new Map(nodes.map((n) => [n.id, n]));

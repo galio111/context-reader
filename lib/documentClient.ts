@@ -8,15 +8,24 @@ import { pdfPageBlocks, type PdfTextItem } from "./documentText";
 import pdfPackage from "pdfjs-dist/package.json";
 const pdfVersion = pdfPackage.version;
 export const PDF_RUNTIME = `/document-runtime/${pdfVersion}/`;
-export async function pdfLibrary() {
-  const pdf: typeof import("pdfjs-dist") = await import(/* webpackIgnore: true */ `${PDF_RUNTIME}pdf.min.mjs`);
+// PDF.js 5.4 keeps its page-number mapper in module scope. Concurrent whole
+// documents need independent instances. Reuse slots after their workers close.
+const pdfSlots = new Set<number>();
+export function acquirePdfSlot() {
+  let slot = 1;
+  while (pdfSlots.has(slot)) slot++;
+  pdfSlots.add(slot);
+  return { scope: "#document-" + slot, release: () => { pdfSlots.delete(slot); } };
+}
+export async function pdfLibrary(scope = "") {
+  const pdf: typeof import("pdfjs-dist") = await import(/* webpackIgnore: true */ `${PDF_RUNTIME}pdf.min.mjs${scope}`);
   pdf.GlobalWorkerOptions.workerSrc = `${PDF_RUNTIME}pdf.worker.min.mjs`;
   return pdf;
 }
 export const pdfOptions = { isEvalSupported: false, cMapUrl: `${PDF_RUNTIME}cmaps/`, cMapPacked: true,
   standardFontDataUrl: `${PDF_RUNTIME}standard_fonts/`, wasmUrl: `${PDF_RUNTIME}wasm/`, iccUrl: `${PDF_RUNTIME}iccs/` };
 
-export async function prepareDocument(file: File, progress: (message: string) => void, research = false, onCover?: (webp: string) => void, researchOwner?:string): Promise<ImportedArticle> {
+export async function prepareDocument(file: File, progress: (message: string) => void, research = false, researchOwner?:string): Promise<ImportedArticle> {
   const sourceOwner = research && researchOwner ? researchOwner : documentCacheOwner();
   if (file.size > MAX_DOCUMENT_BYTES) throw new Error("文档不能超过 50MB。");
   const format = file.name.split(".").pop()?.toLowerCase();
@@ -25,47 +34,27 @@ export async function prepareDocument(file: File, progress: (message: string) =>
   validateDocumentBytes(new Uint8Array(buffer), format);
   let blocks: ImportedArticleBlock[] = [], pageCount = 1;
   if (format === "pdf") {
-    const pdfjs = await pdfLibrary();
-    const loading = pdfjs.getDocument({ data: buffer, ...pdfOptions });
-    loading.onPassword = () => { void loading.destroy(); };
+    const slot = acquirePdfSlot();
     try {
-      const pdf = await loading.promise;
-      pageCount = pdf.numPages;
-      if (pageCount > MAX_DOCUMENT_PAGES) throw new Error("文档最多支持 500 页，请拆分后导入。");
-      for (let i = 1; i <= pageCount; i++) {
-        progress(`正在读取第 ${i} / ${pageCount} 页…`);
-        const page = await pdf.getPage(i);
-        if (i === 1 && research && onCover) {
-          try {
-            const base = page.getViewport({scale:1});
-            const viewport = page.getViewport({scale: Math.min(1000/base.width, 1350/base.height)});
-            const canvas = document.createElement("canvas");
-            canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
-            await page.render({canvas,viewport}).promise;
-            for (const quality of [.82,.55,.3,.42]) {
-              if (quality === .42) {
-                const smaller = document.createElement("canvas");
-                smaller.width = Math.max(1,Math.round(canvas.width/2));
-                smaller.height = Math.max(1,Math.round(canvas.height/2));
-                smaller.getContext("2d")?.drawImage(canvas,0,0,smaller.width,smaller.height);
-                const image = smaller.toDataURL("image/webp",quality);
-                if (image.startsWith("data:image/webp;base64,") && image.length<=180000) onCover(image);
-                break;
-              }
-              const image = canvas.toDataURL("image/webp",quality);
-              if (image.startsWith("data:image/webp;base64,") && image.length <= 180000) {onCover(image);break;}
-            }
-            canvas.width = canvas.height = 0;
-          } catch { /* Importing the original remains available when preview rendering fails. */ }
+      const pdfjs = await pdfLibrary(slot.scope);
+      const loading = pdfjs.getDocument({ data: buffer, ...pdfOptions });
+      loading.onPassword = () => { void loading.destroy(); };
+      try {
+        const pdf = await loading.promise;
+        pageCount = pdf.numPages;
+        if (pageCount > MAX_DOCUMENT_PAGES) throw new Error("文档最多支持 500 页，请拆分后导入。");
+        for (let i = 1; i <= pageCount; i++) {
+          progress(`正在读取第 ${i} / ${pageCount} 页…`);
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          blocks.push(...pdfPageBlocks(content.items.filter(v => "str" in v) as PdfTextItem[], i));
+          page.cleanup();
         }
-        const content = await page.getTextContent();
-        blocks.push(...pdfPageBlocks(content.items.filter(v => "str" in v) as PdfTextItem[], i));
-        page.cleanup();
-      }
-    } catch (error) {
-      if (error instanceof Error && /500/.test(error.message)) throw error;
-      throw new Error("PDF 无法读取，请确认文件未加密且没有损坏。");
-    } finally { await loading.destroy(); }
+      } catch (error) {
+        if (error instanceof Error && /500/.test(error.message)) throw error;
+        throw new Error("PDF 无法读取，请确认文件未加密且没有损坏。");
+      } finally { await loading.destroy(); }
+    } finally { slot.release(); }
   } else {
     progress("正在读取 Word 文档…");
     const { default: JSZip } = await import("jszip");

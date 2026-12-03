@@ -28,6 +28,7 @@ export default function ResearchLookup({
   article,
   owner,
   entries,
+  historyReady,
   save,
   cache,
 }: {
@@ -36,6 +37,7 @@ export default function ResearchLookup({
   article: ImportedArticle;
   owner: string;
   entries: Entry[];
+  historyReady: boolean;
   save: (data: Entry["data"]) => Promise<void>;
 }) {
   const passage = documentSelectionMode(context.word) !== "lookup";
@@ -135,7 +137,8 @@ export default function ResearchLookup({
     return () => ctrl.abort();
   }, [context, owner, passage, retry, cache, stored]);
   async function collect() {
-    if (saving || captured || !(word || translation.text)) return;
+    if (!historyReady || saving || captured || !(word || translation.text))
+      return;
     setSaving(true);
     try {
       await save({
@@ -160,7 +163,7 @@ export default function ResearchLookup({
         <button
           className="rs-primary"
           onClick={() => void collect()}
-          disabled={captured || saving}
+          disabled={!historyReady || captured || saving}
         >
           {captured ? "已收藏到好句" : "收藏到好句"}
         </button>
@@ -179,6 +182,7 @@ export default function ResearchLookup({
       error={error}
       isInVocabulary={captured}
       savingToVocabulary={saving}
+      vocabularyPending={!historyReady}
       onAddToVocabulary={() => void collect()}
       onRegenerate={
         captured

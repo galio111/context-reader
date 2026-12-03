@@ -4,7 +4,8 @@ import { DocumentReader } from "@/components/DocumentReader";
 import dynamic from "next/dynamic";
 import { LookupWindow, type LookupPlacement } from "./LookupWindow";
 import { noteColor, ResearchPins } from "./ResearchPins";
-import { DocumentPenColors } from "../DocumentPenColors";
+import { ResearchColors } from "./ResearchColors";
+import { annotationType } from "@/lib/researchLibrary";
 import type { DocumentPenColor } from "@/lib/documentPen";
 import { ResearchRibbon, type Mode } from "./ResearchRibbon";
 import { ResearchPageTools } from "./ResearchPageTools";
@@ -51,7 +52,11 @@ export default function ResearchReader({
   const [rail, setRail] = useState(
     () => typeof window !== "undefined" && window.innerWidth >= 800,
   );
-  const [color, setColor] = useState<DocumentPenColor>("blue");
+  const [commentColor, setCommentColor] = useState<DocumentPenColor>("blue");
+  const [lineColor, setLineColor] = useState<DocumentPenColor>("red");
+  const [listType, setListType] = useState<"comment" | "underline">("comment");
+  const color = mode === "underline" ? lineColor : commentColor;
+  const setColor = mode === "underline" ? setLineColor : setCommentColor;
   const [anchor, setAnchor] = useState({ x: 24, y: 120 });
   const placement = useRef<LookupPlacement | null>(null);
   const pointer = useRef({ x: 24, y: 120 });
@@ -139,14 +144,23 @@ export default function ResearchReader({
     () => paper?.entries.filter((e) => e.kind === "note") ?? [],
     [paper?.entries],
   );
+  const comments = useMemo(
+    () => notes.filter((e) => annotationType(e) === "comment"),
+    [notes],
+  );
+  const lines = useMemo(
+    () => notes.filter((e) => annotationType(e) === "underline"),
+    [notes],
+  );
+  const listed = listType === "comment" ? comments : lines;
   const marks = useMemo(
     () =>
-      notes.map((n) => ({
+      lines.map((n) => ({
         id: n.id,
         rects: n.data.rects ?? [],
         color: noteColor(n),
       })),
-    [notes],
+    [lines],
   );
   function append(e: Entry) {
     setPaper((p) =>
@@ -197,6 +211,7 @@ export default function ResearchReader({
       void saveEntry("note", {
         text: context.word,
         detail: "",
+        annotationType: "underline",
         rects,
         color,
       }).catch((e) => {
@@ -215,21 +230,47 @@ export default function ResearchReader({
       setError(message(err));
     }
   }
-  async function recolor(e: Entry, next: DocumentPenColor) {
-    try {
-      await update({ op: "noteColor", id: e.id, paper: node.id, color: next });
-      setPaper(
-        (p) =>
-          p && {
-            ...p,
-            entries: p.entries.map((v) =>
-              v.id === e.id ? { ...v, data: { ...v.data, color: next } } : v,
-            ),
-          },
-      );
-    } catch (err) {
-      setError(message(err));
-    }
+  const colorJobs = useRef(
+    new Map<string, { pending: Promise<void>; saved: DocumentPenColor }>(),
+  );
+  function paintColor(id: string, color: DocumentPenColor) {
+    setPaper(
+      (p) =>
+        p && {
+          ...p,
+          entries: p.entries.map((v) =>
+            v.id === id ? { ...v, data: { ...v.data, color } } : v,
+          ),
+        },
+    );
+  }
+  function recolor(e: Entry, next: DocumentPenColor) {
+    const state = colorJobs.current.get(e.id) ?? {
+      pending: Promise.resolve(),
+      saved: noteColor(e),
+    };
+    colorJobs.current.set(e.id, state);
+    paintColor(e.id, next);
+    const pending = state.pending
+      .then(async () => {
+        await update({
+          op: "noteColor",
+          id: e.id,
+          paper: node.id,
+          color: next,
+        });
+        state.saved = next;
+      })
+      .catch((err) => {
+        if (state.pending === pending) {
+          paintColor(e.id, state.saved);
+          setError(message(err));
+        }
+      });
+    state.pending = pending;
+    void pending.finally(() => {
+      if (state.pending === pending) colorJobs.current.delete(e.id);
+    });
   }
   function jump(e: Entry) {
     const r = e.data.rects?.[0],
@@ -312,7 +353,10 @@ export default function ResearchReader({
           back={back}
           settings={settingsOpen}
           words={openWords}
-          notes={() => popup("notes")}
+          notes={() => {
+            setListType(mode === "underline" ? "underline" : "comment");
+            popup("notes");
+          }}
           chat={() => popup("chat")}
           focus={false}
           source={article?.document}
@@ -320,9 +364,9 @@ export default function ResearchReader({
       )}
       {!compact && (mode === "underline" || mode === "note") && (
         <div className="rp-colors">
-          标记颜色{" "}
-          <DocumentPenColors
+          <ResearchColors
             color={color}
+            label={mode === "underline" ? "新下划线颜色" : "新批注颜色"}
             disabled={false}
             onChange={setColor}
           />
@@ -361,10 +405,8 @@ export default function ResearchReader({
                 research={{
                   shortcut: settings.shortcut,
                   owner,
+                  active,
                   marks,
-                  openingCover: node.coverVersion
-                    ? "/api/research?cover=" + node.id
-                    : undefined,
                   openingText: node.openingText ?? undefined,
                   renderViewport: (view) => (
                     <ResearchPageTools
@@ -389,7 +431,7 @@ export default function ResearchReader({
             )}
             <ResearchPins
               area={area}
-              entries={notes}
+              entries={comments}
               active={active}
               remove={remove}
               recolor={recolor}
@@ -402,13 +444,14 @@ export default function ResearchReader({
             anchor={anchor}
             close={closePopup}
           >
-            {selected && paper ? (
+            {selected && article ? (
               <Lookup
                 cache={wordCache.current}
                 context={selected}
                 owner={owner}
-                article={paper.article}
-                entries={paper.entries}
+                article={article}
+                entries={paper?.entries ?? []}
+                historyReady={!!paper}
                 save={(data) => saveEntry("word", data)}
               />
             ) : (
@@ -499,10 +542,28 @@ export default function ResearchReader({
               </>
             ) : (
               <div className="rs-notes">
-                {!notes.length && (
-                  <p>从工具栏选择「文字批注」或「下划线」，再拖选原文。</p>
+                <div className="rp-mark-types">
+                  {(
+                    [
+                      ["comment", "文字批注", comments.length],
+                      ["underline", "下划线", lines.length],
+                    ] as const
+                  ).map(([type, title, count]) => (
+                    <button
+                      key={type}
+                      aria-pressed={listType === type}
+                      onClick={() => setListType(type)}
+                    >
+                      {title} · {count}
+                    </button>
+                  ))}
+                </div>
+                {!listed.length && (
+                  <p>
+                    本篇还没有{listType === "comment" ? "文字批注" : "下划线"}。
+                  </p>
                 )}
-                {notes.map((e) => (
+                {listed.map((e) => (
                   <article key={e.id}>
                     <button className="rs-quote" onClick={() => jump(e)}>
                       {e.data.text}
@@ -510,7 +571,10 @@ export default function ResearchReader({
                     {e.data.detail && <p>{e.data.detail}</p>}
                     <div>
                       <button onClick={() => jump(e)}>定位原文</button>
-                      <DocumentPenColors
+                      <ResearchColors
+                        label={
+                          listType === "underline" ? "线条颜色" : "批注颜色"
+                        }
                         color={noteColor(e)}
                         disabled={false}
                         onChange={(c) => void recolor(e, c)}
@@ -577,6 +641,7 @@ export default function ResearchReader({
                 await saveEntry("note", {
                   text: note.context.word,
                   detail: noteText.trim(),
+                  annotationType: "comment",
                   rects: note.rects,
                   color,
                 });
@@ -591,7 +656,7 @@ export default function ResearchReader({
             }}
           >
             <blockquote>{note.context.word}</blockquote>
-            <DocumentPenColors
+            <ResearchColors
               color={color}
               disabled={saving}
               onChange={setColor}

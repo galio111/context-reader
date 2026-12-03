@@ -14,6 +14,14 @@ export async function documentDownload(request: Request, context: { params: Prom
   if (page !== null) {
     if (format !== "pdf" || !/^[1-9]\d{0,2}$/.test(page) || Number(page) > 500) return new Response(null, { status: 400 });
     try {
+      if (research && access?.kind==="owner" && new URL(request.url).searchParams.has("reading")) {
+        const { researchPage,researchThumbnail }=await import("./researchPageAssets.mjs");
+        if(new URL(request.url).searchParams.get("reading")==="thumbnail") {
+          return new Response(await researchThumbnail(access.id,id,Number(page)),{headers:{"Content-Type":"image/png","Cache-Control":"private, no-store",Vary:"Cookie","X-Content-Type-Options":"nosniff"}});
+        }
+        const bytes=await researchPage(access.id,id,Number(page),new URL(request.url).searchParams.get("reading")==="original");
+        return new Response(bytes,{headers:{"Content-Type":"application/pdf","Cache-Control":"private, no-store",Vary:"Cookie","X-Content-Type-Options":"nosniff"}});
+      }
       const { readDocumentPage } = await import("@/lib/documentPageStore");
       const bytes = await readDocumentPage(user.id, id, Number(page), new URL(request.url).searchParams.get("preview") === "1");
       return new Response(new Uint8Array(bytes).buffer, { headers: { "Content-Type": "application/pdf", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });

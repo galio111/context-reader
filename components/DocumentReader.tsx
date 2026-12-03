@@ -8,11 +8,12 @@ import type { ImportedArticle } from "@/types/article";
 import type { WordContext } from "@/types/reader";
 import { cacheDocument, documentCacheOwner, readCachedDocument } from "@/lib/documentBinaryCache";
 import { documentUrl } from "@/lib/documentSource";
-import { pdfLibrary, pdfOptions } from "@/lib/documentClient";
+import { acquirePdfSlot, pdfLibrary, pdfOptions } from "@/lib/documentClient";
 import { readDocumentSelection, selectDocumentWord, documentCaretAtPoint, setDocumentDragRange, clearDocumentSelectionHighlight } from "@/lib/documentSelection";
 import { observeSandboxedSelection } from "@/lib/documentSelectionObserver";
 import { acquirePdfRender } from "@/lib/pdfRenderQueue";
 import { createPageReader, type ReadingPdf } from "@/lib/documentPageReader";
+import { createResearchPageReader } from "@/lib/researchPageReader";
 import { DOCUMENT_RANGE_CHUNK, openDocumentRanges } from "@/lib/documentRangeReader";
 import { cleanDocumentText } from "@/lib/documentUnicode";
 import { retainPdfSelectionGeometry } from "@/lib/pdfSelectionGeometry";
@@ -30,7 +31,7 @@ function PdfPage({ inkFirst, pdf, number, width, zoom, preload, settled, enabled
   const baseSize = useRef({ width: 612, height: 792 });
   const [near, setNear] = useState(number === 1);
   const [visible, setVisible] = useState(number === 1);
-  const full = visible && settled;
+  const full = inkFirst ? near : visible && settled;
   const [height, setHeight] = useState(width * 1.414);
   const [pageWidth, setPageWidth] = useState(width);
   const [attempt, setAttempt] = useState(0);
@@ -38,10 +39,10 @@ function PdfPage({ inkFirst, pdf, number, width, zoom, preload, settled, enabled
   const [detail, setDetail] = useState(false);
   const [originalReady, setOriginalReady] = useState(false);
   useEffect(() => {
-    if (!ready || !full || !pdf.getFullPage || (!detailReady && zoom <= 1)) return;
+    if (!ready || !full || !pdf.getFullPage || (inkFirst ? !visible || !settled || zoom < 1.75 : !detailReady && zoom <= 1)) return;
     const timer = setTimeout(() => setDetail(true), 250);
     return () => clearTimeout(timer);
-  }, [ready, full, pdf, detailReady, zoom]);
+  }, [ready, full, pdf, detailReady, zoom,inkFirst,visible,settled]);
   const [error, setError] = useState("");
   useLayoutEffect(() => {
     const scale = zoom ? zoom * 96 / 72 : width / baseSize.current.width;
@@ -167,7 +168,7 @@ function PdfPage({ inkFirst, pdf, number, width, zoom, preload, settled, enabled
   }, [inkFirst, pdf, number, width, zoom, near, full, settled, preload, enabled, visible, detail, onPaint, attempt]);
   return <section ref={pageSection} className={styles.page} data-reader-block={`doc-p${number}-b0`} aria-label={`第 ${number} 页`} style={{ width: pageWidth, height }}>
     <div ref={ref} data-document-page={number} data-original-width={baseSize.current.width * 96 / 72} data-rendered={ready} data-original={originalReady} style={{ transformOrigin: "top left" }} />
-    {!ready && !error && <span className={styles.pageStatus}>第 {number} 页</span>}
+    {!ready && !error && <span className={styles.pageStatus}>{inkFirst && visible ? "正在载入" : ""}第 {number} 页</span>}
     {error && <p className={styles.pageStatus} role="alert">{error} <button type="button" onClick={() => setAttempt(v => v + 1)}>重新显示</button></p>}
   </section>;
 }
@@ -175,7 +176,7 @@ function PdfPage({ inkFirst, pdf, number, width, zoom, preload, settled, enabled
 const WORD_SHELL = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data: blob:; style-src 'unsafe-inline';"><style>body{margin:0;background:#eee}*{box-sizing:border-box}::selection{background:#bddcff} .docx-wrapper{padding:0!important;background:#eee!important}section.docx{margin-bottom:16px!important;box-shadow:none!important}</style></head><body></body></html>`;
 
 export interface ResearchReadingTools {
-  owner?:string; openingCover?:string; openingText?:string;
+  active?:boolean; owner?:string; openingText?:string;
   shortcut:"Control"|"Alt"|"Shift"|"Meta"; marks:DocumentPenMark[]; renderViewport:(view:import("./research/ResearchPageTools").ResearchViewport)=>React.ReactNode;
   onSelect:(context:WordContext,modifier:boolean,rects:()=>DocumentPenRect[])=>void;
 }
@@ -217,8 +218,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
   }, []);
   const warmOriginal = useRef<(() => Promise<void>) | null>(null);
   const [firstPaint, setFirstPaint] = useState(false);
-  const [failedCover,setFailedCover]=useState("");
-  const cover=research?.openingCover!==failedCover ? research?.openingCover : undefined;
+
   const [preparedPages, setPreparedPages] = useState<Set<number>>(() => new Set());
   const markPaint = useCallback((number: number) => {
     setFirstPaint(true);
@@ -226,7 +226,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
   }, []);
   useEffect(() => {
     if (firstPaint) void warmOriginal.current?.().catch(() => undefined);
-  }, [firstPaint]);
+  }, [firstPaint,research?.active]);
   const [pdf, setPdf] = useState<ReadingPdf | null>(null);
   const [wordBytes, setWordBytes] = useState<ArrayBuffer | null>(null);
   const [width, setWidth] = useState(700);
@@ -279,13 +279,14 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
   }, []);
   useEffect(() => {
     const controller = new AbortController();
+    const slot = source.format === "pdf" ? acquirePdfSlot() : null;
     let task: ReturnType<Awaited<ReturnType<typeof pdfLibrary>>["getDocument"]> | undefined;
     let pages: ReturnType<typeof createPageReader> | undefined;
     let worker: InstanceType<Awaited<ReturnType<typeof pdfLibrary>>["PDFWorker"]> | undefined;
     setLoading(true); setError(""); setPdf(null); setWordBytes(null); setFirstPaint(false); setPreparedPages(new Set()); warmOriginal.current = null;
     void (async () => {
       const owner = researchOwner ?? documentCacheOwner();
-      const libraryPromise = source.format === "pdf" ? pdfLibrary().then(async library => {
+      const libraryPromise = slot ? pdfLibrary(slot.scope).then(async library => {
         if (!controller.signal.aborted) { worker = new library.PDFWorker(); await worker.promise; }
         return library;
       }) : null;
@@ -296,18 +297,10 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
         const library = await libraryPromise!;
         if (controller.signal.aborted) return;
         if (researchActive) {
-          // Stream the authenticated original once. All views share the same
-          // PDF worker and range cache, including thumbnails and later pages.
-          task = library.getDocument({url:fileUrl, worker, ...pdfOptions,
-            rangeChunkSize:DOCUMENT_RANGE_CHUNK,withCredentials:true});
-          const loaded = await task.promise;
-          if (controller.signal.aborted) return;
-          warmOriginal.current = async () => {
-            if (!owner) return;
-            const data = await loaded.getData();
-            if (!controller.signal.aborted) await cacheDocument(owner, cacheId, new Uint8Array(data).buffer,researchOwner);
-          };
-          setPdf(loaded); setLoading(false); return;
+          const independent=createResearchPageReader(library,worker!,owner,cacheId,fileUrl,source.pageCount,controller.signal,()=>researchRef.current?.active!==false, () => pdfLibrary(slot!.scope + "-original"));
+          pages=independent;
+          warmOriginal.current=independent.warm;
+          setPdf(independent.reader);setLoading(false);return;
         }
         // Fetch only the first source page before displaying the reader. Other
         // pages enter the existing visible-first render queue after first paint.
@@ -367,7 +360,11 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
       } else setWordBytes(bytes);
       setLoading(false);
     })().catch(e => { if (!controller.signal.aborted) { setError(e instanceof Error ? e.message : "文档打开失败。"); setLoading(false); } });
-    return () => { controller.abort(); if (pages) { void pages.destroy().finally(() => worker?.destroy()); return; } if (task) void task.destroy().finally(() => worker?.destroy()); else worker?.destroy(); };
+    return () => {
+      controller.abort();
+      void Promise.resolve(pages ? pages.destroy() : task?.destroy())
+        .finally(() => { worker?.destroy(); slot?.release(); }).catch(() => undefined);
+    };
   }, [source.id, source.format, attempt, fileUrl, cacheId, source.pageCount, researchActive,researchOwner]);
   useEffect(() => {
     if (!wordBytes || !frameReady || !iframe.current?.contentDocument) return;
@@ -481,14 +478,10 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
     </DocumentViewportControls>}
     {pen.enabled && <p className={styles.penHint} role="status">画笔已开启：拖选句子添加下划线</p>}
     {pen.notice && <p role="alert">{pen.notice}</p>}
-    {research && !error && !firstPaint && <div className={"rp-opening"+(cover?" rp-opening-cover":"")} role="status">
-      <small>正在载入{source.format.toUpperCase()}原件…</small>
-      {/* Keep the original owner cookie on this private, already resized image. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {cover ? <img src={cover} fetchPriority="high" onError={()=>setFailedCover(cover)} alt={article.title+" · 第一页预览"} /> : <>
+    {research && !error && !firstPaint && !pdf && <div className="rp-opening" role="status">
+      <small>正在打开{source.format.toUpperCase()}…</small>
       <strong>{article.title}</strong>
-      {!article.blocks?.length && <p>{research.openingText}</p>}
-      {article.blocks?.slice(0,4).map(b=><p key={b.id}>{b.text?.slice(0,280)}</p>)}</>}
+      {source.format==="docx" && <p>{research.openingText || article.blocks?.[0]?.text}</p>}
     </div>}
     {!research && loading && <p role="status">正在打开文档…</p>}
     {error && <p role="alert">原件暂时未能打开，页面、图片和标注仍保存在原文件中。<button className={styles.retry} type="button" onClick={() => setAttempt(v => v + 1)}>重新打开原件</button></p>}
@@ -525,7 +518,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
         if (context) callback.current(context);
       }
     }}>
-      {pdf && Array.from({ length: pdf.numPages }, (_, i) => <PdfPage key={i} inkFirst={researchActive} pdf={pdf} number={i + 1} width={width} zoom={zoom} enabled={i === 0 || firstPaint} detailReady={preparedPages.size === pdf.numPages} preload={firstPaint && pdf.numPages <= 24} settled={!scrollBusy} onPaint={markPaint} />)}
+      {pdf && Array.from({ length: pdf.numPages }, (_, i) => <PdfPage key={i} inkFirst={researchActive} pdf={pdf} number={i + 1} width={width} zoom={zoom} enabled={i === 0 || firstPaint || researchActive} detailReady={preparedPages.size === pdf.numPages} preload={!researchActive && firstPaint && pdf.numPages <= 24} settled={!scrollBusy} onPaint={markPaint} />)}
       {source.format === "docx" && <div data-document-word-viewport style={{ position: "relative", width: zoom ? 816 * zoom : width }}><iframe ref={iframe} title={source.name} sandbox="allow-same-origin" srcDoc={WORD_SHELL} onLoad={() => setFrameReady(true)} style={{ border: 0, transformOrigin: "top left", display: "block", width: 816, minHeight: 400 } as CSSProperties} /><div ref={wordMouseSurface} className={styles.wordMouseSurface} aria-hidden="true" /></div>}
     </div>
   </div>;

@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { accountFetch } from "@/lib/accountStore";
 import {
   body,
@@ -221,7 +222,11 @@ export function POST(request: Request) {
         text: b.text,
         detail: b.detail,
         ...(b.op === "note"
-          ? { rects: b.rects, ...(b.color ? { color: b.color } : {}) }
+          ? {
+              annotationType: b.detail.trim() ? "comment" : "underline",
+              rects: b.rects,
+              ...(b.color ? { color: b.color } : {}),
+            }
           : {
               ...(b.entryKind === "sentence" ? { entryKind: "sentence" } : {}),
               ...(learning ? { importedLearning: learning } : {}),
@@ -288,6 +293,17 @@ export function POST(request: Request) {
         p_article: article,
       }),
     });
+    if (b.op === "paper" && article?.document?.format === "pdf") {
+      const source = article.document;
+      after(async () => {
+        const { prepareResearchPages } = await import(
+          "@/lib/researchPageAssets.mjs"
+        );
+        await prepareResearchPages(owner, source.id, source.pageCount).catch(
+          () => console.warn("Research page preparation deferred to page open"),
+        );
+      });
+    }
     return todoResponse({ ok: true });
   });
 }

@@ -159,16 +159,7 @@ export default function ResearchLibrary({ owner }: { owner: string }) {
             setStatus(
               i + 1 + " / " + list.length + " · " + file.name + " · " + s,
             );
-          let cover: string | undefined;
-          const article = await prepareDocument(
-            file,
-            progress,
-            true,
-            (image) => {
-              cover = image;
-            },
-            owner,
-          );
+          const article = await prepareDocument(file,progress,true,owner);
           await update({
             op: "paper",
             id: crypto.randomUUID(),
@@ -177,7 +168,6 @@ export default function ResearchLibrary({ owner }: { owner: string }) {
             article: {
               document: article.document,
               blocks: article.blocks,
-              cover,
             },
           });
         } catch (e) {

@@ -6,7 +6,7 @@ import {
   type DocumentPenColor,
 } from "@/lib/documentPen";
 import type { Entry } from "@/lib/researchLibrary";
-import { DocumentPenColors } from "../DocumentPenColors";
+import { ResearchColors } from "./ResearchColors";
 
 export const noteColor = (entry: Entry) =>
   entry.data.color ?? (entry.data.detail ? "blue" : "red");
@@ -28,7 +28,6 @@ export function ResearchPins({
   const [open, setOpen] = useState<string | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    setOpen(null);
     const root = area.current;
     if (!root || !active || !entries.length) {
       setPins([]);
@@ -61,7 +60,7 @@ export function ResearchPins({
       if (frame) watch(frame);
       const next: Pin[] = [];
       for (const e of entries) {
-        const r = e.data.rects?.[0],
+        const r = e.data.rects?.at(-1),
           page = r && pages.get(r.page);
         if (!r || !page) continue;
         watch(page);
@@ -69,12 +68,20 @@ export function ResearchPins({
         if (!box.height) continue;
         next.push({
           id: e.id,
-          x: (frameBox?.left ?? 0) + box.right * scale - origin.left - 23,
+          x:
+            (frameBox?.left ?? 0) +
+            (box.left +
+              Math.min(
+                box.width - 22 / scale,
+                (r.x + r.width) * box.width + 3 / scale,
+              )) *
+              scale -
+            origin.left,
           y:
             (frameBox?.top ?? 0) +
             (box.top + box.height * r.y) * scale -
             origin.top -
-            10,
+            Math.min(18, Math.max(10, (r.height ?? 0) * box.height * scale)),
         });
       }
       next.sort((a, b) => a.y - b.y);
@@ -133,6 +140,9 @@ export function ResearchPins({
           <div
             key={p.id}
             className="rp-pin-wrap"
+            data-align={
+              p.x > (area.current?.clientWidth ?? 0) / 2 ? "end" : "start"
+            }
             style={{ left: p.x, top: p.y, zIndex: open === p.id ? 3 : 1 }}
             onMouseEnter={() => setOpen(p.id)}
             onMouseLeave={(e) => {
@@ -168,7 +178,7 @@ export function ResearchPins({
               <div className="rp-pin-card">
                 <strong>{entry.data.detail ? "文字批注" : "下划线"}</strong>
                 <p>{entry.data.detail || entry.data.text}</p>
-                <DocumentPenColors
+                <ResearchColors
                   color={color}
                   disabled={false}
                   onChange={(c) => recolor(entry, c)}

@@ -13,6 +13,7 @@ COPY . .
 RUN npm run verify:release-contracts && npm run build
 
 FROM node:22-alpine AS runner
+RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.cloud.tencent.com/' /etc/apk/repositories && apk add --no-cache mupdf-tools
 WORKDIR /app
 ARG CONTEXT_READER_RELEASE_ID=unknown
 ARG CONTEXT_READER_PARENT_RELEASE_ID=unknown

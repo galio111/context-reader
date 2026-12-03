@@ -2,7 +2,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { cacheDocument, readCachedDocument } from "./documentBinaryCache";
 import { pdfOptions } from "./documentClient";
 
-export type ReadingPdf = Pick<PDFDocumentProxy, "numPages" | "getPage"> & { getFullPage?: PDFDocumentProxy["getPage"] };
+export type ReadingPdf = Pick<PDFDocumentProxy, "numPages" | "getPage"> & { thumbnailUrl?:(number:number)=>string; getFullPage?: PDFDocumentProxy["getPage"] };
 export async function readPageBytes(owner:string|null,id:string,url:string,number:number,preview:boolean,signal:AbortSignal) {
   const originalKey = `${id}:page-v1:${number}`;
   const key = preview ? `${id}:page-preview-v1:${number}` : originalKey;

@@ -30,7 +30,7 @@ export function documentCacheOwner(): string | null {
 
 function mayUseCache(owner:string|null, id:string, researchOwner?:string) {
   if (!owner) return false;
-  if (researchOwner === owner && /^research:[a-f0-9]{64}$/.test(id)) {
+  if (researchOwner === owner && /^research:[a-f0-9]{64}(?::reading-v2:[1-9]\d{0,2}(?::original)?)?$/.test(id)) {
     // A direct owner-authenticated /research login can precede main Study sync.
     try {
       const storage = getLearningStorage();

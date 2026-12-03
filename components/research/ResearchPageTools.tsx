@@ -97,20 +97,23 @@ function PageThumb({
       ([entry]) => {
         if (!entry.isIntersecting) return;
         observer.disconnect();
-        void (async () => {
-          if (!pdf) {
-            if (iframe.current) drawWord(canvas, iframe.current, target.key);
-            return;
-          }
-          const page = await pdf.getPage(n);
-          if (cancelled) return;
-          const view = page.getViewport({
-            scale: canvas.width / page.getViewport({ scale: 1 }).width,
-          });
-          canvas.height = Math.ceil(view.height);
-          task = page.render({ canvas, viewport: view });
-          await task.promise;
-        })().catch(() => {});
+        const draw = () =>
+          void (async () => {
+            if (cancelled) return;
+            if (!pdf) {
+              if (iframe.current) drawWord(canvas, iframe.current, target.key);
+              return;
+            }
+            const page = await pdf.getPage(n);
+            if (cancelled) return;
+            const view = page.getViewport({
+              scale: canvas.width / page.getViewport({ scale: 1 }).width,
+            });
+            canvas.height = Math.ceil(view.height);
+            task = page.render({ canvas, viewport: view });
+            await task.promise;
+          })().catch(() => {});
+        draw();
       },
       { root: canvas.closest(".wp-pages"), rootMargin: "80px" },
     );
@@ -130,7 +133,20 @@ function PageThumb({
       onClick={go}
     >
       <span>{n}</span>
-      <canvas ref={ref} width="188" height="254" aria-hidden="true" />
+      {pdf?.thumbnailUrl && firstPaint ? (
+        // The private thumbnail endpoint requires the same authenticated request as the page.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={pdf.thumbnailUrl(n)}
+          loading="lazy"
+          fetchPriority="low"
+          width="148"
+          height="200"
+          alt=""
+        />
+      ) : (
+        <canvas ref={ref} width="188" height="254" aria-hidden="true" />
+      )}
     </button>
   );
 }
