@@ -2,6 +2,10 @@
 
 ## Current production release
 
+Accepted 20261203T164733, parent 20261202T122228, source 2a5c094944b1ee77728271f49a4c66d6d0cedb79. Today lists pending unscheduled tasks below its completed section. [Evidence](evidence/todo-undated-20261203.json)
+
+## Previous research workbench release
+
 Accepted 20261202T122228, parent 20261202T120601, source f24e608c5b6ef486d47f2a9a070c74075006eb64. The private research reader uses an office ribbon and floating paper tools. [Evidence](evidence/research-workbench-20261202.json)
 
 ## Previous study release
