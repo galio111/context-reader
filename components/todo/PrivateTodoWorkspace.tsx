@@ -109,7 +109,9 @@ export default function PrivateTodoWorkspace() {
   const history=useMemo(()=>[...(displayState?.history||[])].sort((a,b)=>b.finished-a.finished),[displayState]);
   const historyDates=useMemo(()=>{const days=new Map<string,Completed[]>();for(const h of history){const d=h.importedWithoutCompletionDate?"完成日期未记录":h.creditedDay || isoDay(h.finished);if(!days.has(d))days.set(d,[]);days.get(d)!.push(h)}return days},[history]);
   const doneKeys=useMemo(()=>new Set(history.map(h=>h.key)),[history]);
-  const undated=state?.tasks.filter(t=>!t.daily&&!t.date&&!doneKeys.has(occurrenceKey(t,""))).length||0;
+  const undated=useMemo(()=>(state?.tasks||[]).filter(task=>
+    !task.daily && !task.date && !doneKeys.has(occurrenceKey(task,""))
+  ),[state?.tasks,doneKeys]);
   const cells=useMemo(()=>calendarDays(month),[month]);
   const contents=useMemo(()=>new Map(cells.map(day=>[day,calendarItems(state?.tasks||[],state?.events||[],day,doneKeys)])),[state?.tasks,state?.events,cells,doneKeys]);
   const previewDay=contents.has(hoverDay) ? hoverDay : selected.startsWith(month) ? selected : "";
@@ -237,12 +239,14 @@ export default function PrivateTodoWorkspace() {
           : view==="history"?historyDates.size?[...historyDates].map(([day,records])=><section key={day} className="td-group"><h2>{day}</h2>{renderHistory(records)}</section>):<p className="td-empty">勾选完成的待办会按日期留在这里。</p>:
           groups.length?groups.map(group=><section key={group.category===undefined ? group.title : "category:"+group.category} className="td-group"><div className="td-group-head"><h2>{group.title}</h2>{group.category!==undefined && <ScopedAdd openEvent={openEvent} key={group.category} category={group.category} ready={captureReady}/>}{group.category!==undefined && group.rows.some(e=>e.task.sortOrder!==undefined) && <button className="td-link td-reset-order" onClick={()=>void saveOrder(group.category!,null)}>按截止时间排序</button>}</div>
             {group.category!==undefined ? <SortableTasks onMove={move=>void saveOrder(group.category!,move)}>{group.rows.map(entry=>renderRow(entry,group.title))}</SortableTasks> : group.rows.map(entry=>renderRow(entry,group.title))}</section>):
-          shownEvents.length?null:<p className="td-empty">{view==="today"?"今天还没有要开工、到期或例行的待办。":view==="day"?"这一天没有待完成的事项。":"这个范围内没有待完成的事项。"}</p>}
+          shownEvents.length || (view==="today" && undated.length)?null:<p className="td-empty">{view==="today"?"今天还没有要开工、到期或例行的待办。":view==="day"?"这一天没有待完成的事项。":"这个范围内没有待完成的事项。"}</p>}
         {view==="today" && <>
           {!groups.some(group=>group.title==="明日待办") && <section className="td-group"><h2>明日待办</h2><p className="td-caption">明天没有待完成的事项。</p></section>}
           {renderEvents(tomorrowEvents,tomorrow,"明日日程")}
-          {!!undated && <button className="td-link td-undated" onClick={()=>{setCategoryFilter("");setView("all")}}>另有 {undated} 项未定日期，查看全部待办 ↗</button>}
-          <details className="td-done"><summary>今日已完成 · {historyDates.get(today)?.length||0}</summary>{renderHistory(historyDates.get(today)||[])}</details></>}
+          <details className="td-done"><summary>今日已完成 · {historyDates.get(today)?.length||0}</summary>{renderHistory(historyDates.get(today)||[])}</details>
+          {undated.length>0 && <section className="td-group"><h2>未定日期</h2>
+            {undated.map(task=>renderRow({task,occ:""},"未定日期"))}
+          </section>}</>}
         {view==="day" && <button className="td-link" onClick={()=>selectReviewDay(today)}>返回今天</button>}
         </>}
       </section>

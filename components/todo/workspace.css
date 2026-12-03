@@ -74,7 +74,6 @@
 @keyframes td-ink{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .td-done{background:var(--td-rail);border-radius:6px;padding:7px 11px;margin-top:20px}
 .td-done summary{font-size:13px;color:var(--td-sub);padding:3px}
-.td-undated{display:block;margin:11px 0}
 .td-history-check{color:var(--td-blue);text-align:center}
 .td-empty,.td-loading,.td-error{color:var(--td-sub);padding:21px 0;font-size:14px}
 .td-loading,.td-error{margin:0 3.2%}.td-error button{text-decoration:underline}
