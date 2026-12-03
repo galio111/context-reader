@@ -1,0 +1,41 @@
+{
+  "release": "20261203T203153",
+  "parent": "20261203T202504",
+  "source": "d3cd473787b3afad1ba854a7b634787c98a46b2d",
+  "path": "/research",
+  "local": {
+    "productionBuild": true,
+    "architectureTests": 178,
+    "researchTests": 12,
+    "checkedInGeometryTests": 3,
+    "browser": "Windows Edge, desktop and 390px viewport, local private fixtures of existing research PDF and Word sources",
+    "verified": [
+      "Directly compared the same DOCX and the same blank-line-end drag in the installed WPS and in Edge. Both selected the intended paragraph, excluding its neighbors, including on a wrapped line following an inline formula.",
+      "Selection starts and ends in empty PDF margins in both drag directions. The painted rectangles stay in the starting column.",
+      "Holding the mouse at the reading viewport edge scrolls and extends selection.",
+      "A DOCX margin drag selects multiple lines in the rendered iframe.",
+      "PDF and Word comment markers clear measured text rectangles. PDF checked again after reopening and at 150% zoom.",
+      "The separate comment underline follows its saved color. Deleting a comment leaves a standalone underline on the same passage.",
+      "The inline note preview stays outside the scroll viewport on desktop and narrow layouts. Swatch checkmark and accessible state reflect recoloring.",
+      "PDF word lookup still opens with Control and selection; no browser page errors during the interaction run."
+    ]
+  },
+  "production": {
+    "health": {
+      "release": "20261203T203153",
+      "parent": "20261203T202504",
+      "health": true,
+      "admin": true,
+      "rollbackImages": true,
+      "backupTimers": 2,
+      "todoTimer": "active"
+    },
+    "ownerBound": true,
+    "researchGuestAndOtherAccountDenied": true,
+    "privatePapers": 12,
+    "privateWords": 84
+  },
+  "limits": [
+    "UI exercised in Edge with test write endpoints. No edits were made to production owner annotations. Narrow-viewport validation is not a physical touchscreen test."
+  ]
+}

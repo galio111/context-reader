@@ -2,6 +2,10 @@
 
 ## Current production release
 
+Accepted 20261203T203153, parent 20261203T202504, source d3cd473787b3afad1ba854a7b634787c98a46b2d. The parent introduced the new markup and selection behavior. This revision refines wrapped line ends near subscripts. Paper comments underline the passage and occupy free space beside it. Selection can extend through page whitespace. [Evidence](evidence/research-drag-20261203.json)
+
+## Previous selectable research pages release
+
 Accepted 20261203T180430, parent 20261203T175709, source 57d2b6e4fe051143743472fd1ed2f08e218d3754. Cold research PDFs open as individually selectable pages. Underlining and text comments have separate tools, colors and deletion. The parent introduced the new reading path, and this revision also covers fractional mouse coordinates on PDF text edges. [Evidence](evidence/research-pages-20261203.json)
 
 ## Previous multi-paper research release
