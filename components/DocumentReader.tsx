@@ -15,6 +15,8 @@ import { acquirePdfRender } from "@/lib/pdfRenderQueue";
 import { createPageReader, type ReadingPdf } from "@/lib/documentPageReader";
 import { createResearchPageReader } from "@/lib/researchPageReader";
 import { DOCUMENT_RANGE_CHUNK, openDocumentRanges } from "@/lib/documentRangeReader";
+import { followPaperSelection } from "@/lib/paperSelectionScroll";
+import { paperCaretGesture } from "@/lib/paperTextLayout";
 import { cleanDocumentText } from "@/lib/documentUnicode";
 import { retainPdfSelectionGeometry } from "@/lib/pdfSelectionGeometry";
 import styles from "./DocumentReader.module.css";
@@ -192,8 +194,43 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
   const iframe = useRef<HTMLIFrameElement>(null);
   const wordMouseSurface = useRef<HTMLDivElement>(null);
   const callback = useRef(onLookup);
-  const drag = useRef<{ anchor: Range; x: number; y: number; moved: boolean } | null>(null);
+  const stopEdgeScroll=useRef<(() => void) | undefined>(undefined);
+  const drag = useRef<{ resolve?: ReturnType<typeof paperCaretGesture>; anchor: Range; x: number; y: number; moved: boolean } | null>(null);
+  const extendPdfDrag = useCallback((x:number,y:number) => {
+    const current=drag.current, host=scroller.current;
+    if (!current || !host || (!current.moved && Math.hypot(x-current.x,y-current.y)<3)) return;
+    const focus=current.resolve ? current.resolve(x,y) : documentCaretAtPoint(host,x,y);
+    if (focus) {
+      current.moved=true;
+      setDocumentDragRange(current.anchor,focus);
+    }
+  }, []);
+  const startPdfDrag = useCallback((event:MouseEvent) => {
+    const host=scroller.current, tools=researchRef.current;
+    if (!host || event.button!==0 || source.format!=="pdf") return;
+    if (!tools && !(event.target as Element).closest(".textLayer")) return;
+    modifier.current=event.getModifierState(tools?.shortcut ?? "Control");
+    const resolve=tools ? paperCaretGesture(host) : undefined;
+    const {clientX:x,clientY:y}=event;
+    const anchor=resolve ? resolve(x,y) : documentCaretAtPoint(host,x,y);
+    drag.current=anchor ? {resolve,anchor,x,y,moved:false} : null;
+    event.preventDefault();
+    host.ownerDocument.getSelection()?.removeAllRanges();
+    clearDocumentSelectionHighlight(host);
+    stopEdgeScroll.current?.();
+    const canvas=tools && host.closest<HTMLElement>(".wp-canvas");
+    if (anchor && canvas) stopEdgeScroll.current=followPaperSelection(canvas,extendPdfDrag);
+  }, [extendPdfDrag,source.format]);
   useEffect(() => {
+    const moveOutside = (event:MouseEvent) => {
+      if (drag.current?.resolve && event.buttons===1 && !scroller.current?.contains(event.target as Node)) {
+        extendPdfDrag(event.clientX,event.clientY);
+      }
+    };
+    window.addEventListener("mousemove",moveOutside);
+    const canvas=scroller.current?.closest<HTMLElement>(".wp-canvas");
+    const startOnCanvas=(event:MouseEvent) => { if (event.target===canvas) startPdfDrag(event); };
+    canvas?.addEventListener("mousedown",startOnCanvas);
     const releaseOutside = (event: MouseEvent) => {
       const container = scroller.current;
       if (!drag.current || !container || container.contains(event.target as Node)) return;
@@ -207,8 +244,8 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
     const cancel = () => { drag.current = null; };
     window.addEventListener("mouseup", releaseOutside);
     window.addEventListener("blur", cancel);
-    return () => { window.removeEventListener("mouseup", releaseOutside); window.removeEventListener("blur", cancel); };
-  }, [article]);
+    return () => { stopEdgeScroll.current?.();canvas?.removeEventListener("mousedown",startOnCanvas); window.removeEventListener("mousemove",moveOutside);window.removeEventListener("mouseup", releaseOutside); window.removeEventListener("blur", cancel); };
+  }, [article,extendPdfDrag,startPdfDrag]);
   const [scrollBusy, setScrollBusy] = useState(false);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -371,6 +408,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
     const frame = iframe.current, doc = frame.contentDocument!;
     let disposed = false;
     let anchor: Range | null = null;
+    let resolveWordCaret: ReturnType<typeof paperCaretGesture> | undefined;
     let eventsUntil = 0;
     let stopObserving: (() => void) | undefined;
     let moved = false;
@@ -379,9 +417,19 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
       eventsUntil = Date.now() + 500;
       if (event.button !== 0) return;
       modifier.current = event.getModifierState(researchRef.current?.shortcut??"Control");
-      anchor = documentCaretAtPoint(doc.body, event.clientX, event.clientY);
+      resolveWordCaret=researchRef.current ? paperCaretGesture(doc.body) : undefined;
+      anchor = resolveWordCaret ? resolveWordCaret(event.clientX,event.clientY) : documentCaretAtPoint(doc.body,event.clientX,event.clientY);
       moved = false; startX = event.clientX; startY = event.clientY;
       if (!anchor) return;
+      const canvas=frame.closest<HTMLElement>(".wp-canvas");
+      if(canvas && resolveWordCaret){
+        stopEdgeScroll.current?.();
+        stopEdgeScroll.current=followPaperSelection(canvas,(x,y)=>{
+          const b=frame.getBoundingClientRect();
+          const focus=resolveWordCaret?.((x-b.left)*frame.clientWidth/b.width,(y-b.top)*frame.clientHeight/b.height);
+          if(anchor && focus){moved=true;setDocumentDragRange(anchor,focus);}
+        });
+      }
       // Starting inside an existing selection must select again, not start the
       // browser's native text drag-and-drop operation inside the iframe.
       event.preventDefault();
@@ -390,7 +438,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
     const move = (event: MouseEvent) => {
       if (!anchor || event.buttons !== 1) return;
       if (!moved && Math.hypot(event.clientX - startX, event.clientY - startY) < 3) return;
-      const focus = documentCaretAtPoint(doc.body, event.clientX, event.clientY);
+      const focus = resolveWordCaret ? resolveWordCaret(event.clientX,event.clientY) : documentCaretAtPoint(doc.body,event.clientX,event.clientY);
       if (focus) { moved = true; setDocumentDragRange(anchor, focus); }
     };
     const submit = () => {
@@ -400,7 +448,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
     const up = () => {
       const selected = moved;
       if (anchor) eventsUntil = Date.now() + 500;
-      anchor = null; moved = false;
+      anchor = null; resolveWordCaret=undefined; moved = false;
       if (selected) submit();
     };
     const keyup = (event: KeyboardEvent) => {
@@ -485,21 +533,8 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
     </div>}
     {!research && loading && <p role="status">正在打开文档…</p>}
     {error && <p role="alert">原件暂时未能打开，页面、图片和标注仍保存在原文件中。<button className={styles.retry} type="button" onClick={() => setAttempt(v => v + 1)}>重新打开原件</button></p>}
-    <div ref={scroller} className={styles.scroll} data-document-selection-root onMouseDown={event => {
-      modifier.current=event.getModifierState(researchRef.current?.shortcut??"Control");
-      if (event.button !== 0 || !(event.target as Element).closest(".textLayer")) return;
-      const anchor = documentCaretAtPoint(event.currentTarget, event.clientX, event.clientY);
-      drag.current = anchor ? { anchor, x: event.clientX, y: event.clientY, moved: false } : null;
-      // Keep drag ranges consistent across the PDF text layer's positioned runs.
-      event.preventDefault();
-      event.currentTarget.ownerDocument.getSelection()?.removeAllRanges();
-      clearDocumentSelectionHighlight(event.currentTarget);
-    }} onMouseMove={event => {
-      const current = drag.current;
-      if (!current || event.buttons !== 1) return;
-      if (Math.hypot(event.clientX - current.x, event.clientY - current.y) < 3 && !current.moved) return;
-      const focus = documentCaretAtPoint(event.currentTarget, event.clientX, event.clientY);
-      if (focus) { current.moved = true; setDocumentDragRange(current.anchor, focus); }
+    <div ref={scroller} className={styles.scroll} data-document-selection-root onMouseDown={event => startPdfDrag(event.nativeEvent)} onMouseMove={event => {
+      if(event.buttons===1) extendPdfDrag(event.clientX,event.clientY);
     }} onMouseUp={event => {
       const current = drag.current; drag.current = null;
       if (current && !current.moved) return;

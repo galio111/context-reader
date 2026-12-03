@@ -23,7 +23,6 @@ import type {
 } from "@/lib/researchLibrary";
 import type { WordContext } from "@/types/reader";
 import { request, update, message } from "./client";
-import { Dialog } from "./Dialog";
 
 type Selection = { context: WordContext; rects: DocumentPenRect[] };
 export default function ResearchReader({
@@ -60,6 +59,7 @@ export default function ResearchReader({
   const [anchor, setAnchor] = useState({ x: 24, y: 120 });
   const placement = useRef<LookupPlacement | null>(null);
   const pointer = useRef({ x: 24, y: 120 });
+  const [noteHost, setNoteHost] = useState<HTMLDivElement | null>(null);
   const [pagesHost, setPagesHost] = useState<HTMLDivElement | null>(null),
     [statusHost, setStatusHost] = useState<HTMLDivElement | null>(null);
   const initial = useMemo(
@@ -155,12 +155,12 @@ export default function ResearchReader({
   const listed = listType === "comment" ? comments : lines;
   const marks = useMemo(
     () =>
-      lines.map((n) => ({
+      notes.map((n) => ({
         id: n.id,
         rects: n.data.rects ?? [],
         color: noteColor(n),
       })),
-    [lines],
+    [notes],
   );
   function append(e: Entry) {
     setPaper((p) =>
@@ -185,6 +185,7 @@ export default function ResearchReader({
     modifier: boolean,
     geometry: () => DocumentPenRect[],
   ) {
+    if (note) return;
     setSelected(context);
     if (modifier || mode === "translate") {
       setAnchor({ ...pointer.current });
@@ -432,7 +433,8 @@ export default function ResearchReader({
             <ResearchPins
               area={area}
               entries={comments}
-              active={active}
+              noteHost={noteHost}
+              active={active && !note}
               remove={remove}
               recolor={recolor}
             />
@@ -589,7 +591,70 @@ export default function ResearchReader({
             )}
           </section>
         )}
+      <button
+        className="rs-pet"
+        aria-expanded={side === "chat"}
+        aria-label="打开论文问答宠物"
+        title="问问这篇论文"
+        onClick={() => (side === "chat" ? closePopup() : popup("chat"))}
+      >
+        <span aria-hidden="true">🦉</span>
+      </button>
       </div>
+      {note && active && (
+        <section className="rp-note-compose" role="dialog" aria-label="添加文字批注"
+          onKeyDown={e=>{if(e.key==="Escape" && !saving){setNote(null);last.current="";}}}>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSaving(true);
+              try {
+                await saveEntry("note", {
+                  text: note.context.word,
+                  detail: noteText.trim(),
+                  annotationType: "comment",
+                  rects: note.rects,
+                  color:commentColor,
+                });
+                setNote(null);
+                last.current = "";
+                setSide(null);
+              } catch (err) {
+                setError(message(err));
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            <ResearchColors
+              color={commentColor}
+              disabled={saving}
+              onChange={setCommentColor}
+            />
+            <label>
+
+              <textarea
+                aria-label="批注内容" placeholder="写批注…"
+                autoFocus
+                rows={2}
+                required
+                maxLength={5000}
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+              />
+            </label>
+            <button
+              className="rs-primary"
+              disabled={saving || !noteText.trim()}
+            >
+              保存批注
+            </button>
+            <button type="button" disabled={saving} onClick={()=>{setNote(null);last.current="";}}>取消</button>
+            {error && <p role="alert">{error}</p>}
+          </form>
+        </section>
+      )}
+      <div className="rp-note-tray" ref={setNoteHost} />
       <footer className="rs-docfoot wp-status">
         <div className="wp-status-tools" ref={setStatusHost} />
         <div className="wp-status-hint">
@@ -616,72 +681,8 @@ export default function ResearchReader({
           </button>
         </div>
       )}
-      <button
-        className="rs-pet"
-        aria-expanded={side === "chat"}
-        aria-label="打开论文问答宠物"
-        title="问问这篇论文"
-        onClick={() => (side === "chat" ? closePopup() : popup("chat"))}
-      >
-        <span aria-hidden="true">🦉</span>
-      </button>
-      {note && active && (
-        <Dialog
-          title="添加文字批注"
-          close={() => {
-            setNote(null);
-            last.current = "";
-          }}
-        >
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setSaving(true);
-              try {
-                await saveEntry("note", {
-                  text: note.context.word,
-                  detail: noteText.trim(),
-                  annotationType: "comment",
-                  rects: note.rects,
-                  color,
-                });
-                setNote(null);
-                last.current = "";
-                setSide(null);
-              } catch (err) {
-                setError(message(err));
-              } finally {
-                setSaving(false);
-              }
-            }}
-          >
-            <blockquote>{note.context.word}</blockquote>
-            <ResearchColors
-              color={color}
-              disabled={saving}
-              onChange={setColor}
-            />
-            <label>
-              批注内容
-              <textarea
-                autoFocus
-                rows={4}
-                required
-                maxLength={5000}
-                value={noteText}
-                onChange={(e) => setNoteText(e.target.value)}
-              />
-            </label>
-            <button
-              className="rs-primary"
-              disabled={saving || !noteText.trim()}
-            >
-              保存批注
-            </button>
-            {error && <p role="alert">{error}</p>}
-          </form>
-        </Dialog>
-      )}
+
+
     </main>
   );
 }

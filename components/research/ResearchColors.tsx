@@ -14,7 +14,6 @@ export function ResearchColors({
 }) {
   return (
     <div className="rp-palette" role="group" aria-label={label}>
-      <span>{label}</span>
       {(Object.keys(DOCUMENT_PEN_COLORS) as DocumentPenColor[]).map((key) => {
         const option = DOCUMENT_PEN_COLORS[key],
           picked = color === key;
@@ -23,6 +22,7 @@ export function ResearchColors({
             key={key}
             type="button"
             aria-label={option.label + "色" + label}
+            title={option.label + "色"}
             aria-pressed={picked}
             disabled={disabled}
             onClick={() => onChange(key)}
@@ -30,11 +30,9 @@ export function ResearchColors({
             <i aria-hidden="true" style={{ background: option.stroke }}>
               {picked ? "✓" : ""}
             </i>
-            {option.label}色
           </button>
         );
       })}
-      <small aria-live="polite">已选{DOCUMENT_PEN_COLORS[color].label}色</small>
     </div>
   );
 }

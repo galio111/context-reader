@@ -171,6 +171,9 @@ export function setDocumentDragRange(anchor: Range, focus: Range) {
   if (anchor.compareBoundaryPoints(Range.START_TO_START, focus) <= 0) range.setEnd(focus.startContainer, focus.startOffset);
   else { range.setStart(focus.startContainer, focus.startOffset); range.setEnd(anchor.startContainer, anchor.startOffset); }
   const selection = range.startContainer.ownerDocument!.getSelection();
+  const previous=selection?.rangeCount ? selection.getRangeAt(0) : null;
+  if (previous && previous.startContainer===range.startContainer && previous.endContainer===range.endContainer &&
+      previous.startOffset===range.startOffset && previous.endOffset===range.endOffset) return;
   selection?.removeAllRanges(); selection?.addRange(range);
   const root = range.startContainer.parentElement?.closest<HTMLElement>("[data-document-selection-root]");
   if (root) paintDocumentSelection(root, range);
@@ -182,15 +185,26 @@ export function clearDocumentSelectionHighlight(root: HTMLElement) {
 
 function paintDocumentSelection(root: HTMLElement, selected: Range) {
   clearDocumentSelectionHighlight(root);
-  for (const page of root.querySelectorAll<HTMLElement>("[data-document-page]")) {
-    if (!selected.intersectsNode(page)) continue;
+  // Walk the selected leaves once. A short drag should cost the same on page
+  // two and page two hundred, without measuring unrelated text runs.
+  const byPage=new Map<HTMLElement,Text[]>();
+  const walker=root.ownerDocument.createTreeWalker(root,4);
+  walker.currentNode=selected.startContainer;
+  let current:Node|null=walker.currentNode;
+  while(current){
+    const page=current.parentElement?.closest<HTMLElement>(".textLayer")?.closest<HTMLElement>("[data-document-page]");
+    if(page && current.nodeType===3){
+      const nodes=byPage.get(page)??[];nodes.push(current as Text);byPage.set(page,nodes);
+    }
+    if(current===selected.endContainer || !selected.intersectsNode(current)) break;
+    current=walker.nextNode();
+  }
+  for (const [page,nodes] of byPage) {
     const bounds = page.getBoundingClientRect();
     const scaleX = page.offsetWidth ? bounds.width / page.offsetWidth : 1;
     const scaleY = page.offsetHeight ? bounds.height / page.offsetHeight : scaleX;
     const boxes: { left: number; top: number; right: number; height: number }[] = [];
-    for (const span of page.querySelectorAll<HTMLElement>(".textLayer span:not(.pdfGlyphLine)")) {
-      const node = span.firstChild;
-      if (!node || node.nodeType !== node.TEXT_NODE || !selected.intersectsNode(node)) continue;
+    for (const node of nodes) {
       const part = root.ownerDocument.createRange(); part.selectNodeContents(node);
       if (selected.startContainer === node) part.setStart(node, selected.startOffset);
       if (selected.endContainer === node) part.setEnd(node, selected.endOffset);
