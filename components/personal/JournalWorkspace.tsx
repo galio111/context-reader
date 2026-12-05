@@ -45,7 +45,7 @@ export function JournalWorkspace({dates,initial,today}:{dates:string[];initial:J
     catch {setMessage("Word 导出失败，请重试。");}
   }
   return <main className={s.workspace} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==="s"){e.preventDefault();void save();}}}>
-    <header className={s.top}><Link href="/" prefetch onClick={guard}>← 我的空间</Link><h1>日记专区</h1>
+    <header className={s.top}><Link href="/" prefetch onClick={guard}>← 返回首页</Link><h1>日记专区</h1>
       <button className={s.archiveButton} aria-expanded={archiveOpen} onClick={()=>setArchiveOpen(v=>!v)}>日期目录</button>
       <div className={s.actions}><button onClick={download}>导出 Word</button><button className={s.primary} disabled={!dirty||busy} onClick={save}>{busy?"保存中…":"保存"}</button></div></header>
     <div className={s.layout}><aside className={archiveOpen?s.open:""} aria-label="日期目录"><div className={s.sideTitle}>日记目录</div>

@@ -6,8 +6,8 @@ Context Reader 的主站是 https://context-reader.com。GitHub 保存已提交�
 
 1. 安装 Git、Node.js 22、Python 3.9 或以上及 Codex。用自己的 GitHub 账号登录 Git 客户端并取得推送权限。如使用 GitHub CLI，执行 `gh auth login` 和 `gh auth setup-git`。
 2. 克隆 `git clone https://github.com/galio111/context-reader.git`，进入 `cd context-reader`，运行 `npm ci`。在 Codex 选择这个文件夹。要参考完整设计库，使用同一账号克隆私有仓库 `gh repo clone galio111/galio-design-library ../galio-design-library`，阅读其中的 agent/PREFERENCES.md、agent/USER-BRIEF.md、content/feedback.json。
-3. 在 Mac 生成专用 SSH 密钥 `ssh-keygen -t ed25519 -f ~/.ssh/context-reader-deploy -C context-reader-mac`，设置口令并用 `ssh-add ~/.ssh/context-reader-deploy` 解锁。只将 .pub 公钥交给已有服务器管理权限的设备，添加到部署用户的 authorized_keys。复制 `cat ~/.ssh/context-reader-deploy.pub` 的整行输出，交给已授权的 Windows Codex 并指定“把这条 Mac 公钥加入我网站服务器的部署账号”。只做一次。公钥加入前，可以在 Mac 修改、构建和推送代码。
-4. 在 Mac 的 ~/.ssh/config 添加以下条目，部署服务器可使用主站域名。服务器 Ed25519 公钥指纹为 `SHA256:f96wZRVePoLAjh6gy4S1VoFTgksRZt0xSlydSgpoYww`。核对指纹后执行 `ssh context-reader-prod` 完成首次连接。
+3. 站主这台 Mac 的部署公钥已登记，可直接继续第 4 步，保留现有私钥。仅在为新设备首次配置时，在新设备生成专用 SSH 密钥 `ssh-keygen -t ed25519 -f ~/.ssh/context-reader-deploy -C context-reader-mac`，设置口令并用 `ssh-add ~/.ssh/context-reader-deploy` 解锁。只将 .pub 公钥交给已有服务器管理权限的设备，添加到部署用户的 authorized_keys。复制 `cat ~/.ssh/context-reader-deploy.pub` 的整行输出，交给已授权的 Windows Codex 并指定“把这条 Mac 公钥加入我网站服务器的部署账号”。只做一次。公钥加入前，可以在 Mac 修改、构建和推送代码。
+4. 在 Mac 的 ~/.ssh/config 添加以下条目，部署服务器可使用主站域名。服务器 Ed25519 公钥指纹为 `SHA256:f96wZRVePoLAjh6gy4S1VoFTgksRZt0xSlydSgpoYww`。核对指纹后执行 `ssh context-reader-prod true` 检查连接。
 
 ```sshconfig
 Host context-reader-prod
@@ -47,4 +47,4 @@ nova 12 Pro（HarmonyOS 4.2）在华为运动健康开启云同步，使用 [Hea
 
 ## 界面与切换
 
-首页六个等大色块，桌面三列、手机两列。几何图形用 CSS 绘制。阅读、背词与论文的顶栏或阅读工具栏显示「我的空间」，首页链接提前加载。站主偏好分块、非写实视觉与直接进入工作区。保留原阅读界面的深青色、胶囊控件、字母光标、夜间主题和减少动效设置。
+首页直接展示六个等大色块，整组在屏幕水平和垂直方向居中；桌面三列、手机两列，矮屏自然滚动。几何图形用 CSS 绘制。阅读、背词与论文的顶栏或阅读工具栏显示「返回首页」，首页链接提前加载。站主偏好分块、非写实视觉与直接进入工作区。保留原阅读界面的深青色、胶囊控件、字母光标、夜间主题和减少动效设置。

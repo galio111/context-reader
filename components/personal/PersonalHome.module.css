@@ -1,9 +1,11 @@
-.inner { width: min(1060px, calc(100% - 64px)); margin: 0 auto; padding-bottom: 20px; }
+.inner {
+  width: min(1060px, calc(100% - 64px)); min-height: 100svh; margin: 0 auto;
+  display: grid; grid-template-rows: minmax(76px, 1fr) auto minmax(76px, 1fr);
+}
 .bar, .footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.bar { padding: 21px 0 16px; border-bottom: 1px solid var(--line); }
+.bar { align-self: start; padding: 21px 0 16px; border-bottom: 1px solid var(--line); }
 .brand { font: 600 20px/1.2 Georgia, serif; letter-spacing: -.035em; }
 .pill { border-radius: 99px; padding: 9px 18px; background: #e6f0f2; color: #18566a; font-size: 13px; font-weight: 650; }
-.home .title { margin: clamp(20px, 4vh, 38px) 0 22px; font-size: clamp(32px, 4vw, 52px); letter-spacing: -.045em; }
 .tiles { --gap: 15px; display: flex; flex-wrap: wrap; gap: var(--gap); }
 .tile {
   flex: 0 0 calc((100% - 2 * var(--gap)) / 3); height: clamp(166px, 23vh, 210px);
@@ -38,15 +40,15 @@
 .health .motif i { position: static; width: 11%; border-radius: 20px; background: currentColor; height: 30%; }
 .health .motif i:nth-child(2), .health .motif i:nth-child(6) { height: 50%; background: var(--second); }
 .health .motif i:nth-child(3), .health .motif i:nth-child(5) { height: 75%; }.health .motif i:nth-child(4) { height: 96%; }
-.footer { justify-content: flex-end; min-height: 54px; font-size: 13px; color: var(--muted); }
+.footer { align-self: end; justify-content: center; min-height: 54px; font-size: 13px; color: var(--muted); }
 .footer a { padding: 9px 0; }.footer a:hover { text-decoration: underline; }
 @media (hover: hover) and (pointer: fine) { .tile:hover { transform: translateY(-2px); } }
 .tile:active { transform: scale(.99); }.home .tile:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 :global(html[data-context-theme="night"]) .tile { background: color-mix(in srgb, var(--letter) 82%, #12252d); color: var(--surface); }
 :global(html[data-context-theme="night"]) .motif { color: var(--second); }
 @media(max-width:700px) {
-  .inner { width: calc(100% - 32px); max-width: 510px; }.bar { padding: 16px 0 12px; }
-  .home .title { margin: 20px 0 15px; }.tiles { --gap: 10px; }
+  .inner { width: calc(100% - 32px); max-width: 510px; }.bar { align-self: start; padding: 16px 0 12px; }
+  .tiles { --gap: 10px; }
   .tile { flex-basis: calc((100% - var(--gap)) / 2); height: 148px; padding: 15px; border-radius: 14px; }
   .motif { top: 12%; right: 9%; width: 45%; height: 36%; }
   .copy strong { font-size: 22px; }.copy span { font-size: 12px; }.arrow { font-size: 15px; bottom: 15px; right: 12px; }

@@ -323,7 +323,7 @@ export default function ResearchLibrary({ owner }: { owner: string }) {
     <>
       {opened.length > 0 && (
         <nav className="rp-tabs" aria-label="打开的论文">
-          <Link className="rs-space-link" href="/" prefetch={true}>← 我的空间</Link>
+          <Link className="rs-space-link" href="/" prefetch={true}>← 返回首页</Link>
           <button className="rp-library" onClick={choosePaper}>
             论文库
           </button>
@@ -520,8 +520,8 @@ export default function ResearchLibrary({ owner }: { owner: string }) {
                   </span>
                 ))}
               </div>
-              <Link prefetch={true} className="rs-space-link" href="/" aria-label="返回我的空间">
-                ← 我的空间
+              <Link prefetch={true} className="rs-space-link" href="/" aria-label="返回首页">
+                ← 返回首页
               </Link>
             </header>
             <div className="rs-content">

@@ -3421,7 +3421,7 @@ export function ReaderView({
       style={{ "--reader-desktop-inset-left": `${desktopViewportInsetLeft}px` } as CSSProperties}
     >
       <aside className={toolbarStyles.desktopRail} aria-label="阅读快捷入口">
-        {onSpace && <PillNavAction className={toolbarStyles.action} label="← 我的空间" onClick={()=>void handleBackToHome(onSpace)} disabled={savingArticleEdit}/> }
+        {onSpace && <PillNavAction className={toolbarStyles.action} label="← 返回首页" onClick={()=>void handleBackToHome(onSpace)} disabled={savingArticleEdit}/> }
         {!editorialWorkbench && <PillNavAction
           className={`${toolbarStyles.action} ${toolbarStyles.backAction} ${toolbarStyles.railBackAction}`}
           label={backLabel}
@@ -3468,7 +3468,7 @@ export function ReaderView({
         {editorialWorkbench && editorialRailActions && <div className={toolbarStyles.editorialRailActions} aria-label="文章队列">{editorialRailActions}</div>}
       </aside>
       <header className={toolbarStyles.toolbar} aria-label="文章工具">
-        {onSpace && <PillNavAction className={`${toolbarStyles.action} ${toolbarStyles.mobileBackAction}`} label="← 我的空间" onClick={()=>void handleBackToHome(onSpace)} disabled={savingArticleEdit}/> }
+        {onSpace && <PillNavAction className={`${toolbarStyles.action} ${toolbarStyles.mobileBackAction}`} label="← 返回首页" onClick={()=>void handleBackToHome(onSpace)} disabled={savingArticleEdit}/> }
         <PillNavAction
           className={`${toolbarStyles.action} ${toolbarStyles.backAction} ${editorialWorkbench ? "" : toolbarStyles.mobileBackAction}`}
           label={backLabel}

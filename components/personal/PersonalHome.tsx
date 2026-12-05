@@ -39,7 +39,6 @@ export function PersonalHome() {
           <span className={styles.brand}>Context Reader</span>
           <PillNavAction className={styles.pill} label="退出" onClick={lock} />
         </header>
-        <h1 className={styles.title}>我的空间</h1>
         <nav className={styles.tiles} aria-label="个人专区">
           {personalSections.map(({ href, title, note, style }) => (
             <Link prefetch={true} className={`${styles.tile} ${styles[style]}`} href={href} key={href}>

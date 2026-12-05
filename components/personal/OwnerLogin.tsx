@@ -20,6 +20,6 @@ export function OwnerLogin({destination}: {destination:string}) {
     <h1>私人空间</h1><form className={s.form} onSubmit={submit}>
     <label>手机号<input name="phone" type="tel" autoComplete="username" required /></label>
     <label>密码<input name="pin" type="password" autoComplete="current-password" required /></label>
-    <button disabled={busy}>{busy?"正在打开…":"打开我的空间"}</button>{message && <p role="alert">{message}</p>}
+    <button disabled={busy}>{busy?"正在打开…":"进入首页"}</button>{message && <p role="alert">{message}</p>}
     </form></div></main>;
 }

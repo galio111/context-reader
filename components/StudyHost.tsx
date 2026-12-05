@@ -89,9 +89,9 @@ export function StudyHost() {
     return ()=>{cancelled=true;clearTimeout(timer);};
   },[owner,isOffline]);
   return <>
-    {inStudy && (loading || !owner) && <div className={styles.entryCover}><Link href="/">← 我的空间</Link><h1>背单词</h1>{!loading && !owner && <a href="/login?next=/study">重新登录</a>}</div>}
+    {inStudy && (loading || !owner) && <div className={styles.entryCover}><Link href="/">← 返回首页</Link><h1>背单词</h1>{!loading && !owner && <a href="/login?next=/study">重新登录</a>}</div>}
     {remind&&!visible&&<aside className={styles.notice} aria-label="今日复习提醒"><div><strong>生词，今天也记一点</strong><p>完成复习，再继续阅读。</p></div><button onClick={launch}>去背词</button><button aria-label="稍后复习" onClick={()=>setRemind(false)}><StudyIcon name="close"/></button></aside>}
-    {owner&&!loading&&<StudyPanel key={owner} requestedTab={requestedTab} requestKey={requestKey} visible={visible} homeLink={<Link className={styles.spaceLink} href="/" prefetch={true} onClick={()=>{setOpen(false);setSource(false);}}>← 我的空间</Link>} notice={notice} onClose={()=>{setOpen(false);setSource(false);if(inStudy)router.push("/english");}} onSource={()=>{setNotice("");setSource(true);}} />}
+    {owner&&!loading&&<StudyPanel key={owner} requestedTab={requestedTab} requestKey={requestKey} visible={visible} homeLink={<Link className={styles.spaceLink} href="/" prefetch={true} onClick={()=>{setOpen(false);setSource(false);}}>← 返回首页</Link>} notice={notice} onClose={()=>{setOpen(false);setSource(false);if(inStudy)router.push("/english");}} onSource={()=>{setNotice("");setSource(true);}} />}
     {source&&<button type="button" className={styles.returnToStudy} onClick={()=>setSource(false)}><StudyIcon name="back"/>继续背词</button>}
   </>;
 }

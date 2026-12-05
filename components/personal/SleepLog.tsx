@@ -16,7 +16,7 @@ export function SleepLog({recent,connection}:{recent:SleepRow[];connection:SyncS
       form.reset();setMessage("睡眠记录已保存。");router.refresh();
     }catch{setMessage("连接失败，请重试。");}finally{setBusy(false);}
   }
-  return <main className={s.page}><section className={s.sheet}><Link href="/" prefetch={true}>← 我的空间</Link><h1>睡眠记录</h1>
+  return <main className={s.page}><section className={s.sheet}><Link href="/" prefetch={true}>← 返回首页</Link><h1>睡眠记录</h1>
     <SleepSync connection={connection}/>
     <details><summary>录入一晚睡眠</summary><form className={s.form} onSubmit={submit}><label>入睡时间<input type="datetime-local" name="start" required/></label>
     <label>醒来时间<input type="datetime-local" name="end" required/></label><label>实际睡眠（分钟，可留空）<input type="number" min="1" max="1440" name="minutes"/></label>

@@ -15,7 +15,7 @@ export function DotsConnection({current}:{current:Grant|null}) {
       setMessage(revoke?"已撤销，原连接已失效。":"请在 Dot 的私密登录窗口输入连接码。");
     }catch{setMessage("操作未完成，请重试。");}finally{setBusy(false);}
   }
-  return <main className={s.page}><section className={s.sheet}><Link href="/" prefetch={true}>← 我的空间</Link><h1>Dots 数据连接</h1>
+  return <main className={s.page}><section className={s.sheet}><Link href="/" prefetch={true}>← 返回首页</Link><h1>Dots 数据连接</h1>
     <p>让你的 Dot 读取近期文章、生词、复习、论文题名、待办、日程和日记正文。连接有效期为 90 天。</p>
     <p>{grant?"当前授权至 "+new Date(grant.expires_at).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"})+(grant.include_sleep?"，包含睡眠。":"。"):"尚未授权。"}</p>
     <div className={s.form}><label style={{display:"block"}}><input type="checkbox" checked={sleep} onChange={e=>setSleep(e.target.checked)}/> 同时分享睡眠记录</label>
