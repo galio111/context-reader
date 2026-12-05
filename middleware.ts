@@ -38,7 +38,9 @@ export async function middleware(request: NextRequest) {
     if (status !== 204) {
       if (!path.startsWith("/api/") && (status === 401 || status === 403) && ["GET","HEAD"].includes(request.method)) {
         const next = safeReturnPath(path + request.nextUrl.search);
-        return new NextResponse(null, { status: 307, headers: { ...privacy, Location: "/login?next=" + encodeURIComponent(next) } });
+        const login = new URL("/login", process.env.CONTEXT_READER_RUNTIME_MODE === "mainland" ? "https://context-reader.com" : request.url);
+        login.searchParams.set("next", next);
+        return NextResponse.redirect(login, { status: 307, headers: privacy });
       }
       return NextResponse.json({ error: status === 503 ? "暂时无法核实权限。" : "需要站主身份。" }, { status, headers: privacy });
     }

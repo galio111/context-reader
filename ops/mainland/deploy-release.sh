@@ -316,7 +316,7 @@ if [[ -f "$release_dir/app/api/personal/access/route.ts" ]]; then
   (async () => {
     const base = "http://127.0.0.1:3000";
     const home = await fetch(base+"/",{redirect:"manual"});
-    if(home.status !== 307 || !home.headers.get("location")?.startsWith("/login?")) throw Error("private home gate");
+    if(home.status !== 307 || new URL(home.headers.get("location"),base).pathname !== "/login") throw Error("private home gate");
     const login = await fetch(base+"/login");
     const html = await login.text();
     if(!login.ok || !html.includes("私人空间") || !html.includes("current-password") || html.includes("data-dgst=")) throw Error("owner login render");
