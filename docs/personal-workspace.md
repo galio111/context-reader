@@ -33,7 +33,7 @@ Host context-reader-prod
 
 站主在 /connections 签发、替换或撤销只读码。在主账号的 Dot 中要求周期访问 /dots，首次通过专用私密登录窗输入连接码。Dot 会得到限量的文章题名、单词、复习、论文题名、日期和待办，睡眠需额外勾选。只读码只能访问摘要，期限 90 天。网站没有向 OpenAI 自动上传所有资料的后台任务。
 
-健康页按上海时间保存每晚睡眠，实际睡眠时长须来自手表报告，空缺允许留空。当前方式为手工转录。自动同步需申请华为运动健康服务的睡眠读取范围、完成平台审核与站主授权，并用真实设备核对数据。日记模块待未来需求明确再开发。
+健康页按上海时间保存每晚睡眠，实际睡眠时长须来自手表报告，空缺允许留空。当前方式为手工转录。华为对个人开发者要求移动应用已上架华为应用市场，当前个人网站不符合直接开通条件。具备合格应用或企业资质后，申请 sleep.read 并完成站主授权，才可接入云端睡眠记录。FIT 5 在醒来后上传，取决于蓝牙、手机后台和云同步。详见[华为接入资格](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/health-apply/)、[云端睡眠接口](https://developer.huawei.com/consumer/cn/doc/HMScore-Guides/sleep-record-scene-0000001055511884/)和[手表健康摘要](https://consumer.huawei.com/cn/support/content/zh-cn16053355/)。日记模块待未来需求明确再开发。
 
 ## 界面延续
 

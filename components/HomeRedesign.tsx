@@ -1,6 +1,5 @@
 "use client";
 import { LoadingStatus } from "./LoadingStatus";
-import { OPEN_ACCOUNT_USAGE_EVENT } from "@/lib/accountUsageNavigation";
 
 import dynamicCet from "next/dynamic";
 import { prepareCetPreview } from "@/lib/cetCatalogueClient";
@@ -997,13 +996,6 @@ export function HomeRedesign(props: HomeRedesignProps) {
     setMenuStandalonePreview(false);
     setMenuInitialPreview(null);
     setMenuGuideSection(null);
-    setMenuOpen(true);
-  }
-
-  function openGuideUpdates() {
-    setMenuStandalonePreview(false);
-    setMenuInitialPreview("guide");
-    setMenuGuideSection("updates");
     setMenuOpen(true);
   }
 

@@ -1,5 +1,2 @@
-import { AccountUsagePageContent } from "@/components/AccountUsagePageContent";
-
-export default function UsagePage() {
-  return <AccountUsagePageContent />;
-}
+import { redirect } from "next/navigation";
+export default function UsagePage() { redirect("/"); }

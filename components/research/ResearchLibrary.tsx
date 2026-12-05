@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -518,9 +519,9 @@ export default function ResearchLibrary({ owner }: { owner: string }) {
                   </span>
                 ))}
               </div>
-              <span className="rs-avatar" title="私人空间">
+              <Link prefetch={false} className="rs-avatar" href="/" title="返回我的空间" aria-label="返回我的空间">
                 G
-              </span>
+              </Link>
             </header>
             <div className="rs-content">
               <div className="rs-title">

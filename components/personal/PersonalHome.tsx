@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAccount } from "@/components/AccountProvider";
 import { PillNavAction } from "@/components/PillNavAction";
 import { BookLetterField } from "@/components/BookLetterField";
@@ -11,10 +11,14 @@ const sections = [
 export function PersonalHome() {
   const {logout} = useAccount();
   const [message,setMessage] = useState("");
+  const [letters,setLetters] = useState(false);
+  useEffect(() => {
+    try { setLetters(JSON.parse(localStorage.getItem("context-reader-home-ui-v1") || "{}").letterMotionEnabled !== false); } catch {}
+  }, []);
   async function lock() {
     try { await logout(); location.replace("/login"); } catch { setMessage("退出未完成，请重试。"); }
   }
-  return <main className={s.page}><BookLetterField paused={false}/><div className={s.inner}>
+  return <main className={s.page}><BookLetterField paused={!letters}/><div className={s.inner}>
     <header className={s.bar}><span className={s.wordmark}>Context Reader</span><PillNavAction className={s.pill} label="退出" onClick={lock}/></header>
     <section className={s.index}><h1>我的空间</h1><nav aria-label="个人专区">{sections.map(([href,title,note])=>
     <a className={s.row} href={href} key={href}><strong>{title}</strong><span>{note}</span><i aria-hidden="true">↗</i></a>)}</nav></section>

@@ -47,7 +47,6 @@ import type { AnkiSettings } from "@/types/anki";
 import type { SavedArticle } from "@/types/article";
 import type { VocabularyEntry } from "@/types/vocabulary";
 import styles from "./HomeOptionMenu.module.css";
-import { useAccount } from "./AccountProvider";
 import { NotebookSections, SavedSentences, type NotebookSection } from "./SavedSentences";
 import { openStudy } from "@/lib/studyNavigation";
 
@@ -196,7 +195,6 @@ export function HomeOptionMenu({
   vocabularyTools,
 }: HomeOptionMenuProps) {
   const router = useRouter();
-  const { openLogin } = useAccount();
   const dialogRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
