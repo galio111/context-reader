@@ -1,5 +1,9 @@
 # Context Reader Agent Guide
 
+## 个人数据站 · 2026-12-05
+
+当前首页是站主私人目录，英文工作区移至 /english。访问范围、Dots、睡眠和跨电脑部署以[个人站交接](docs/personal-workspace.md)为准。下方公共产品说明保留为历史与功能参考。
+
 ## Project
 
 ### Current priority: personal use (2026-10-23)

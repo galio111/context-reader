@@ -1,0 +1,10 @@
+{
+  "framework": null,
+  "buildCommand": null,
+  "installCommand": null,
+  "outputDirectory": "public",
+  "routes": [
+    { "src": "/(.*)", "methods": ["GET", "HEAD"], "status": 307, "headers": { "Location": "https://context-reader.com/", "Cache-Control": "no-store" } },
+    { "src": "/(.*)", "status": 410, "headers": { "Cache-Control": "no-store" } }
+  ]
+}

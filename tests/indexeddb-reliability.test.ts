@@ -78,12 +78,15 @@ test("account archive preserves unsynced local data while live storage can be cl
   await store.restoreOwner("owner-a"); assert.equal(JSON.parse(store.getItem(A)!)[0].id, "offline"); store.close();
 });
 
-test("a failed offline-cache write never replaces a freshly fetched page with an old release", async () => {
-  const cached = new Response("old release", { headers: { "X-SW-Cached-At": String(Date.now()) } });
-  const context = vm.createContext({ self: { addEventListener() {} }, caches: { open: async () => ({ put: async () => { throw new DOMException("quota", "QuotaExceededError"); }, keys: async () => [], match: async () => cached }) }, fetch: async () => new Response("new release"), Response, Headers, URL, Date });
-  vm.runInContext(readFileSync(new URL("../public/sw.js", import.meta.url), "utf8"), context);
-  const result = await vm.runInContext('networkFirst({url:"https://context-reader.com/"}, {waitUntil(p){p.catch(()=>{});}})', context) as Response;
-  assert.equal(await result.text(), "new release");
+test("private pages and API calls always use live authorization, including after a cached release", () => {
+  const listeners: Record<string,(e:unknown)=>void> = {};
+  const context=vm.createContext({self:{location:{origin:"https://context-reader.com"},addEventListener:(name:string,fn:(e:unknown)=>void)=>{listeners[name]=fn;}},URL});
+  vm.runInContext(readFileSync(new URL("../public/sw.js",import.meta.url),"utf8"),context);
+  for(const path of ["/","/english","/api/public-articles","/dots","/research","/todo","/health"]) {
+    let intercepted=false;
+    listeners.fetch({request:{url:"https://context-reader.com"+path,method:"GET"},respondWith(){intercepted=true;}});
+    assert.equal(intercepted,false,path);
+  }
 });
 
 test("a stale tab cannot write another account's database after an owner switch", async () => {

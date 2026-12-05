@@ -1,3 +1,4 @@
+import { isSiteOwner } from "@/lib/siteOwner";
 import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { accountFetch } from "@/lib/accountStore";
@@ -20,7 +21,7 @@ export async function authenticateExtension(request: Request) {
   if (!token) throw new ExtensionAuthError("请先在网站连接扩展保存账号。");
   const rows = await accountFetch<ExtensionConnectionRow[]>(`browser_extension_connections?token_hash=eq.${extensionTokenHash(token)}&revoked_at=is.null&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id,user_id,label,created_at,expires_at,revoked_at&limit=1`);
   const row = rows[0];
-  if (!row) throw new ExtensionAuthError("扩展连接已过期或被解除，请到网站重新连接。");
+  if (!row || !await isSiteOwner(row.user_id)) throw new ExtensionAuthError("扩展连接已过期或被解除，请到网站重新连接。");
   const profiles = await accountFetch<Array<{ status: string; nickname: string }>>(`account_profiles?user_id=eq.${encodeURIComponent(row.user_id)}&select=status,nickname&limit=1`);
   if (profiles[0]?.status !== "active") throw new ExtensionAuthError("当前保存账号不可用，请到网站检查账号状态。");
   const user = await getExtensionAccountUser(row.user_id);

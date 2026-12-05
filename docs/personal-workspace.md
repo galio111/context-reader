@@ -1,0 +1,40 @@
+# 在另一台电脑继续开发
+
+Context Reader 的主站是 https://context-reader.com。GitHub 保存已提交的代码、验证记录和项目决定。线上数据库保存站主数据。新的 Codex 对话从仓库内的 AGENTS.md、本文、docs/product-journey.md 和 docs/gpt-brief.md 接手。未提交的编辑、对话原文、登录会话和密钥各自在原设备。
+
+## 首次设置 Mac
+
+1. 安装 Git、Node.js 22、Python 3.9 或以上及 Codex。用自己的 GitHub 账号登录 Git 客户端并取得推送权限。如使用 GitHub CLI，执行 `gh auth login` 和 `gh auth setup-git`。
+2. 克隆 `git clone https://github.com/galio111/context-reader.git`，进入 `cd context-reader`，运行 `npm ci`。在 Codex 选择这个文件夹。要参考完整设计库，使用同一账号克隆私有仓库 `gh repo clone galio111/galio-design-library ../galio-design-library`，阅读其中的 agent/PREFERENCES.md、agent/USER-BRIEF.md、content/feedback.json。
+3. 在 Mac 生成专用 SSH 密钥 `ssh-keygen -t ed25519 -f ~/.ssh/context-reader-deploy -C context-reader-mac`，设置口令并用 ssh-agent 解锁。只将 .pub 公钥交给已有服务器管理权限的设备，添加到部署用户的 authorized_keys。公钥加入前，可以在 Mac 修改、构建和推送代码。
+4. 在 Mac 的 ~/.ssh/config 添加以下条目，服务器地址与用户名由现有设备的站主提供。核对服务器主机指纹后执行 `ssh context-reader-prod` 完成首次连接。
+
+```sshconfig
+Host context-reader-prod
+    HostName YOUR_SERVER
+    User YOUR_DEPLOY_USER
+    IdentityFile ~/.ssh/context-reader-deploy
+    IdentitiesOnly yes
+```
+
+5. 从仓库执行 `python3 scripts/personal-release.py`。它核对正式域名、SSH、线上父版本与本地 Git 历史，打印待发布文件。运行此命令不会发布。应用运行密钥继续由服务器从上一正式版本注入。
+
+## 每次开发与发布
+
+开始时 fetch，再从最新 origin/main 开独立的 codex/ 分支。跨设备接力前先提交并推送。下一台机器 fetch 后切到同一分支。明确记录已验证、待验证与生产版本。不要复制整台电脑的 Codex 配置或生产环境文件。
+
+执行 `npm run test:architecture`、`npm run test:critical`、`npm run verify:release-contracts`、`npm run build` 和本次相关回归。Node 版本与 ops/mainland/Dockerfile 保持一致。生产账号的数据使用既有私有验证流程。本地无后端凭据时可以构建和测试登录边界，数据页面需要本人授权的环境。
+
+完成提交后先运行检查命令。审核列出的差异，再运行 `python3 scripts/personal-release.py --deploy 完整候选SHA --expect-parent 线上父版本号`。脚本使用两个干净的临时 Git 工作树打包，检查 SHA-256，再走服务器既有稳定发布入口及全局锁。确认主域名 /api/connectivity 返回新版本并验证受影响业务，再合并推送 main。若生产父版本先变化，先整合并重新审核。
+
+## 个人站边界
+
+站主沿用数据库中待办工作区绑定的唯一账号。私人首页、英语、学习、论文、待办和健康共用同一权限。Chrome 扩展继续使用原安装包、连接及收藏协议。站主登录和退出保留，注册、其他账号访问及切换已停用。原账号数据保留在数据库里。站主在已联网设备登录后可继续使用原有本地学习存储。
+
+站主在 /connections 签发、替换或撤销只读码。在主账号的 Dot 中要求周期访问 /dots，首次通过专用私密登录窗输入连接码。Dot 会得到限量的文章题名、单词、复习、论文题名、日期和待办，睡眠需额外勾选。只读码只能访问摘要，期限 90 天。网站没有向 OpenAI 自动上传所有资料的后台任务。
+
+健康页按上海时间保存每晚睡眠，实际睡眠时长须来自手表报告，空缺允许留空。当前方式为手工转录。自动同步需申请华为运动健康服务的睡眠读取范围、完成平台审核与站主授权，并用真实设备核对数据。日记模块待未来需求明确再开发。
+
+## 界面延续
+
+首页沿用已有阅读站的浅蓝纸面、深青文字、圆形上升胶囊及字母光标。目录保留单一主层级，英语阅读、背单词、论文、待办和健康均可直接进入。窄屏依次排列。复用项目已有的 PillNavAction、BookLetterField 和专门的研究及待办界面。保留夜间主题、减少动效设置与清晰键盘焦点。

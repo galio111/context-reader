@@ -201,9 +201,10 @@ test("save uses the connection owner, preserves an existing id and Anki record, 
   const owner = "11111111-1111-4111-8111-111111111111";
   const context = { word: "bank", sentence: "The river bank is quiet.", previousSentence: "", nextSentence: "" };
   const explanation = { word: "bank", lemma: "bank", phonetic: "/bæŋk/", phoneticFor: "bank", partOfSpeech: "名词", basicMeaning: "银行；河岸", contextMeaning: "这里指河岸", sentenceTranslation: "河岸很安静。", usageNote: "名词", collocation: "river bank（河岸）", exampleEnglish: "The bank is quiet.", exampleChinese: "河岸很安静。", difficulty: "easy", shouldAddToVocabulary: true, anki: {} };
-  let saved: any, revoked = false;
+  let saved: any, revoked = false, activeOwner = true;
   globalThis.fetch = async (url, init) => {
     const path = String(url);
+    if (path.endsWith("rpc/personal_todo_owner_active")) return Response.json(activeOwner);
     if (path.includes("browser_extension_connections?")) return Response.json(revoked ? [] : [{ id: "22222222-2222-4222-8222-222222222222", user_id: owner }]);
     if (path.includes("account_profiles?")) return Response.json([{ status: "active", nickname: "Owner A" }]);
     if (path.includes("/auth/v1/admin/users/")) return Response.json({ user: { id: owner, aud: "authenticated", created_at: new Date().toISOString(), app_metadata: {}, user_metadata: {} } });
@@ -216,6 +217,9 @@ test("save uses the connection owner, preserves an existing id and Anki record, 
     const response = await execute(request(), { params: Promise.resolve({ operation: "save" }) }); assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
     assert.equal(saved.p_user_id, owner); assert.equal(saved.p_objects[0].objectKey, "original-word-id"); assert.equal(saved.p_objects[0].serverVersion, 9);
     assert.equal(saved.p_objects[0].payload.createdAt, "2020-01-01T00:00:00Z"); assert.equal(saved.p_objects[0].payload.anki.ankiNoteId, 123); assert.equal(saved.p_objects[0].payload.contextMeaning, "这里指河岸");
+    activeOwner = false;
+    assert.equal((await execute(request(), {params:Promise.resolve({operation:"save"})})).status,401);
+    activeOwner = true;
     revoked = true; saved = null; const denied = await execute(request(), { params: Promise.resolve({ operation: "save" }) }); assert.equal(denied.status, 401); assert.equal(saved, null);
   } finally { globalThis.fetch = original; if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl; if (oldKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = oldKey; }
 });

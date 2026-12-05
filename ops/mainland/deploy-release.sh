@@ -310,6 +310,21 @@ if [[ "$candidate_ok" -ne 1 ]]; then
   exit 1
 fi
 
+# Validate the public boundary for either homepage generation before cutover.
+if [[ -f "$release_dir/app/api/personal/access/route.ts" ]]; then
+  docker exec "$candidate_name" node -e '
+  (async () => {
+    const base = "http://127.0.0.1:3000";
+    const home = await fetch(base+"/",{redirect:"manual"});
+    if(home.status !== 307 || !home.headers.get("location")?.startsWith("/login?")) throw Error("private home gate");
+    const login = await fetch(base+"/login");
+    const html = await login.text();
+    if(!login.ok || !html.includes("私人空间") || !html.includes("current-password") || html.includes("data-dgst=")) throw Error("owner login render");
+    for(const path of ["/api/research","/api/auth/session","/api/todo","/api/account/sync"]) {
+      if((await fetch(base+path)).status !== 401) throw Error("guest access: "+path);
+    }
+  })().catch(e=>{console.error(e);process.exit(1)});'
+else
 docker exec "$candidate_name" wget -qO- http://127.0.0.1:3000/guide >/dev/null
 candidate_home="$(mktemp)"
 if ! docker exec "$candidate_name" wget -qO- http://127.0.0.1:3000/ > "$candidate_home"; then
@@ -330,6 +345,7 @@ then
   exit 1
 fi
 rm -f -- "$candidate_home"
+fi
 docker rm -f "$candidate_name" >/dev/null
 candidate_started=0
 

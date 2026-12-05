@@ -43,10 +43,10 @@ export function StudyHost() {
     return () => { window.removeEventListener("pagehide", save); document.removeEventListener("visibilitychange", hidden); };
   }, [loading, open, owner, requestedTab, source]);
   useEffect(() => {
-    if (loading) return;
+    if (loading || !owner) return;
     const q=new URLSearchParams(location.search);
     if (q.get("study")==="1") { launch(); q.delete("study"); history.replaceState(history.state,"",location.pathname+(q.size?"?"+q.toString():"")); }
-  },[loading,launch]);
+  },[loading,launch,owner]);
   useEffect(() => {
     const fn=(e:Event)=> {
       const ok=(e as CustomEvent<boolean>).detail;

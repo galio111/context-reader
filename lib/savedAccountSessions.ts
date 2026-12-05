@@ -40,7 +40,8 @@ export async function savedSessionSlots() {
   });
 }
 export async function listSavedAccounts(): Promise<SavedAccount[]> {
-  return (await savedSessionSlots()).flatMap(({ session }) => session ? [{ userId: session.userId, nickname: session.nickname, phone: session.phone }] : []);
+  const active = (await cookies()).get("context_reader_active_account")?.value;
+  return (await savedSessionSlots()).filter(slot => slot.session?.userId === active).flatMap(({ session }) => session ? [{ userId: session.userId, nickname: session.nickname, phone: session.phone }] : []);
 }
 export async function rememberSavedSession(user: User, refreshToken: string, accessToken?: string): Promise<void> {
   if (!refreshToken) return;

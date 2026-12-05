@@ -1,2 +1,2 @@
-import { BillingPage } from "@/components/BillingPage";
-export default function PricingPage(){ return <BillingPage/>; }
+import { redirect } from "next/navigation";
+export default function RetiredPage() { redirect("/"); }

@@ -124,9 +124,6 @@ const menuItems: MenuItem[] = [
   { label: "私人待办", action: "private-todo", adminOnly: true },
   { label: "浏览器扩展", action: "browser-extension" },
   { label: "背单词", action: "study" },
-  { label: "账号与用量", preview: "account" },
-  { label: "兑换邀请码", preview: "invite" },
-  { label: "使用说明", preview: "guide" },
   { label: "设置", preview: "settings" },
   { label: "意见反馈", preview: "feedback" },
   { label: "admin后台", adminOnly: true },
@@ -638,27 +635,7 @@ export function HomeOptionMenu({
           </ul>
         </div>
 
-        <button
-          type="button"
-          className={styles.accountIdentity}
-          data-mobile-account-entry={mobileAccountName ? "hidden" : "guest"}
-          aria-label={account.authenticated ? "打开当前账号与用量" : "打开登录与账号入口"}
-          onClick={(event) => {
-            if (!account.authenticated && !isOffline) { onClose(); openLogin(); return; }
-            anchorPreview(event.currentTarget);
-            setPinnedPreview("account");
-          }}
-        >
-          <span>{isOffline ? "离线身份" : account.authenticated ? "当前账号" : "账号状态"}</span>
-          <strong>
-            {isOffline
-              ? (localAccount?.nickname || (localAccount ? "上次登录账号" : "未确认账号"))
-              : account.authenticated
-                ? (account.profile?.nickname || "已登录")
-                : "未登录，点击登录"}
-          </strong>
-          <i aria-hidden="true">→</i>
-        </button>
+
         </section>
       </>}
 

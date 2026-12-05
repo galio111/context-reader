@@ -88,7 +88,7 @@ const nextConfig: NextConfig = {
       ]},
       {source:"/admin/ui-studio",headers:[{key:"Cache-Control",value:"private, no-store"}]},
       {
-        source: "/",
+        source: "/english",
         // Rapier's bundled WASM is used only by the homepage lanyard.
         // Keep JavaScript eval prohibited in production and all other routes unchanged.
         headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'") }],

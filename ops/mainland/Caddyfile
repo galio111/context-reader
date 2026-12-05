@@ -7,11 +7,15 @@
     Referrer-Policy strict-origin-when-cross-origin
   }
 
-  handle_path /auth/v1/* {
-    reverse_proxy auth:9999
+  handle /auth/v1/* {
+    respond 403
   }
 
   handle_path /storage/v1/* {
+    header Cache-Control "private, no-store"
+    forward_auth app:3000 {
+      uri /api/personal/access
+    }
     reverse_proxy storage:5000
   }
 
@@ -34,6 +38,9 @@
   # Reviewed original audio is immutable and read-only. Caddy serves byte
   # ranges without routing large media through the Next.js application.
   handle_path /cet-audio/* {
+    forward_auth app:3000 {
+      uri /api/personal/access
+    }
     root * /srv/cet-audio
     header Cache-Control "public, max-age=31536000, immutable"
     file_server
@@ -41,6 +48,7 @@
 
   handle {
     reverse_proxy app:3000 {
+      header_down Cache-Control "private, no-store"
       # The app limiter consumes X-Real-IP; overwrite untrusted client input.
       header_up X-Real-IP {remote_host}
       # Retire idle HTTP/1.1 connections before the Node upstream closes them.

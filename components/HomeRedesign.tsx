@@ -242,12 +242,9 @@ export function HomeRedesign(props: HomeRedesignProps) {
   const [menuGuideSection, setMenuGuideSection] = useState<GuideSection | null>(null);
   const [menuStandalonePreview, setMenuStandalonePreview] = useState(false);
   useEffect(() => {
-    const open = () => { setMenuStandalonePreview(false); setMenuInitialPreview("account"); setMenuOpen(true); };
     const mainMenu=()=>{setMenuStandalonePreview(false);setMenuInitialPreview(null);setMenuOpen(true);};
     window.addEventListener("context-reader-open-main-menu",mainMenu);
-    window.addEventListener(OPEN_ACCOUNT_USAGE_EVENT, open);
-    if (new URLSearchParams(window.location.search).get("menu") === "account") { open(); const u = new URL(window.location.href); u.searchParams.delete("menu"); window.history.replaceState(window.history.state, "", u); }
-    return () => {window.removeEventListener(OPEN_ACCOUNT_USAGE_EVENT, open);window.removeEventListener("context-reader-open-main-menu",mainMenu);};
+    return () => {window.removeEventListener("context-reader-open-main-menu",mainMenu);};
   }, []);
   const dictionaryWindowRef = useRef<HTMLElement | null>(null);
   function startDictionaryDrag(event: PointerEvent<HTMLElement>) {
@@ -531,9 +528,8 @@ export function HomeRedesign(props: HomeRedesignProps) {
     || "";
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const preview = params.get("preview");
-    setGuestPreviewAllowed(preview === "guest");
-    setMemberPreviewAllowed(preview === "member");
+    setGuestPreviewAllowed(Boolean(props.forceGuestPreview));
+    setMemberPreviewAllowed(Boolean(props.forceMemberPreview));
     setContinueVariant(params.get("continue") === "editorial" ? "editorial" : "cover");
     const requestedNavMotion = params.get("navmotion");
     setNavMotion(requestedNavMotion === "fill" || requestedNavMotion === "slide" ? requestedNavMotion : "icon");
@@ -1447,7 +1443,6 @@ export function HomeRedesign(props: HomeRedesignProps) {
           <div className={styles.closingCopy}>
             <p>STAY IN TOUCH</p>
             <h2 id="closing-heading"><span>如果哪里还不够好，</span><span>告诉我。</span></h2>
-            <div><span>Context Reader 仍在持续完善。</span><button type="button" onClick={openGuideUpdates}>查看更新记录</button></div>
           </div>
           <div className={styles.closingActions}>
             <div className={styles.wechatContact}>
@@ -1480,7 +1475,6 @@ export function HomeRedesign(props: HomeRedesignProps) {
             <a href={PUBLIC_CONTACT.icpFiling.href} target="_blank" rel="noreferrer">{PUBLIC_CONTACT.icpFiling.label}</a>
             <a href={PUBLIC_CONTACT.publicSecurityFiling.href} target="_blank" rel="noreferrer">{PUBLIC_CONTACT.publicSecurityFiling.label}</a>
             <a href={`mailto:${PUBLIC_CONTACT.email}`}>{PUBLIC_CONTACT.email}</a>
-            <a href="/guide">使用说明</a>
             <button type="button" onClick={() => setFeedbackOpen(true)}>意见反馈</button>
             <span>© {new Date().getFullYear()} Context Reader</span>
           </footer>
