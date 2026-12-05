@@ -1,6 +1,6 @@
 # 在另一台电脑继续开发
 
-Context Reader 的主站是 https://context-reader.com。GitHub 保存已提交的代码、验证记录和项目决定。线上数据库保存站主数据。新的 Codex 对话从仓库内的 AGENTS.md、本文、docs/product-journey.md 和 docs/gpt-brief.md 接手。未提交的编辑、对话原文、登录会话和密钥各自在原设备。
+Context Reader 的主站是 https://context-reader.com。GitHub 保存已提交的代码、验证记录和项目决定。线上数据库保存站主数据。新的 Codex 对话从仓库内的 AGENTS.md、本文、docs/product-journey.md 和 docs/gpt-brief.md 接手。对话原文、未提交的编辑、登录会话和私钥由各设备或对应账号单独管理。
 
 ## 首次设置 Mac
 
