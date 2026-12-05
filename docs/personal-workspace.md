@@ -43,9 +43,13 @@ Windows 后台任务 ContextReader-PrivateJournal 在登录时段每五分钟检
 
 同步程序只需 Python 标准库和 OpenSSH。接收端依赖 ops/mainland/personal-journal.sql。由服务器管理员把 ops/mainland/receive-journal.py 安装为只读的 /usr/local/bin/context-reader-journal-receive，并仅为本机同步公钥登记 restrict 和该固定命令。上传钥匙没有交互 shell 或数据读取入口。再运行 scripts/install-journal-sync.ps1 -DiaryRoot 本机日记根目录。导入状态在本机 LOCALAPPDATA 下的 ContextReaderJournal 目录。跨电脑继续网站开发只需 Git，Mac 不需要复制私人日记或登记为同步来源。
 
-## 华为睡眠
+## 华为手表与健康数据
 
-nova 12 Pro（HarmonyOS 4.2）在华为运动健康开启云同步，使用 [Health Sync 中国大陆版](https://healthsync.app/home-cn/) 将睡眠同步至本人 Intervals.icu。先注册或登录同一个 Intervals.icu 账号。在其日历点空白处 → Wellness data → Fields → 带放大镜的 Fields，依次添加 appyhapps 的 Light Sleep、REM Sleep、Deep Sleep。Health Sync 自 2026-11-28 起要求这些字段就绪后才传睡眠；先同步过的可在手机 Health Sync 菜单用 Resync 补传。参见 [Health Sync 状态公告](https://healthsync.app/status/) 和[官方设置步骤](https://healthsync.app/f-a-q/#energyintervalstitle)。本站现有导入读取每日实睡时长。在 [Intervals.icu 设置](https://intervals.icu/settings) 的 Developer Settings 生成 API 密钥，在 /health 的「连接华为睡眠」验证。密钥用站主绑定的服务器加密数据保存。每小时回查最近 14 天的每日实睡分钟数；每日汇总到达时间依赖手表、运动健康和手机后台。页面也支持立即同步、断开和保留手录入睡/起床时间。服务器端使用 ops/mainland/personal-sleep-sync.sql 及同目录 context-reader-sleep-sync.service、.timer。
+nova 12 Pro（HarmonyOS 4.2）使用华为运动健康云同步和 [Health Sync 中国大陆版](https://healthsync.app/home-cn/)。在手机选择「华为运动健康 → Intervals.icu」，按实际显示的类别授权。日历 → Wellness data → Fields → 放大镜可添加 appyhapps 的 Light Sleep、REM Sleep、Deep Sleep、Active Energy、Resting Energy、TemperatureDeviation、Floors Climbed。新增字段后在手机 Health Sync 菜单使用 Resync。参见[设置步骤](https://healthsync.app/f-a-q/#energyintervalstitle)。
+
+/health 使用服务器已加密保存的 Intervals.icu 个人密钥。每小时回看上海日期近 14 天，并轮流扫描从 2000 年开始的历史（每次另查最多 90 天）。每天一条健康记录，每次运动按来源 ID 更新。保留上游返回的健康和运动 JSON；支持读数、单位、近七天汇总和按日查询。每次最多归档两份运动原件，每份最高 16 MiB。上游没有原文件时尝试可用的运动时间序列。原始下载仅对站主开放。独立睡眠日志保留手工时刻。同步成功但无记录时检查手机是否已传至同一个 Intervals.icu 账号。按小时读取，不同时承担手机的推送。
+
+可在「华为数据副本」分块上传不超过 2 GiB 的官方导出文件（同一内容重复上传只保留一份）。这里保存原件，统计来自自动同步的结构化数据。Dots 的睡眠与其他健康/运动摘要可独立授权；源文件、路线和原始 JSON 仅站主可下载。服务器先应用 ops/mainland/personal-sleep-sync.sql，再应用 ops/mainland/personal-watch-sync.sql。定时入口沿用 context-reader-sleep-sync.service 和 .timer。
 
 ## 界面与切换
 

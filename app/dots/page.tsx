@@ -27,6 +27,7 @@ const guides:Record<Group,string>={
   articles:"保存的文章含摘要和阅读进度，full 链接可阅读全文。",readingState:"阅读进度按文章 ID 关联。",articleNotes:"本人保存的阅读笔记，articleKey 是关联的文档标识。",documentQuestions:"英语阅读文档中已保存的问答，包含文档 ID、时间、问题与回答。",
   papers:"论文含名称、收录时间、页数、正文和批注链接。仅在元数据或文首有可识别 DOI 时提供，无法确认时留空。",
   paperNotes:"note 为批注或划线，word 为摘词或句子，chat 的 text 和 detail 分别是问题和回答。paper 关联论文 ID。",
+  wellness:"按日期列出上游已提供的指标、单位与原始值。缺项代表未收到。自评字段由来源账号填写。",workouts:"每次运动的当地开始时间、运动类型及有记录的测量值与单位。",
   diary:"按日提供最新修订，列表是摘录。full 链接包含当日全文。",sleep:"按上海起床日排列，asleep_minutes 为实睡分钟。只有时长的同步记录不推算入睡和醒来时刻。"
 };
 function positive(value:string|undefined) {

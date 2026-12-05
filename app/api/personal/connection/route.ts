@@ -11,9 +11,16 @@ async function change(req:Request, revoke=false) {
     await accountFetch("personal_dot_grants?owner_id=eq."+encodeURIComponent(a.id),{method:"DELETE"});
     return todoResponse({revoked:true});
   }
-  const body=await readJsonBody<{includeSleep?:boolean}>(req,1024).catch(()=>null);
+  const body=await readJsonBody<{includeSleep?:boolean;includeHealth?:boolean}>(req,1024).catch(()=>null);
   if(typeof body?.includeSleep!=="boolean") return todoResponse({error:"请选择数据范围。"},400);
-  return todoResponse(await grantDots(a.id,body.includeSleep));
+  const includeHealth=body.includeHealth===true;
+  if(req.method==="PATCH"){
+    const [grant]=await accountFetch<{expires_at:string}[]>("personal_dot_grants?owner_id=eq."+a.id+"&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&select=expires_at",{
+      method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({include_sleep:body.includeSleep,include_health:includeHealth})});
+    return grant?todoResponse({expires:grant.expires_at}):todoResponse({error:"连接已到期。"},409);
+  }
+  return todoResponse(await grantDots(a.id,body.includeSleep,includeHealth));
 }
+export const PATCH=(req:Request)=>change(req);
 export const POST=(req:Request)=>change(req);
 export const DELETE=(req:Request)=>change(req,true);

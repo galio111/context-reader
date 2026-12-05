@@ -1,4 +1,6 @@
 import "server-only";
+import { watchRecords,type ActivitySummary } from "./personalWatch";
+import { watchValues,wellnessFields,activityFields } from "./watchMetrics";
 import { accountFetch } from "./accountStore";
 import { explanationFromSync } from "./explanationSyncIdentity";
 import { dayText, type JournalDay, validDay } from "./personalJournal";
@@ -15,10 +17,10 @@ export const archiveLabels = {
   reviews:"逐次背词记录", words:"生词本与收藏句", readingDays:"每天的阅读与查词证据",
   lookups:"阅读划词明细", explanations:"已同步的语境解释", dictionary:"独立词典查词历史", dictionaryEvents:"独立词典逐次查询",
   articles:"保存的英语文章", readingState:"文章阅读进度", articleNotes:"阅读笔记", documentQuestions:"阅读文档问答",
-  papers:"论文目录与 DOI", paperNotes:"论文批注、摘词和问答", diary:"日记", sleep:"睡眠"
+  papers:"论文目录与 DOI", paperNotes:"论文批注、摘词和问答", diary:"日记", sleep:"睡眠",wellness:"每日健康指标",workouts:"运动摘要"
 } as const;
 export type Group = keyof typeof archiveLabels;
-export type DotGrant = {owner_id:string;include_sleep:boolean};
+export type DotGrant = {owner_id:string;include_sleep:boolean;include_health?:boolean};
 type Row = Record<string,unknown>;
 type ObjectRow<T> = {object_key:string;payload:T;updated_at:string};
 type Options = {offset?:number;limit?:number;date?:string;paper?:string;before?:string;now?:number};
@@ -32,7 +34,7 @@ export function archiveURL(section:Group,opts:Options={}) {
   return "/dots?"+query;
 }
 export function visibleGroup(group:unknown,grant:DotGrant):group is Group {
-  return typeof group==="string" && Object.hasOwn(archiveLabels,group) && (group!=="sleep" || grant.include_sleep);
+  return typeof group==="string" && Object.hasOwn(archiveLabels,group) && (group!=="sleep" || grant.include_sleep) && ((group!=="wellness" && group!=="workouts") || grant.include_health===true);
 }
 
 const ratingNames:Record<number,string>={1:"Again · 需要重学",2:"Hard · 困难",3:"Good · 记得",4:"Easy · 熟悉"};
@@ -175,6 +177,13 @@ export async function archivePage(grant:DotGrant,section:Group,options:Options={
   } else if(section==="diary") {
     const docs=await accountFetch<JournalDay[]>("personal_journal_days?"+workspaceFilter(owner)+"&select=day,revision,blocks,edits,note&order=day.desc"+page);
     rows=docs.map(d=>({day:d.day,revision:d.revision,text:dayText(d).slice(0,3000),full:"/dots?day="+d.day}));
+  } else if(section==="wellness"||section==="workouts"){
+    const records=await watchRecords(owner,section==="wellness"?"days":"workouts",{date,offset,limit:limit+1});
+    rows=records.map(r=>{
+      if(section==="wellness")return {day:r.day,source:"Intervals.icu",measurements:watchValues(r.metrics,wellnessFields).filter(m=>grant.include_sleep||!/sleep/i.test(m.key))};
+      const workout=r as ActivitySummary;
+      return {day:r.day,startLocal:workout.start_local,sport:workout.kind,source:"Intervals.icu",measurements:watchValues(r.metrics,activityFields)};
+    });
   } else {
     const sleep=await recentSleep(owner,limit+1,options.before);
     return {records:sleep.slice(0,limit),next:sleep.length>limit?archiveURL("sleep",{before:sleep[limit-1].wake_day}):null};

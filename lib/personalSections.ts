@@ -4,6 +4,6 @@ export const personalSections = [
   {href:"/study",title:"背单词",note:"生词本 · 今日复习",style:"study",groups:["words","reviews"]},
   {href:"/research",title:"论文专区",note:"文献与批注",style:"research",groups:["papers","paperNotes"]},
   {href:"/todo",title:"待办专区",note:"清单与日程",style:"todo",groups:["tasks","completions","events"]},
-  {href:"/health",title:"健康数据",note:"睡眠记录",style:"health",groups:["sleep"]},
+  {href:"/health",title:"健康数据",note:"睡眠 · 活动与运动",style:"health",groups:["sleep","wellness","workouts"]},
   {href:"/journal",title:"日记专区",note:"每日随笔 · 微信日记",style:"journal",groups:["diary"]},
 ] as const;

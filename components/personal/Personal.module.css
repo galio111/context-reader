@@ -12,3 +12,9 @@
 .form input:not([type=checkbox]),.form textarea,.form output { width:100%; padding:10px 12px; color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:8px; }
 .form button:disabled,.action:disabled { opacity:.6; }.form p { font-size:14px; }.sheet { max-width:760px;padding:36px 0 72px; }.sheet a { color:var(--accent); }.sheet h2 { font-size:22px;font-weight:650;margin:28px 0 14px; }
 .sheet p,.sheet li { margin:8px 0;line-height:1.65; }.sheet ul { padding-left:20px;list-style:disc; }.sheet output { overflow-wrap:anywhere; }.sheet time { font-variant-numeric:tabular-nums; }
+
+.watchRow { border-top:1px solid var(--line);padding:14px 0; }
+.watchFilter { display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0; }
+.watchFilter input { color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:6px; }
+.measurements { display:flex;flex-wrap:wrap;gap:10px 24px;margin:10px 0; }
+.measurements dt { font-size:.85rem;color:var(--muted); }.measurements dd { margin:0;font-variant-numeric:tabular-nums; }

@@ -140,6 +140,7 @@ function routeRules(pathname: string, method: string): RateRule[] {
 }
 
 function maxRequestBytes(pathname: string): number {
+  if (pathname === "/api/personal/watch/export") return 2 * 1024 * 1024;
   if (pathname === "/api/todo") return 4 * 1024 * 1024;
   if (pathname === "/api/research") return 8 * 1024 * 1024;
   if (pathname === "/api/research/files" || pathname === "/api/documents") return MAX_DOCUMENT_BYTES + 16 * 1024;

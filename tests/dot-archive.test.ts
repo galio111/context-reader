@@ -55,6 +55,8 @@ test("reviews hydrate only this owner's terms and calculate actual attempts at t
   const stats=await dotDayStats(grant.owner_id,"2026-12-05");assert.deepEqual(stats.reviewedItems,[{cardId:"c",entryId:"e",word:"sample",kind:"word",attemptCount:2}]);
   assert.equal(stats.activeMs,1600);assert.equal(stats.distinctCards,1);
   const n=calls.length;
+  await assert.rejects(archivePage({...grant,include_sleep:true},"wellness"));
+  await assert.rejects(archivePage(grant,"workouts"));
   await assert.rejects(archivePage(grant,"sleep"));assert.equal(calls.length,n);assert.ok(!visibleGroup("__proto__",grant));
 });
 test("a deleted standalone query is not exposed through older events, even on a page with no visible rows",async t=>{

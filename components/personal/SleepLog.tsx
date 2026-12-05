@@ -6,7 +6,7 @@ import { type SleepRow,sleepTime } from "@/lib/personalSleep";
 import s from "./Personal.module.css";
 import { SleepSync } from "./SleepSync";
 import type { SyncStatus } from "@/lib/intervalsSleepServer";
-export function SleepLog({recent,connection}:{recent:SleepRow[];connection:SyncStatus|null}) {
+export function SleepLog({recent,connection,children}:{recent:SleepRow[];connection:SyncStatus|null;children:React.ReactNode}) {
   const [message,setMessage]=useState(""),[busy,setBusy]=useState(false);const router=useRouter();
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();const form=e.currentTarget;setBusy(true);
@@ -16,10 +16,10 @@ export function SleepLog({recent,connection}:{recent:SleepRow[];connection:SyncS
       form.reset();setMessage("睡眠记录已保存。");router.refresh();
     }catch{setMessage("连接失败，请重试。");}finally{setBusy(false);}
   }
-  return <main className={s.page}><section className={s.sheet}><Link href="/" prefetch={true}>← 返回首页</Link><h1>睡眠记录</h1>
-    <SleepSync connection={connection}/>
+  return <main className={s.page}><section className={s.sheet}><Link href="/" prefetch={true}>← 返回首页</Link><h1>健康数据</h1>
+    <SleepSync connection={connection}/>{children}<h2>睡眠日志</h2>
     <details><summary>录入一晚睡眠</summary><form className={s.form} onSubmit={submit}><label>入睡时间<input type="datetime-local" name="start" required/></label>
     <label>醒来时间<input type="datetime-local" name="end" required/></label><label>实际睡眠（分钟，可留空）<input type="number" min="1" max="1440" name="minutes"/></label>
     <button disabled={busy}>{busy?"正在保存…":"保存记录"}</button></form></details><p role="status">{message}</p>
-    <h2>最近记录</h2>{recent.length?<ul>{recent.map(r=><li key={r.wake_day}><time>{r.wake_day}</time>　{r.started_at && r.ended_at ? sleepTime(r.started_at)+" 至 "+sleepTime(r.ended_at) : "自动同步"}{r.asleep_minutes?" · 实睡 "+r.asleep_minutes+" 分钟":""}</li>)}</ul>:<p>还没有睡眠记录。</p>}</section></main>;
+    {recent.length?<ul>{recent.map(r=><li key={r.wake_day}><time>{r.wake_day}</time>　{r.started_at && r.ended_at ? sleepTime(r.started_at)+" 至 "+sleepTime(r.ended_at) : "自动同步"}{r.asleep_minutes?" · 实睡 "+r.asleep_minutes+" 分钟":""}</li>)}</ul>:<p>还没有睡眠记录。</p>}</section></main>;
 }

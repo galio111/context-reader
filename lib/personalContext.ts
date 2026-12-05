@@ -6,15 +6,15 @@ import type { SleepRow } from "./personalSleep";
 
 export const dotCookie = "cr_dot_read";
 const hash = (value:string)=>createHash("sha256").update(value).digest("hex");
-export async function grantDots(owner:string,includeSleep:boolean) {
+export async function grantDots(owner:string,includeSleep:boolean,includeHealth=false) {
   const token = "dot_" + randomBytes(32).toString("base64url");
   const expires = new Date(Date.now()+90*86400000).toISOString();
-  await accountFetch("personal_dot_grants?on_conflict=owner_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates"},body:JSON.stringify({owner_id:owner,token_hash:hash(token),include_sleep:includeSleep,expires_at:expires})});
+  await accountFetch("personal_dot_grants?on_conflict=owner_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates"},body:JSON.stringify({owner_id:owner,token_hash:hash(token),include_sleep:includeSleep,include_health:includeHealth,expires_at:expires})});
   return {token,expires};
 }
 export async function readGrant(token?:string) {
   if(!token || !/^dot_[A-Za-z0-9_-]{43}$/.test(token)) return null;
-  const [grant] = await accountFetch<{owner_id:string;include_sleep:boolean;expires_at:string}[]>("personal_dot_grants?select=owner_id,include_sleep,expires_at&token_hash=eq."+hash(token)+"&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&limit=1");
+  const [grant] = await accountFetch<{owner_id:string;include_sleep:boolean;include_health:boolean;expires_at:string}[]>("personal_dot_grants?select=owner_id,include_sleep,include_health,expires_at&token_hash=eq."+hash(token)+"&expires_at=gt."+encodeURIComponent(new Date().toISOString())+"&limit=1");
   return grant && await isSiteOwner(grant.owner_id) ? grant : null;
 }
 export async function recentSleep(owner:string,limit=14,before?:string) {

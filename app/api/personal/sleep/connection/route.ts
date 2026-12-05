@@ -13,7 +13,7 @@ async function change(req:Request) {
     if(body.refresh===true) return todoResponse(await runSleepSync(a.id));
     const key=typeof body.key==="string"?body.key.trim():"";
     if(!/^[!-~]{8,256}$/.test(key)) return todoResponse({error:"请输入 Intervals.icu 的个人 API 密钥。"},400);
-    return todoResponse({connected:true,count:await connectSleep(a.id,key)});
+    return todoResponse(await connectSleep(a.id,key));
   } catch(e) {const reason=sleepSyncError(e);return todoResponse({error:syncMessages[reason]},reason==="authorization"?422:503);}
 }
 export const POST=change;
