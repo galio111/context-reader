@@ -44,7 +44,7 @@ const recallChoices = [
 type RecallIntent = typeof recallChoices[number][0];
 const correctAnswer = { unsure: "unsure_right", remembered: "remembered", familiar: "familiar" } as const;
 const navigation: Array<[Tab,string,StudyIconName]> = [["today","背单词","cards"],["vocabulary","生词本","book"],["data","学习数据","chart"],["rewards","学习奖励","gift"],["settings","设置","settings"]];
-export function StudyPanel({visible,onClose,onSource,notice,requestedTab="today",requestKey=0}:{visible:boolean;onClose:()=>void;onSource:()=>void;notice:string;requestedTab?:"today"|"profile";requestKey?:number}) {
+export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTab="today",requestKey=0}:{visible:boolean;homeLink?:import("react").ReactNode;onClose:()=>void;onSource:()=>void;notice:string;requestedTab?:"today"|"profile";requestKey?:number}) {
   const {account,isOffline,localAccount,syncNow,refreshAccount}=useAccount();
   const owner=account.profile?.userId ?? (isOffline?localAccount?.userId:undefined) ?? "";
   const [snapshot,setSnapshot]=useState<StudySnapshot|null>(null);
@@ -405,6 +405,7 @@ export function StudyPanel({visible,onClose,onSource,notice,requestedTab="today"
   });
   return <dialog ref={dialog} data-local-scroll-surface className={styles.dialog} data-study-open={visible?"true":"false"} aria-label="背单词" data-motion={motion?"on":"off"} onCancel={e=>{e.preventDefault();onClose();}}>
     <div className={styles.shell}>
+      {homeLink}
       <button className={styles.studyMenu} onClick={()=>window.dispatchEvent(new Event("context-reader-open-main-menu"))}>Menu <span aria-hidden="true">＋</span></button>
       <aside className={styles.rail}><button className={styles.brand} onClick={onClose} aria-label="返回阅读" title="返回阅读"><StudyIcon name="book"/></button>
         <nav aria-label="学习导航">{navigation.map(([key,label,icon])=><button key={key} aria-current={tab===key?"page":undefined} onClick={()=>selectTab(key)}><StudyIcon name={icon}/><span>{label}</span></button>)}<button type="button" onClick={()=>openRelatedLookup()}><StudyIcon name="search"/><span>单独查词</span></button></nav>

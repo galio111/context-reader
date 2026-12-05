@@ -1,5 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isRefreshNavigation, readRefreshState, writeRefreshState } from "@/lib/refreshContinuity";
 import { useAccount } from "./AccountProvider";
@@ -9,6 +11,9 @@ import styles from "./StudyPanel.module.css";
 import { StudyIcon } from "./StudyIcon";
 const StudyPanel = dynamic(() => import("./StudyPanel").then(m => m.StudyPanel), { ssr:false });
 export function StudyHost() {
+  const path = usePathname();
+  const router = useRouter();
+  const inStudy = path === "/study";
   const { account, loading, isOffline, localAccount, requireLocalAccount } = useAccount();
   const [open,setOpen] = useState(false), [source,setSource] = useState(false), [remind,setRemind] = useState(false);
   const [notice,setNotice] = useState("");
@@ -16,6 +21,14 @@ export function StudyHost() {
   const [requestKey,setRequestKey]=useState(0);
   const owner = account.profile?.userId ?? (isOffline?localAccount?.userId:undefined) ?? "";
   const restoredOwner = useRef("");
+  const previousPath = useRef(path);
+  useEffect(() => {
+    if (previousPath.current !== path) {
+      previousPath.current = path;
+      setSource(false); setOpen(false); setRemind(false); setRequestedTab("today"); setNotice("");
+    }
+  }, [path]);
+  const visible = (inStudy || open) && !source;
   const launch = useCallback(() => {
     if (!requireLocalAccount("登录后即可保存复习进度。")) return;
     setRemind(false); setSource(false); setNotice(""); setOpen(true);
@@ -32,10 +45,10 @@ export function StudyHost() {
   useEffect(() => {
     if (loading || !owner || restoredOwner.current === owner) return;
     restoredOwner.current = owner;
-    if (!isRefreshNavigation()) return;
+    if (path !== "/english" || !isRefreshNavigation()) return;
     const saved = readRefreshState<{ open: boolean; tab: "today" | "profile" }>("study", owner, true);
     if (saved?.open) { setRequestedTab(saved.tab === "profile" ? "profile" : "today"); setOpen(true); }
-  }, [loading, owner]);
+  }, [loading, owner, path]);
   useEffect(() => {
     const save = () => { if (owner && !loading) writeRefreshState("study", owner, { open: open && !source, tab: requestedTab }); };
     const hidden = () => { if (document.hidden) save(); };
@@ -56,8 +69,8 @@ export function StudyHost() {
     return ()=>window.removeEventListener(STUDY_SOURCE_RESULT_EVENT,fn);
   },[]);
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent(STUDY_VIEW_EVENT,{detail:open&&!source}));
-  },[open,source]);
+    window.dispatchEvent(new CustomEvent(STUDY_VIEW_EVENT,{detail:visible}));
+  },[visible]);
   useEffect(() => {
     if (!owner || isOffline || location.pathname!=="/") return;
     let cancelled=false;
@@ -76,8 +89,9 @@ export function StudyHost() {
     return ()=>{cancelled=true;clearTimeout(timer);};
   },[owner,isOffline]);
   return <>
-    {remind&&!open&&<aside className={styles.notice} aria-label="今日复习提醒"><div><strong>生词，今天也记一点</strong><p>完成复习，再继续阅读。</p></div><button onClick={launch}>去背词</button><button aria-label="稍后复习" onClick={()=>setRemind(false)}><StudyIcon name="close"/></button></aside>}
-    {owner&&!loading&&<StudyPanel key={owner} requestedTab={requestedTab} requestKey={requestKey} visible={open&&!source} notice={notice} onClose={()=>{setOpen(false);setSource(false);}} onSource={()=>{setNotice("");setSource(true);}} />}
+    {inStudy && (loading || !owner) && <div className={styles.entryCover}><Link href="/">← 我的空间</Link><h1>背单词</h1>{!loading && !owner && <a href="/login?next=/study">重新登录</a>}</div>}
+    {remind&&!visible&&<aside className={styles.notice} aria-label="今日复习提醒"><div><strong>生词，今天也记一点</strong><p>完成复习，再继续阅读。</p></div><button onClick={launch}>去背词</button><button aria-label="稍后复习" onClick={()=>setRemind(false)}><StudyIcon name="close"/></button></aside>}
+    {owner&&!loading&&<StudyPanel key={owner} requestedTab={requestedTab} requestKey={requestKey} visible={visible} homeLink={<Link className={styles.spaceLink} href="/" prefetch={true} onClick={()=>{setOpen(false);setSource(false);}}>← 我的空间</Link>} notice={notice} onClose={()=>{setOpen(false);setSource(false);if(inStudy)router.push("/english");}} onSource={()=>{setNotice("");setSource(true);}} />}
     {source&&<button type="button" className={styles.returnToStudy} onClick={()=>setSource(false)}><StudyIcon name="back"/>继续背词</button>}
   </>;
 }

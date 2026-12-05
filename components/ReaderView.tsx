@@ -128,6 +128,7 @@ interface ReaderViewProps {
   onBack: () => void;
   confirmUnsavedExit?: boolean;
   backLabel?: string;
+  onSpace?: () => void;
   onArticleSaved: (article?: SavedArticle) => void;
   onArticleChange?: (article: string, importedArticle: ImportedArticle | null) => void;
   onArticleEditCommit?: (article: string, importedArticle: ImportedArticle | null) => Promise<void> | void;
@@ -1007,6 +1008,7 @@ export function ReaderView({
   onBack,
   confirmUnsavedExit = false,
   backLabel = "返回首页",
+  onSpace,
   onArticleSaved,
   onArticleChange,
   onArticleEditCommit,
@@ -3146,13 +3148,13 @@ export function ReaderView({
     return true;
   }
 
-  async function handleBackToHome() {
+  async function handleBackToHome(destination = onBack) {
     if (!editingArticle) {
       if (confirmUnsavedExit && !articleSaved) {
         const shouldSave = window.confirm("这篇导入文章还没有保存。是否先保存再返回首页？\n\n确定：保存文章并返回\n取消：不保存，直接返回");
         if (shouldSave && !(await handleSaveArticle())) return;
       }
-      onBack();
+      destination();
       return;
     }
 
@@ -3161,7 +3163,7 @@ export function ReaderView({
       return;
     }
 
-    onBack();
+    destination();
   }
 
   async function handleCopyArticle() {
@@ -3419,6 +3421,7 @@ export function ReaderView({
       style={{ "--reader-desktop-inset-left": `${desktopViewportInsetLeft}px` } as CSSProperties}
     >
       <aside className={toolbarStyles.desktopRail} aria-label="阅读快捷入口">
+        {onSpace && <PillNavAction className={toolbarStyles.action} label="← 我的空间" onClick={()=>void handleBackToHome(onSpace)} disabled={savingArticleEdit}/> }
         {!editorialWorkbench && <PillNavAction
           className={`${toolbarStyles.action} ${toolbarStyles.backAction} ${toolbarStyles.railBackAction}`}
           label={backLabel}
@@ -3465,6 +3468,7 @@ export function ReaderView({
         {editorialWorkbench && editorialRailActions && <div className={toolbarStyles.editorialRailActions} aria-label="文章队列">{editorialRailActions}</div>}
       </aside>
       <header className={toolbarStyles.toolbar} aria-label="文章工具">
+        {onSpace && <PillNavAction className={`${toolbarStyles.action} ${toolbarStyles.mobileBackAction}`} label="← 我的空间" onClick={()=>void handleBackToHome(onSpace)} disabled={savingArticleEdit}/> }
         <PillNavAction
           className={`${toolbarStyles.action} ${toolbarStyles.backAction} ${editorialWorkbench ? "" : toolbarStyles.mobileBackAction}`}
           label={backLabel}

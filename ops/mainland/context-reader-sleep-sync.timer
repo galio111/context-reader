@@ -1,0 +1,8 @@
+[Unit]
+Description=Collect the owner's authorized sleep duration every hour
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=context-reader-sleep-sync.service
+[Install]
+WantedBy=timers.target

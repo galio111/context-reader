@@ -225,7 +225,7 @@ export function HomeRedesign(props: HomeRedesignProps) {
   const [guestPreviewAllowed, setGuestPreviewAllowed] = useState(Boolean(props.forceGuestPreview));
   const [memberPreviewAllowed, setMemberPreviewAllowed] = useState(Boolean(props.forceMemberPreview));
   const [journeyHomeMode, setJourneyHomeMode] = useState<"guest" | "member" | null>(() => (
-    props.forceMemberPreview ? "member" : props.forceGuestPreview ? "guest" : null
+    props.forceGuestPreview ? "guest" : "member"
   ));
   const journeyPending = !guestPreviewAllowed && !memberPreviewAllowed && journeyHomeMode === null;
   const memberHome = memberPreviewAllowed || (!guestPreviewAllowed && journeyHomeMode === "member");
@@ -1138,7 +1138,7 @@ export function HomeRedesign(props: HomeRedesignProps) {
       <BookLetterField paused={!letterMotionEnabled} />
       <header className={styles.topbar}>
         <div className={`${styles.brandCluster} ${memberHome ? styles.brandClusterFixed : ""}`}>
-          <PillNavAction className={styles.brand} href="/" label="Context Reader" ariaLabel="Context Reader 首页" />
+          <PillNavAction className={styles.brand} href="/" label="← 我的空间" ariaLabel="返回我的空间" />
           <nav className={styles.quickNav} aria-label="常用功能">
             <span className={styles.quickItem} data-tooltip="粘贴正文或输入文章网址">
               <PillNavAction motion="none" className={styles.quickButton} label="导入" ariaLabel="导入文章" onClick={(event) => { if (event.detail > 0) event.currentTarget.blur(); scrollToImport(); }} renderIcon={() => <QuickActionIcon kind="import" />} />

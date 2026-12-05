@@ -1,4 +1,4 @@
-export interface SleepRow {wake_day:string; started_at:string; ended_at:string; asleep_minutes:number|null; source:"manual"|"huawei-manual"}
+export interface SleepRow {wake_day:string; started_at:string|null; ended_at:string|null; asleep_minutes:number|null; source:"manual"|"huawei-manual"|"intervals"}
 function localTimestamp(value: unknown) {
   if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value)) return null;
   const date = new Date(value + "+08:00");

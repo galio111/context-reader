@@ -1,6 +1,6 @@
 const publicFiles = new Set(["/login", "/dots", "/dots/session", "/api/connectivity", "/api/auth/phone-login",
   "/api/personal/access", "/sw.js", "/icon.svg", "/manifest.webmanifest", "/offline.html"]);
-const machineRoutes = new Set(["/api/cron/recommendations", "/api/cron/todo-reminders"]);
+const machineRoutes = new Set(["/api/cron/recommendations", "/api/cron/todo-reminders", "/api/cron/sleep-sync"]);
 const retired = new Set(["/api/auth/adopt-session", "/api/auth/request-otp", "/api/auth/verify-otp", "/api/auth/phone-register"]);
 
 export function personalRoute(path: string, method: string) {
@@ -13,6 +13,6 @@ export function personalRoute(path: string, method: string) {
 export function safeReturnPath(value: string | null) {
   if (!value || !/^\/(?!\/)/.test(value) || /[\\\u0000-\u001f]/.test(value)) return "/";
   const url = new URL(value, "https://local.invalid");
-  return ["/", "/english", "/research", "/study", "/todo", "/health", "/connections", "/browser-extension", "/admin"].includes(url.pathname)
+  return ["/", "/english", "/research", "/study", "/todo", "/health", "/connections", "/journal", "/browser-extension", "/admin"].includes(url.pathname)
     ? url.pathname + url.search : "/";
 }

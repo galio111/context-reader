@@ -1,0 +1,10 @@
+[Unit]
+Description=Collect authorized nightly sleep totals
+Wants=network-online.target
+After=network-online.target docker.service
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/context-reader-current/ops/mainland/.env.runtime
+ExecStart=/usr/bin/python3 /opt/context-reader-current/ops/mainland/run-sleep-sync.py
+TimeoutStartSec=75
+Nice=10

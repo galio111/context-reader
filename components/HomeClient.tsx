@@ -8,6 +8,7 @@ const CetReader = createRecoverableReader<ComponentProps<typeof import("@/compon
 import type { CetEntry } from "@/components/cet/CetLibrary";
 import { useContext } from "react";
 import { UiPreviewOpeningContext } from "./UiPreviewOpeningContext";
+import { useRouter } from "next/navigation";
 import { HomeRedesign } from "@/components/HomeRedesign";
 import dynamic from "next/dynamic";
 const ArticleInput = dynamic(() => import("@/components/ArticleInput").then(module => module.ArticleInput));
@@ -214,6 +215,7 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
   const continuityOwner = account.profile?.userId ?? (isOffline ? localAccount?.userId : undefined) ?? "guest";
   const [homepageCuration, setHomepageCuration] = useState(initialHomepageCuration);
   const [initialPublicArticles, setPublicArticles] = useState(bootstrapArticles);
+  const spaceRouter = useRouter();
   const [catalogueStatus, setCatalogueStatus] = useState<"idle" | "loading" | "ready" | "error">(initialCatalogueComplete ? "ready" : "idle");
   const catalogueRef = useRef({ articles: bootstrapArticles, complete: initialCatalogueComplete, pending: null as Promise<PublicArticle[]> | null });
   const loadPublicCatalogue = useCallback((): Promise<PublicArticle[]> => {
@@ -1627,6 +1629,8 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
           setSourceSentenceToHighlight("");
         }}
         onBack={handleReaderBack}
+        backLabel="返回英语阅读"
+        onSpace={()=>spaceRouter.push("/")}
         onArticleSaved={(savedArticle) => {
           let nextArticles = getSavedArticles();
           if (savedArticle) {

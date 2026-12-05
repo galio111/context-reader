@@ -1,25 +1,14 @@
 "use client";
 
-import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAccount } from "@/components/AccountProvider";
 import { BookLetterField } from "@/components/BookLetterField";
 import { PillNavAction } from "@/components/PillNavAction";
-import reading from "./art/reading.webp";
-import study from "./art/study.webp";
-import research from "./art/research.webp";
-import todo from "./art/todo.webp";
-import sleep from "./art/sleep.webp";
 import shared from "./Personal.module.css";
 import styles from "./PersonalHome.module.css";
 
-const sections = [
-  { href: "/english", title: "英语阅读", note: "读文章 · 划词翻译", art: reading, style: styles.reading },
-  { href: "/study", title: "背单词", note: "生词本 · 今日复习", art: study, style: styles.study },
-  { href: "/research", title: "论文专区", note: "文献与批注", art: research, style: styles.research },
-  { href: "/todo", title: "待办专区", note: "清单与日程", art: todo, style: styles.todo },
-  { href: "/health", title: "健康数据", note: "睡眠记录", art: sleep, style: styles.health },
-];
+import { personalSections } from "@/lib/personalSections";
 
 export function PersonalHome() {
   const { logout } = useAccount();
@@ -52,19 +41,19 @@ export function PersonalHome() {
         </header>
         <h1 className={styles.title}>我的空间</h1>
         <nav className={styles.tiles} aria-label="个人专区">
-          {sections.map(({ href, title, note, art, style }) => (
-            <a className={`${styles.tile} ${style}`} href={href} key={href}>
-              <Image className={styles.art} src={art} alt="" unoptimized loading="eager" draggable={false} />
+          {personalSections.map(({ href, title, note, style }) => (
+            <Link prefetch={true} className={`${styles.tile} ${styles[style]}`} href={href} key={href}>
+              <span className={styles.motif} aria-hidden="true">{Array.from({length: href === "/health" ? 7 : 3}, (_, i) => <i key={i} />)}</span>
               <div className={styles.copy}>
                 <strong>{title}</strong>
                 <span>{note}</span>
               </div>
               <span className={styles.arrow} aria-hidden="true">↗</span>
-            </a>
+            </Link>
           ))}
         </nav>
         <footer className={styles.footer}>
-          <a href="/connections">Dots 数据连接 <span aria-hidden="true">↗</span></a>
+          <Link href="/connections">Dots 数据连接 <span aria-hidden="true">↗</span></Link>
           {message && <span role="alert">{message}</span>}
         </footer>
       </div>

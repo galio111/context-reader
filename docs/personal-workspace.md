@@ -31,12 +31,20 @@ Host context-reader-prod
 
 站主沿用数据库中待办工作区绑定的唯一账号。私人首页、英语、学习、论文、待办和健康共用同一权限。Chrome 扩展继续使用原安装包、连接及收藏协议。站主登录和退出保留，注册、其他账号访问及切换已停用。原账号数据保留在数据库里。站主在已联网设备登录后可继续使用原有本地学习存储。
 
-站主在 /connections 签发、替换或撤销只读码。在主账号的 Dot 中要求周期访问 /dots，首次通过专用私密登录窗输入连接码。Dot 会得到限量的文章题名、单词、复习、论文题名、日期和待办，睡眠需额外勾选。只读码只能访问摘要，期限 90 天。网站没有向 OpenAI 自动上传所有资料的后台任务。
+站主在 /connections 签发、替换或撤销 90 天只读连接码。在主账号的 Dot 中要求定期访问 /dots，首次通过其私密登录窗口输入连接码。摘要包括文章题名、单词、复习、论文题名、待办、日程和最近七天有记录的日记摘录。/dots?archive=journal 可按日期找全文。睡眠需额外勾选。新专区须在 lib/personalSections.ts 声明对应只读数据组，并给 /dots 实现数据查询。站主要求日记默认纳入；附件原件仅站主可下载。
 
-健康页按上海时间保存每晚睡眠，实际睡眠时长须来自手表报告，空缺允许留空。当前方式为手工转录。华为对个人开发者要求移动应用已上架华为应用市场，当前个人网站不符合直接开通条件。具备合格应用或企业资质后，申请 sleep.read 并完成站主授权，才可接入云端睡眠记录。FIT 5 在醒来后上传，取决于蓝牙、手机后台和云同步。详见[华为接入资格](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/health-apply/)、[云端睡眠接口](https://developer.huawei.com/consumer/cn/doc/HMScore-Guides/sleep-record-scene-0000001055511884/)和[手表健康摘要](https://consumer.huawei.com/cn/support/content/zh-cn16053355/)。日记模块待未来需求明确再开发。
+## 日记与本机同步
 
-## 界面延续
+/journal 按月收纳每日文档。在纸面直接改写或续写后点保存，Ctrl/Cmd+S 也能保存。日期选择器可补写过去的一天。网页修改保存在站主私有数据库。导出 Word 会将当前草稿写入 .docx，保留本机原件里的图片和嵌入对象。本机原件、ClawBot 月度/年度汇总沿用原写入流程。需要回到本机使用网页修订稿时，下载相应日期的 Word 即可。
 
-首页把每个分区做成独立的可点击大块。桌面上英语阅读与背单词在首排，论文、待办、健康在第二排。手机上阅读横跨两列，其余入口两列排列。五张原创版画分别使用翻开的书、词卡、论文、清单和月亮；保留阅读站的深青色、胶囊按钮、字母光标、夜间主题及减少动效设置。站主已明确要求分块布局，后续调整应保留。
+Windows 后台任务 ContextReader-PrivateJournal 在登录时段每五分钟检查一次。电脑睡眠、关机、断网时已保存的本机文件留在原处，下次可用时继续导入。仅扫描 年/月/YYYY-MM-DD.docx，排除月度/年度汇总、备份与数据库。每日快照、照片、视频在服务器按内容摘要存储，同一文件重复运行不会新增一篇。冲突由版本号拦截，网页草稿可先导出；原段被本机移除或重写后，已有网页修订仍保留。
 
-插图源文件见 [components/personal/art](../components/personal/art)。使用内置 ImageGen 生成一张透明图集，分切为五张 WebP。生成约束为统一的书籍雕版笔触、深青色排线、暖白纸张、少量珊瑚色、三分之四视角，五个物件分别为书、词卡、论文、待办本和月亮。页面通过相同的原生链接支持整块点击和键盘导航。
+同步程序只需 Python 标准库和 OpenSSH。接收端依赖 ops/mainland/personal-journal.sql。由服务器管理员把 ops/mainland/receive-journal.py 安装为只读的 /usr/local/bin/context-reader-journal-receive，并仅为本机同步公钥登记 restrict 和该固定命令。上传钥匙没有交互 shell 或数据读取入口。再运行 scripts/install-journal-sync.ps1 -DiaryRoot 本机日记根目录。导入状态在本机 LOCALAPPDATA 下的 ContextReaderJournal 目录。跨电脑继续网站开发只需 Git，Mac 不需要复制私人日记或登记为同步来源。
+
+## 华为睡眠
+
+nova 12 Pro（HarmonyOS 4.2）在华为运动健康开启云同步，使用 [Health Sync 中国大陆版](https://healthsync.app/home-cn/) 将睡眠同步至本人 Intervals.icu。在 [Intervals.icu 设置](https://intervals.icu/settings) 生成 API 密钥，在 /health 的「连接华为睡眠」验证。密钥用站主绑定的服务器加密数据保存。每小时回查最近 14 天的每日实睡分钟数；每日汇总到达时间依赖手表、运动健康和手机后台。页面也支持立即同步、断开和保留手录入睡/起床时间。服务器端使用 ops/mainland/personal-sleep-sync.sql 及同目录 context-reader-sleep-sync.service、.timer。
+
+## 界面与切换
+
+首页六个等大色块，桌面三列、手机两列。几何图形用 CSS 绘制。阅读、背词与论文的顶栏或阅读工具栏显示「我的空间」，首页链接提前加载。站主偏好分块、非写实视觉与直接进入工作区。保留原阅读界面的深青色、胶囊控件、字母光标、夜间主题和减少动效设置。

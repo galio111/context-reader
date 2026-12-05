@@ -3,7 +3,7 @@ import { PersonalHome } from "@/components/personal/PersonalHome";
 export const dynamic = "force-dynamic";
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string,string|string[]|undefined>> }) {
   const params = await searchParams;
-  if (params.study === "1") redirect("/english?study=1");
+  if (params.study === "1") redirect("/study");
   // Bookmarks created by the English reader still open their original surface.
   if (Object.keys(params).some(k => !["study","cr-perf"].includes(k))) {
     const q = new URLSearchParams();

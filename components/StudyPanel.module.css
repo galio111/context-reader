@@ -324,3 +324,9 @@
 .reviewProgressBody summary{cursor:pointer}
 .reviewProgressBody p{margin:8px 0}
 @media(max-width:760px){.dialog .rail nav button{flex:1;min-width:0;width:auto;padding-inline:3px}}
+
+.dialog .spaceLink,.entryCover a {display:inline-flex;align-items:center;min-height:38px;padding:6px 15px;border-radius:22px;color:inherit;background:var(--study-glass,#eff4f7);font-size:14px;font-weight:650;text-decoration:none}
+.dialog .spaceLink {position:fixed;top:23px;left:22px;z-index:7}
+.entryCover {position:fixed;inset:0;z-index:132;background:var(--study-surface,#f4f7f8);color:var(--study-ink,#213d49);padding:22px}
+.entryCover h1 {margin:15vh auto;font-size:36px;text-align:center}
+@media(max-width:760px){.dialog .spaceLink{top:13px;left:16px;min-height:42px}}
