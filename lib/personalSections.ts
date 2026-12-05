@@ -1,8 +1,8 @@
 /** A new section must declare its read-only Dot groups. Sensitive health access uses an explicit grant. */
 export const personalSections = [
-  {href:"/english",title:"英语阅读",note:"读文章 · 划词翻译",style:"reading",groups:["articles"]},
+  {href:"/english",title:"英语阅读",note:"读文章 · 划词翻译",style:"reading",groups:["articles","lookups","explanations","dictionary","dictionaryEvents","readingDays","readingState","articleNotes","documentQuestions"]},
   {href:"/study",title:"背单词",note:"生词本 · 今日复习",style:"study",groups:["words","reviews"]},
-  {href:"/research",title:"论文专区",note:"文献与批注",style:"research",groups:["papers"]},
+  {href:"/research",title:"论文专区",note:"文献与批注",style:"research",groups:["papers","paperNotes"]},
   {href:"/todo",title:"待办专区",note:"清单与日程",style:"todo",groups:["tasks","completions","events"]},
   {href:"/health",title:"健康数据",note:"睡眠记录",style:"health",groups:["sleep"]},
   {href:"/journal",title:"日记专区",note:"每日随笔 · 微信日记",style:"journal",groups:["diary"]},

@@ -152,7 +152,7 @@ export default function PrivateTodoWorkspace() {
     const finished=Date.now();
     const backdated=forDay<isoDay(finished);
     let reassigned=false;
-    const record:Completed={...(backdated?{creditedDay:forDay}:{}),key,taskId:task.id,occ:occ||isoDay(finished),title:task.title,category:task.category,daily:task.daily,finished};
+    const record:Completed={...(backdated?{creditedDay:forDay}:{}),key,taskId:task.id,occ:occ||isoDay(finished),title:task.title,category:task.category,daily:task.daily,finished,ruleAtCompletion:{priority:task.priority,date:task.date,time:task.time}};
     try {
       await Promise.all([mutate(s=>{
         const prior=s.history.find(h=>h.key===key);

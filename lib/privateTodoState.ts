@@ -29,6 +29,7 @@ export type TodoCompletion = {
   finished: number;
   creditedDay?: string;
   importedWithoutCompletionDate?: true;
+  ruleAtCompletion?: Pick<TodoTask, "priority" | "date" | "time">;
 };
 
 export type PrivateTodoState = {
@@ -93,6 +94,9 @@ export function isCalendarEvent(value:unknown): value is CalendarEvent {
 
 function completion(value: unknown): value is TodoCompletion {
   if (!object(value) || !text(value.taskId, 160) || !date(value.occ)) return false;
+  const rule = value.ruleAtCompletion;
+  if (rule !== undefined && (!object(rule) || !["", "low", "normal", "high"].includes(String(rule.priority)) ||
+    !(rule.date === "" || date(rule.date)) || !(rule.time === "" || time(rule.time)))) return false;
   return typeof value.daily === "boolean"
     && value.key === value.taskId + "@" + (value.daily ? value.occ : "once")
     && text(value.title, 4096) && text(value.category, 64, true)

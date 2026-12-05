@@ -67,7 +67,10 @@ import { CET_ACTIVITIES_V3_KEY, CET_FINALIZATIONS_V3_KEY, cetActivityPrefix, cet
 import { mergeCetActivity } from "@/lib/cetActivity";
 import { CET_EXPOSURES_KEY, CET_EXPOSURE_OBJECT_PREFIX, readCetExposures, writeCetExposures, normalizeCetExposure } from "@/lib/cetExposure";
 
+import { READER_LOOKUP_PREFIX, READER_LOOKUPS_KEY, localReaderLookups } from "./readerLookupEvents";
+
 const KEYS = {
+  readerLookups: READER_LOOKUPS_KEY,
   cetProgress: CET_PROGRESS_KEY,
   cetActivities: CET_ACTIVITIES_KEY,
   cetActivitiesV3: CET_ACTIVITIES_V3_KEY,
@@ -204,7 +207,7 @@ async function waitForBrowserProcessingWindow(
 export function accountSyncKindsForStorageKey(key: string | null): SyncObjectKind[] {
   if (!key) return [];
   if (key === KEYS.articles) return ["article"];
-  if (key === KEYS.articleNotes) return ["preferences"];
+  if (key === KEYS.articleNotes || key === KEYS.readerLookups) return ["preferences"];
   if (key === KEYS.vocabulary) return ["vocabulary"];
   if (key === KEYS.explanations) return ["explanation"];
   if (key === KEYS.translations) return ["article_translation"];
@@ -750,6 +753,7 @@ async function collectLocalObjects(
     add("preferences",documentQuestionObjectKey(record),record,record.turn.createdAt);
   }
   if (wants("preferences")) {
+    for (const event of localReaderLookups(storage)) add("preferences", READER_LOOKUP_PREFIX + event.id, event, event.at);
     for (const note of readArticleNotes(storage, storage.getItem(ACCOUNT_LOCAL_OWNER_KEY) || "")) {
       add("preferences", articleNoteObjectKey(note), note, note.createdAt);
     }

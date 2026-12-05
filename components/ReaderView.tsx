@@ -90,6 +90,7 @@ import {
   replaceMatchingVocabularyEntry,
   vocabularyIdentity,
 } from "@/lib/vocabulary";
+import { recordReaderLookup } from "@/lib/readerLookupEvents";
 import { dictionaryHistoryOwner } from "@/lib/standaloneDictionaryHistory";
 import { createStandaloneVocabularyEntry } from "@/lib/standaloneDictionary";
 import type { AnkiSettings } from "@/types/anki";
@@ -1930,6 +1931,15 @@ export function ReaderView({
     abortActiveExplanationTransport();
     activeExplanationKeyRef.current = "";
 
+    const lookupOwner = account.profile?.userId ?? (isOffline && hasLocalAccountAccess ? dictionaryHistoryOwner() : "guest");
+    const noteLookup = (source:"cached"|"generated") => {
+      try {
+        recordReaderLookup(lookupOwner,context,articleSource?.id ?? savedCurrentArticle?.id ?? null,
+          currentImportedArticle?.title || articleSource?.title || savedCurrentArticle?.title || null,source);
+      } catch {
+        // An unavailable local store must not hide an explanation already shown.
+      }
+    };
     const cached = options.force ? null : getCachedExplanation(cacheKey);
     if (cached) {
       if (!account.authenticated && !(isOffline && hasLocalAccountAccess)) {
@@ -1950,6 +1960,7 @@ export function ReaderView({
       }
       if(assistanceLockedRef.current)return;
       setExplanation(cached);
+      noteLookup("cached");
       examSurface?.onAssistanceShown?.("lookup");
       setExplanationStreamText(explanationAsStreamText(cached));
       setExplanationStreaming(false);
@@ -1993,6 +2004,7 @@ export function ReaderView({
       streamedExplanation = completedExplanation;
       setCachedExplanation(cacheKey, completedExplanation);
       setExplanation(completedExplanation);
+      noteLookup("generated");
       if (!examSurface?.locked) examSurface?.onAssistanceShown?.("lookup");
       void reveal.finish(completedText);
       if (options.syncVocabulary && account.authenticated) {
@@ -2042,6 +2054,7 @@ export function ReaderView({
       if(controller.signal.aborted || assistanceLockedRef.current || expectedOwner !== dictionaryHistoryOwner())return;
       setCachedExplanation(cacheKey, nextExplanation);
       setExplanation(nextExplanation);
+      noteLookup("generated");
       if (!examSurface?.locked) examSurface?.onAssistanceShown?.("lookup");
       await reveal.finish(durableDisplayText);
       if (controller.signal.aborted) return;

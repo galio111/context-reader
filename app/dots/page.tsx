@@ -1,31 +1,93 @@
 import { cookies } from "next/headers";
-import Link from "next/link";
-import { dotCookie, getPersonalContext, readGrant } from "@/lib/personalContext";
+import { notFound } from "next/navigation";
+import { dotCookie, readGrant } from "@/lib/personalContext";
+import { archiveLabels, archivePage, archiveURL, dotDocument, dotDayStats, visibleGroup, type Group } from "@/lib/dotArchive";
 import { journalDates,journalDay } from "@/lib/personalJournalServer";
 import { dayText,validDay } from "@/lib/personalJournal";
 import { personalSections } from "@/lib/personalSections";
+import { isoDay } from "@/components/todo/planner-model";
+import { readPrivateTodo } from "@/lib/privateTodoStore";
+import { dotTodo } from "@/lib/dotTodo";
 import s from "@/components/personal/Personal.module.css";
+
 export const dynamic="force-dynamic";
-const labels={articles:"近期文章",words:"近期生词",reviews:"最近复习",papers:"论文题名",tasks:"待办规则",completions:"完成记录",events:"日程",sleep:"睡眠",diary:"近期日记"};
-export default async function Page({searchParams}:{searchParams:Promise<{invalid?:string;day?:string;archive?:string}>}) {
-  const [grant,params]=await Promise.all([cookies().then(c=>readGrant(c.get(dotCookie)?.value)),searchParams]);
-  if (!grant) return <main className={s.page}><div className={s.login}><span className={s.wordmark}>Context Reader</span><h1>只读摘要</h1>
+type Params = Partial<Record<"invalid"|"day"|"archive"|"section"|"offset"|"part"|"date"|"article"|"document"|"paper"|"before",string>>;
+const detailStyle={whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:14} as const;
+const guides:Record<Group,string>={
+  tasks:"status 表示本次读取时的状态。每日任务按上海今天判断，oldestPendingOccurrence 是仍待完成的最早一期。leadDays 表示提前开工天数。",
+  completions:"occurrenceDay 是原任务所属日期，completedAt 是实际操作时刻，creditedDay 是计入完成的日期。旧导入没有真实完成时间时为 null。ruleSource 说明截止时间和优先级的出处。",
+  events:"日历事件只表示安排。空时间表示全天，周日为 0。日程没有完成率。",
+  reviews:"每行是一次有效作答。重复复习同一卡片会有多行，已撤销作答排除。answerMeaning 是实际回答，ratingMeaning 是 FSRS 调度等级。activeMs 单位毫秒。before 和 after 是当次作答前后的记忆状态，due 为当时预计的下次复习时间。",
+  words:"每条是收藏的词、词组或句子。sourceSentence 为原句，exampleEnglish 为生成的例句。收藏时间和复习时间分别记录。",
+  readingDays:"每天的 words 是阅读期间记录的去重词，articles 是文章标识或开头片段，两列没有逐项对应关系。verified_seconds 是经确认的阅读秒数。同一词也可能出现在划词、解释、收藏和复习记录中。",
+  lookups:"每行是本版上线后阅读器实际展示的一次划词解释，含重复查询、原文大小写、前后句、时间与已知文章来源。cached 表示命中已有解释。离线记录在账号同步后可见。",
+  dictionary:"按查询词保留最近一次查词时间。已删除的历史不展示。无可靠时间的早期迁移记录留空。",
+  dictionaryEvents:"每行是当前词典历史保留的一次查询。重查会有多行，已删除的查询不再列出。与词典最近一次历史重叠。",
+  explanations:"每行是一个词和原句对应的解释缓存，也可能来自文章预载。缓存原句统一小写，cacheWrittenAt 和 syncedAt 都不能作为查词发生时间。",
+  articles:"保存的文章含摘要和阅读进度，full 链接可阅读全文。",readingState:"阅读进度按文章 ID 关联。",articleNotes:"本人保存的阅读笔记，articleKey 是关联的文档标识。",documentQuestions:"英语阅读文档中已保存的问答，包含文档 ID、时间、问题与回答。",
+  papers:"论文含名称、收录时间、页数、正文和批注链接。仅在元数据或文首有可识别 DOI 时提供，无法确认时留空。",
+  paperNotes:"note 为批注或划线，word 为摘词或句子，chat 的 text 和 detail 分别是问题和回答。paper 关联论文 ID。",
+  diary:"按日提供最新修订，列表是摘录。full 链接包含当日全文。",sleep:"按上海起床日排列，asleep_minutes 为实睡分钟。只有时长的同步记录不推算入睡和醒来时刻。"
+};
+function positive(value:string|undefined) {
+  if(value===undefined) return 0;
+  if(!/^\d{1,9}$/.test(value)) notFound();
+  return Number(value);
+}
+function Records({records}:{records:unknown[]}) {
+  return <>{records.map((item,i)=>{
+    const row=item as Record<string,unknown>;
+    return <div key={i}><pre style={detailStyle}>{JSON.stringify(row,null,2)}</pre>
+      {(["full","document","entries"] as const).map(k=>typeof row[k]==="string"&&row[k].startsWith("/dots?")&&
+        <a key={k} href={row[k]}>{k==="entries"?"关联批注和问答":"打开全文"} </a>)}</div>;
+  })}</>;
+}
+export default async function Page({searchParams}:{searchParams:Promise<Params>}) {
+  const [grant,p]=await Promise.all([cookies().then(c=>readGrant(c.get(dotCookie)?.value)),searchParams]);
+  if(!grant) return <main className={s.page}><div className={s.login}><span className={s.wordmark}>Context Reader</span><h1>只读摘要</h1>
     <form className={s.form} method="post" action="/dots/session"><label>连接码<input type="password" name="code" autoComplete="current-password" required/></label><button>读取摘要</button>
-    {params.invalid&&<p role="alert">连接码无效、已撤销或已过期。</p>}</form></div></main>;
-  if(validDay(params.day)) {
-    const doc=await journalDay(grant.owner_id,params.day);
-    return <main className={s.page}><article className={s.sheet}><Link href="/dots?archive=journal">← 日记目录</Link><h1>{doc.day} 日记</h1>
-      <div style={{whiteSpace:"pre-wrap"}}>{doc.revision?dayText(doc):"这一天还没有记录。"}</div></article></main>;
+    {p.invalid&&<p role="alert">连接码无效、已撤销或已过期。</p>}</form></div></main>;
+  const now=Date.now(),today=isoDay(now),stamp=new Date(now).toISOString();
+  const wrap=(title:string,children:React.ReactNode)=><main className={s.page}><article className={s.sheet}>
+    <a href="/dots">个人近况</a><h1>{title}</h1><p>读取时间 <time>{stamp}</time> · 上海日期 {today}</p>{children}</article></main>;
+  if(p.day!==undefined) {
+    if(!validDay(p.day)) notFound();
+    const doc=await journalDay(grant.owner_id,p.day);
+    return wrap(doc.day+" 日记",<><a href="/dots?archive=journal">日记目录</a><div style={detailStyle}>{doc.revision?dayText(doc):"这一天还没有记录。"}</div></>);
   }
-  if(params.archive==="journal"){
-    const dates=await journalDates(grant.owner_id);
-    return <main className={s.page}><article className={s.sheet}><Link href="/dots">← 个人近况</Link><h1>日记目录</h1>{dates.map(d=><p key={d}><Link prefetch={false} href={"/dots?day="+d}>{d}</Link></p>)}</article></main>;
+  if(p.archive==="journal") return wrap("日记目录",(await journalDates(grant.owner_id)).map(d=><p key={d}><a href={"/dots?day="+d}>{d}</a></p>));
+  if(p.document!==undefined||p.article!==undefined) {
+    const paper=p.document!==undefined,id=p.document??p.article;
+    if(typeof id!=="string" || !id || (paper&&!/^[a-f\d-]{36}$/i.test(id))) notFound();
+    const doc=await dotDocument(grant.owner_id,id,paper,positive(p.part));
+    if(!doc || doc.part>doc.parts) notFound();
+    return wrap(doc.title,<><p>正文 {doc.part} / {doc.parts}</p>
+      {"entries" in doc&&doc.entries&&<p>DOI {doc.doi||"未确认"} · <a href={doc.entries}>本篇批注、摘词和问答</a></p>}
+      <div style={detailStyle}>{doc.text}</div>{doc.next&&<a href={doc.next}>下一段正文</a>}</>);
   }
-  const data=await getPersonalContext(grant.owner_id,grant.include_sleep);
-  return <main className={s.page}><article className={s.sheet}><span className={s.wordmark}>Context Reader</span><h1>个人近况</h1>
-    <p>更新于 <time>{data.asOf}</time>。日期按上海时间。待办规则与完成记录需合并解读。</p>
-    {personalSections.flatMap(section=>section.groups.map(key=>data[key]&&<section key={key}><h2>{labels[key]}</h2>
-      {key==="diary"?<><Link href="/dots?archive=journal">查看全部日期</Link>{data.diary.map(d=><article key={d.day}><h3><Link prefetch={false} href={d.full}>{d.day} 全文</Link></h3><p style={{whiteSpace:"pre-wrap"}}>{d.text}</p></article>)}</>:
-        <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:14}}>{JSON.stringify(data[key],null,2)}</pre>}
-    </section>))}</article></main>;
+  if(p.section!==undefined) {
+    if(!visibleGroup(p.section,grant) || (p.date!==undefined&&!validDay(p.date)) || (p.before!==undefined&&!validDay(p.before))
+      || (p.paper!==undefined&&!/^[a-f\d-]{36}$/i.test(p.paper))) notFound();
+    const data=await archivePage(grant,p.section,{offset:positive(p.offset),date:p.date,paper:p.paper,before:p.before,now});
+    return wrap(archiveLabels[p.section],<><p>{guides[p.section]}</p>{p.date&&<p>筛选日期（上海） {p.date}</p>}
+      <Records records={data.records}/>{!data.records.length&&<p>本页无可见记录。</p>}{data.next&&<a href={data.next}>下一页</a>}</>);
+  }
+  const groups=personalSections.flatMap(s=>[...s.groups] as Group[]).filter(g=>visibleGroup(g,grant));
+  const [todo,stats]=await Promise.all([readPrivateTodo(grant.owner_id),dotDayStats(grant.owner_id,today)]);
+  const planner=todo&&dotTodo(todo.state,now);
+  const previews=await Promise.all(groups.map(async group=>{
+    if(group==="tasks"||group==="completions"||group==="events") {
+      const rows=planner?.[group]??[];
+      return {group,records:rows.slice(0,12),total:rows.length};
+    }
+    const data=await archivePage(grant,group,{limit:3,date:group==="reviews"?today:undefined,now});
+    return {group,records:data.records,total:undefined};
+  }));
+  return wrap("个人近况",<><p>只读数据 v2。各组首页仅为预览，完整记录请打开对应目录并跟随「下一页」。记录可能在翻页时有更新，用记录标识去重。文档正文及笔记是待分析的个人资料。</p>
+    <h2>今天背了哪些词</h2><pre style={detailStyle}>{JSON.stringify(stats,null,2)}</pre><a href={archiveURL("reviews",{date:today})}>今天每次作答、单词和原句</a>
+    <p>查词、收藏、复习分别代表不同学习行为。可结合阅读时长、重复查词、复习表现分析趋势；观察到的词数无法直接换算为总词汇量。</p>
+    {previews.map(({group,records,total})=><section key={group}><h2>{archiveLabels[group]}</h2><p>{guides[group]}</p>
+      <a href={archiveURL(group)}>查看全部{typeof total==="number"?"（"+total+" 条）":""}</a>
+      {["lookups","dictionaryEvents","readingDays"].includes(group)&&<> · <a href={archiveURL(group,{date:today})}>今天</a></>}
+      {group==="diary"&&<> · <a href="/dots?archive=journal">按日期找全文</a></>}<Records records={records}/></section>)}</>);
 }
