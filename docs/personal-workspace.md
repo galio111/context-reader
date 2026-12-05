@@ -43,7 +43,7 @@ Windows 后台任务 ContextReader-PrivateJournal 在登录时段每五分钟检
 
 ## 华为睡眠
 
-nova 12 Pro（HarmonyOS 4.2）在华为运动健康开启云同步，使用 [Health Sync 中国大陆版](https://healthsync.app/home-cn/) 将睡眠同步至本人 Intervals.icu。在 [Intervals.icu 设置](https://intervals.icu/settings) 生成 API 密钥，在 /health 的「连接华为睡眠」验证。密钥用站主绑定的服务器加密数据保存。每小时回查最近 14 天的每日实睡分钟数；每日汇总到达时间依赖手表、运动健康和手机后台。页面也支持立即同步、断开和保留手录入睡/起床时间。服务器端使用 ops/mainland/personal-sleep-sync.sql 及同目录 context-reader-sleep-sync.service、.timer。
+nova 12 Pro（HarmonyOS 4.2）在华为运动健康开启云同步，使用 [Health Sync 中国大陆版](https://healthsync.app/home-cn/) 将睡眠同步至本人 Intervals.icu。先注册或登录同一个 Intervals.icu 账号。在其日历点空白处 → Wellness data → Fields → 带放大镜的 Fields，依次添加 appyhapps 的 Light Sleep、REM Sleep、Deep Sleep。Health Sync 自 2026-11-28 起要求这些字段就绪后才传睡眠；先同步过的可在手机 Health Sync 菜单用 Resync 补传。参见 [Health Sync 状态公告](https://healthsync.app/status/) 和[官方设置步骤](https://healthsync.app/f-a-q/#energyintervalstitle)。本站现有导入读取每日实睡时长。在 [Intervals.icu 设置](https://intervals.icu/settings) 的 Developer Settings 生成 API 密钥，在 /health 的「连接华为睡眠」验证。密钥用站主绑定的服务器加密数据保存。每小时回查最近 14 天的每日实睡分钟数；每日汇总到达时间依赖手表、运动健康和手机后台。页面也支持立即同步、断开和保留手录入睡/起床时间。服务器端使用 ops/mainland/personal-sleep-sync.sql 及同目录 context-reader-sleep-sync.service、.timer。
 
 ## 界面与切换
 

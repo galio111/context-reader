@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { archivePage, dotDayStats, identifyDOI, visibleGroup } from "../lib/dotArchive";
+import { JSDOM } from "jsdom";
+import { IDBFactory } from "fake-indexeddb";
+import { LearningStorage, getLearningStorage, initializeLearningStorage } from "../lib/learningStorage";
+import { localReaderLookups, recordReaderLookup, READER_LOOKUPS_KEY } from "../lib/readerLookupEvents";
 import { dotTodo } from "../lib/dotTodo";
 import type { PrivateTodoState, TodoTask } from "../lib/privateTodoState";
 
@@ -63,4 +67,30 @@ test("a deleted standalone query is not exposed through older events, even on a 
   });
   const page=await archivePage(grant,"dictionaryEvents",{limit:1});
   assert.deepEqual(page.records,[]);assert.ok(page.next);
+});
+
+test("displayed lookups preserve original case and repeated cache hits across durable writes without crossing owners",async t=>{
+  const dom=new JSDOM("",{url:"https://example.test"});
+  const factory=new IDBFactory();
+  const browser=Object.assign(new EventTarget(),{localStorage:dom.window.localStorage,indexedDB:factory});
+  const previous=Object.getOwnPropertyDescriptor(globalThis,"window");
+  Object.defineProperty(globalThis,"window",{configurable:true,value:browser});
+  t.after(()=>{dom.window.close();if(previous)Object.defineProperty(globalThis,"window",previous);else Reflect.deleteProperty(globalThis,"window");});
+  await initializeLearningStorage();
+  const storage=getLearningStorage() as LearningStorage;
+  storage.setItem("context-reader:local-account-owner:v1","a");
+  const context={word:"Word",sentence:"Word by word.",previousSentence:"Before.",nextSentence:"After.",paragraphIndex:0,tokenIndex:0};
+  for(const source of ["generated","cached"] as const)recordReaderLookup("a",context,"sample","Synthetic",source);
+  recordReaderLookup("former-owner",context,null,null,"cached");
+  recordReaderLookup("guest",context,null,null,"cached");
+  await storage.flush();storage.close();
+  const reopened=new LearningStorage(dom.window.localStorage,factory,()=>{});
+  try {
+    await reopened.initialize();
+    const events=localReaderLookups(reopened);
+    assert.equal(reopened.getRecords(READER_LOOKUPS_KEY).length,2);
+    assert.equal(new Set(events.map(e=>e.id)).size,2);
+    assert.deepEqual(events.map(e=>e.source).sort(),["cached","generated"]);
+    assert.ok(events.every(e=>e.sentence==="Word by word." && e.word==="Word" && e.articleTitle==="Synthetic"));
+  }finally{reopened.close();}
 });
