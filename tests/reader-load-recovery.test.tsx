@@ -194,6 +194,7 @@ test("Reader recovery catches real React failures without losing the parent or r
         require.cache[filename] = { id: filename, filename, loaded: true, exports } as NodeModule;
       };
       let readerFails = true;
+      mockModule("next/navigation", { ...require("next/navigation"), useRouter: () => ({ push: noop }) });
       mockModule("../components/AccountProvider", { useAccount: () => ({ account: { authenticated: false, profile: null }, isOffline: false, requireAccount: noop }) });
       mockModule("../components/HomeRedesign", { HomeRedesign: ({ article, onArticleChange, onStartReading }: { article: string; onArticleChange: (value: string) => void; onStartReading: () => void }) =>
         <><textarea aria-label="Imported draft" value={article} onChange={event => onArticleChange(event.target.value)} /><button onClick={onStartReading}>Read draft</button></> });
