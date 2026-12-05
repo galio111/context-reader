@@ -120,6 +120,9 @@ function routeRules(pathname: string, method: string): RateRule[] {
   if (pathname === "/api/study" && (method === "GET" || method === "POST")) {
     return [{ bucket: "study-sync", limit: 120, windowMs: MINUTE }];
   }
+  if (pathname === "/api/personal/journal/visit" && method === "POST") {
+    return [{ bucket: "journal-password", limit: 20, windowMs: MINUTE }];
+  }
   const rules: RateRule[] = [{ bucket: "api-all", limit: 120, windowMs: MINUTE }];
   for (const [pattern, matchingRules] of COSTLY_ROUTE_RULES) {
     if (pattern.test(pathname)) {

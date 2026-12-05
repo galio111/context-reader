@@ -1,3 +1,4 @@
+import { allowsJournalMedia, hasJournalVisit } from "@/lib/journalVisits";
 import { privateTodoAccess,todoPrivateHeaders,todoResponse,todoAccessFailure } from "@/lib/privateTodoAccess";
 import { accountFetch } from "@/lib/accountStore";
 export async function GET(req:Request,{params}:{params:Promise<{digest:string}>}) {
@@ -5,6 +6,10 @@ export async function GET(req:Request,{params}:{params:Promise<{digest:string}>}
   if(a.kind!=="owner") return todoAccessFailure(a.kind);
   const {digest}=await params;
   if(!/^[0-9a-f]{64}$/.test(digest)) return todoResponse({},404);
+  const dest = req.headers.get("sec-fetch-dest");
+  const embedded = (dest === "image" || dest === "video") &&
+    allowsJournalMedia(a.id, digest, new URL(req.url).searchParams.get("media") || "");
+  if (!embedded && !hasJournalVisit(a.id, req.headers.get("x-journal-visit") || "")) return todoResponse({}, 423);
   const [file]=await accountFetch<{mime:string;content:string}[]>("personal_journal_files?select=mime,content&owner_id=eq."+a.id+"&digest=eq."+digest);
   if(!file) return todoResponse({},404);
   const bytes=Buffer.from(file.content.slice(2),"hex");

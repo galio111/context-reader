@@ -11,3 +11,18 @@
 .paper fieldset{padding:0;margin:0;border:none;min-width:0}.paper textarea{box-sizing:border-box;display:block;width:100%;field-sizing:content;resize:vertical;border:0;border-radius:3px;padding:3px 0;margin:0 0 7px;font:16px/1.9 Georgia,"Songti SC","SimSun",serif;background:transparent;color:inherit;overflow-wrap:anywhere}.paper textarea:focus{outline:1px solid #8eb5a6;outline-offset:3px}.paper .heading{font:600 17px/1.7 system-ui,sans-serif;margin-top:14px}.paper .note{min-height:9em}.paper figure{margin:12px 0}.paper img,.paper video{display:block;max-width:100%;max-height:70vh}.status{max-width:800px;margin:9px auto;color:var(--muted);font-size:13px}.archiveButton{display:none}
 :global(html[data-context-theme=night]) .workspace{--ink:#dee8e2;--muted:#a7b9b2;--line:#40534c;--page:#23352e;--rail:#1c2e29;background:#16241f}
 @media(max-width:700px){.top{gap:9px;flex-wrap:wrap;padding:9px 12px}.top h1{font-size:16px}.top a,.top button{font-size:12px}.top button{padding:6px 8px}.archiveButton{display:block}.actions{gap:4px}.layout{display:block}.layout aside{display:none;position:static;max-height:45vh}.layout aside.open{display:block}.desk{padding:10px}.paper{padding:24px 18px;min-height:75vh}}
+
+.gate {--gate-bg:#eef0eb;--gate-ink:#243331;--gate-paper:#fffefb;--gate-line:#b2bdb6;--gate-action:#265652;--gate-active:#e2ece6;min-height:100dvh;display:grid;place-items:center;padding:20px;background:var(--gate-bg);color:var(--gate-ink);font:16px/1.5 system-ui,sans-serif}
+.keypad {width:min(100%,320px);padding:24px;background:var(--gate-paper);border:1px solid var(--gate-line);border-radius:14px;outline:none}
+.keypad a {display:inline-flex;align-items:center;min-height:44px;color:inherit}
+.keypad h1 {font-size:26px;margin:12px 0 4px}.keypad p {margin:0}
+.mask {min-height:40px;display:flex;align-items:center;letter-spacing:.12em;overflow:hidden}
+.padKeys {display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.padKeys button {min-height:46px;border:1px solid var(--gate-line);border-radius:8px;background:var(--gate-paper);color:var(--gate-ink);font:inherit;cursor:pointer}
+.padKeys button:hover:not(:disabled),.padKeys button:active:not(:disabled){background:var(--gate-active)}
+.padKeys button:last-child {background:var(--gate-action);color:#fff}
+.padKeys button:last-child:hover:not(:disabled),.padKeys button:last-child:active:not(:disabled){background:#214845}
+.padKeys button:disabled {cursor:default;opacity:.65}
+.keypad :focus-visible {outline:2px solid var(--gate-ink);outline-offset:2px}
+.keypad .gateStatus {margin-top:10px;min-height:1.5em;font-size:14px}
+:global(html[data-context-theme=night]) .gate {--gate-bg:#16241f;--gate-ink:#e3ede7;--gate-paper:#23352e;--gate-line:#70897e;--gate-active:#344c40;--gate-action:#2f655c}
