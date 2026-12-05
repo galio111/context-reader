@@ -15,7 +15,7 @@
 
 Context Reader is a Next.js 15 / React 19 reading tool for Chinese-speaking learners reading real English articles. Reading flow is primary; lookup, translation, vocabulary, recommendations, accounts and native vocabulary study support it. Historical Anki records remain compatibility data.
 
-Primary production is `https://context-reader.com` on the mainland-China stack. `https://context-reader-ten.vercel.app` and the managed Supabase project are rollback/reference environments only. The canonical homepage is the bare domain root; legacy `/home-v2` links permanently redirect to `/` while preserving their query string.
+Primary production is `https://context-reader.com` on the mainland-China stack. The legacy Vercel alias `https://context-reader-ten.vercel.app` only redirects reads to the canonical homepage and refuses writes. The managed Supabase project is a historical reference. The canonical homepage is the bare domain root; legacy `/home-v2` links permanently redirect to `/` while preserving their query string.
 
 Production account, Auth, sync, REST and Storage traffic must use the Docker-internal `http://supabase-api:8000` gateway. The `SUPABASE_*` variable names remain compatibility names for the self-hosted adapters; they do not authorize Supabase Cloud as a production backend. A production container with any external `SUPABASE_URL` must refuse to start, and `/api/connectivity` must report `backendMode: "mainland_internal"`. Never rebuild `app` from the legacy mutable `/opt/context-reader/ops/mainland` directory; use the accepted release under `/opt/context-reader-current` or the stable versioned release entrypoint.
 
