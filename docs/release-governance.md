@@ -2,6 +2,12 @@
 
 ## Current production release
 
+书籍阅读正式版本 `20261206T131342`，父版本 `20261206T130541`，生产源码 `4be11508326479ef5ad633237aafa8203aa253e2`。已登录的正式站 Chrome 在《火星救援》上分别通过点击左右页边、双向横滚完成往返。划词浮窗背景从 0% 调到 5% 后，浏览器显示 0.95 的背景不透明度。验证后已还原原页码及设置。
+
+桌面与 390 像素宽度的浏览器测试覆盖横滚惯性、纵滚、拖选、固定浮窗、透明度保存与首末页。未手动操作实体触控板。182 项架构回归、90 项核心回归、独立提供方降级、发布检查及构建通过。正式站的语境解释与句译、独立词典及全文翻译均取得结果，三条执行记录均为 deepseek-flash。主域名报告 mainland_internal，访客权限、主机健康、备份与隔离恢复记录及当前和父版本回滚镜像均已核对。[自动化验证](https://github.com/galio111/context-reader/actions/runs/47611671081)
+
+## Previous daily measurements release
+
 普通 Chat 查询验收与健康工具更新。正式版本 `20261206T130541`，父版本 `20261206T120941`，源码 `e1f523b0fa749899baee7502cfd8a70b050cc4e8`。普通 Chat 的自然语言查询通过已登录的 Chrome 页面取得分期和评分，三个醒来日期逐项对齐。全新 Chat 的测试未指定工具或附加网页。个人站 MCP 现向模型明确列出每日测量摘要，匿名查询继续返回 401。单独走 MCP 的普通 Chat 仍未稳定显示结果。181 项架构、90 项核心、MCP 与提供方回归、发布合同及生产构建通过。上线后三条阅读推理路由均成功使用 deepseek-flash。[自动化验证](https://github.com/galio111/context-reader/actions/runs/47611318714)
 
 ## Previous inline result release
