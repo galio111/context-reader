@@ -2,6 +2,12 @@
 
 ## Current production release
 
+正式版本 `20261206T092954`，父版本 `20261206T001942`，应用源码 `39aaee435c6e677e1821dc9292611bded24469e9`。正式域名的版本及 mainland_internal 后端已核实。已登录浏览器核对了健康趋势、30 天切换、数据覆盖和连接设置。访客打开健康页会进入登录页，两个 Dot 趋势 JSON 入口对未登录请求返回 401 和 private, no-store。
+
+桌面、390 像素手机版和日夜主题均经浏览器验证，覆盖缺测与真实零值、键盘选日、逐日表、空状态和原有明细。隔离环境验证了 Dot 的完整、仅摘要、仅睡眠、未授权与撤销状态。正式站使用合成文章验证语境释义与句译、独立词典和全文翻译，执行记录显示三条路径均使用 deepseek-flash。自动回归覆盖可重试错误转到智谱且仅计费一次。应用容器、监控及同步定时器、父版本镜像均已核验。[候选 CI](https://github.com/galio111/context-reader/actions/runs/47593367222) · [健康页与 Dot 范围](personal-workspace.md)
+
+## Previous wearable integration release
+
 正式版本 `20261206T001942`，父版本 `20261205T204947`，应用源码 `f1cee2757d471d77fd2b63d817dcc8aa0f109e09`。主域名报告 mainland_internal。站主原有的 Intervals.icu 连接通过正式同步，小时定时器、访客拒绝、原件下载保护、镜像保留与主机健康检查已核验。手机首次上传及各指标的设备实测仍待确认。
 
 隔离浏览器验证站主健康页、手机宽度、跨块原件上传及逐字节下载。数据库回滚测试验证重复同步、替换授权、旧请求、原件和统计。架构、关键阅读回归、提供方故障转移、发布安全及生产构建通过。当前浏览器处于主站登录页，本次未重跑正式账号的三项阅读生成。[候选 CI](https://github.com/galio111/context-reader/actions/runs/47541347308) · [健康接入](personal-workspace.md)
