@@ -2,6 +2,10 @@
 
 ## Current production release
 
+普通 Chat 查询验收与健康工具更新。正式版本 `20261206T130541`，父版本 `20261206T120941`，源码 `e1f523b0fa749899baee7502cfd8a70b050cc4e8`。普通 Chat 的自然语言查询通过已登录的 Chrome 页面取得分期和评分，三个醒来日期逐项对齐。全新 Chat 的测试未指定工具或附加网页。个人站 MCP 现向模型明确列出每日测量摘要，匿名查询继续返回 401。单独走 MCP 的普通 Chat 仍未稳定显示结果。181 项架构、90 项核心、MCP 与提供方回归、发布合同及生产构建通过。上线后三条阅读推理路由均成功使用 deepseek-flash。[自动化验证](https://github.com/galio111/context-reader/actions/runs/47611318714)
+
+## Previous inline result release
+
 个人站只读 MCP 正式版本 `20261206T120941`，父版本 `20261206T120020`，生产源码 `eb4a9b7bd1221901fc239be7eab99f3bcd2cda1e`。此前的协议更新 `20261206T115135` 从 `20261206T114041` 发布，生产源码 `ab3de1babb2d6a3e5c9214e5ac4e3ca764470c68`。两次更新均沿用已有只读授权。
 
 在已连接的 ChatGPT Plus 网页实测，Work 能查询学习和睡眠，新版上线后再次查询学习，返回新的读取时间并打开结果卡片。普通 Chat 已成功发现工具、读取卡片模板并调用查询，测试中仍未显示最终答复。独立 MCP 客户端通过协议与模板检查。匿名查询和超出授权范围的日记查询均被拒绝。读者页面的语境释义、全文翻译和独立词典三条生产路由均成功调用 deepseek-flash。[自动化验证](https://github.com/galio111/context-reader/actions/runs/47606596272)
