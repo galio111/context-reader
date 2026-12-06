@@ -1,5 +1,5 @@
 const publicFiles = new Set(["/login", "/dots", "/dots/session", "/dots/health", "/api/connectivity", "/api/auth/phone-login",
-  "/api/personal/access", "/sw.js", "/icon.svg", "/manifest.webmanifest", "/offline.html"]);
+  "/api/personal/access", "/sw.js", "/icon.svg", "/favicon.ico", "/manifest.webmanifest", "/offline.html"]);
 const chatEndpoints = new Set(["/mcp", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server", "/chat-connect/register", "/chat-connect/token"]);
 const machineRoutes = new Set(["/api/cron/recommendations", "/api/cron/todo-reminders", "/api/cron/sleep-sync"]);
 const retired = new Set(["/api/auth/adopt-session", "/api/auth/request-otp", "/api/auth/verify-otp", "/api/auth/phone-register"]);

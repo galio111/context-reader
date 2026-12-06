@@ -10,6 +10,12 @@ export const metadata: Metadata = {
   title: "Context Reader",
   description: "Read English articles and explain words in context.",
   manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48", type: "image/x-icon" },
+      { url: "/icon.svg?v=tree-rings", sizes: "any", type: "image/svg+xml" },
+    ],
+  },
 };
 
 export const viewport: Viewport = {
