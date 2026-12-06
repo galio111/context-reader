@@ -6,7 +6,8 @@ import { getSavedArticles, saveArticle } from "../lib/articles";
 import { writeStoredArticles } from "../lib/articleStorage";
 import { initializeLearningStorage, getLearningStorage, flushLearningStorage } from "../lib/learningStorage";
 import { attachBookPopupLayout } from "../components/books/bookPopupLayout";
-import { trackBookWheel } from "../components/books/bookWheel";
+import { createRequire } from "node:module";
+import React from "react";
 import { bookChapters, locateBookAnchor } from "../lib/bookPages";
 import { preserveDocumentArticlePayload } from "../lib/documentArticleSync";
 import type { ImportedArticleBlock } from "../types/article";
@@ -77,21 +78,48 @@ test("an older tab can drop the local book flag without losing book mode on reop
   }
 });
 
-test("one horizontal wheel gesture turns once while vertical scroll, zoom and selection stay native", () => {
-  const wheel = trackBookWheel();
-  const sample = { deltaMode: 0, buttons: 0, ctrlKey: false, altKey: false, metaKey: false };
-  const move = (timeStamp: number, deltaX: number, deltaY: number, overrides = {}) =>
-    wheel({ ...sample, timeStamp, deltaX, deltaY, ...overrides }, 700);
-  assert.equal(move(0, 10, 1), "consume");
-  assert.equal(move(16, 38, 3), "next");
-  assert.equal(move(32, 75, 1), "consume");
-  assert.equal(move(70, 6, 1), "consume");
-  assert.equal(move(300, -3, 0, { deltaMode: 1 }), "previous");
-  assert.equal(move(550, 1, 70), "native");
-  assert.equal(move(580, 85, 0), "native");
-  assert.equal(move(800, 1, 0, { deltaMode: 2, ctrlKey: true }), "native");
-  assert.equal(move(820, 100, 0, { buttons: 1 }), "native");
-  assert.equal(move(850, 1, 0, { deltaMode: 2 }), "next");
+test("scrolling the book or its margins leaves the chapter unchanged while clicking a margin navigates", async () => {
+  const dom = new JSDOM("", { url: "https://context-reader.com" });
+  const globals = { React, document: dom.window.document, window: dom.window };
+  const previous = Object.getOwnPropertyDescriptors(globalThis);
+  const require = createRequire(import.meta.url);
+  const css = require.extensions[".css"];
+  try {
+    Object.assign(globalThis, globals);
+    require.extensions[".css"] = module => { module.exports = {}; };
+    const { default: BookReader } = await import("../components/books/BookReader");
+    const { render, fireEvent } = await import("@testing-library/react");
+    const blocks: ImportedArticleBlock[] = [1, 2, 3].flatMap(n => [
+      { id: "h" + n, type: "heading" as const, text: "Chapter " + n },
+      { id: "p" + n, type: "paragraph" as const, text: "A short passage." },
+    ]);
+    const view = render(React.createElement(BookReader, {
+      book: { title: "Book", siteName: "", url: "", text: "", blocks },
+      owner: "guest", articleId: null, initialAnchor: null, onBack() {}, onPosition() {},
+    }));
+    try {
+      const right = view.getByRole("button", { name: "点击右侧切换到下一章" });
+      const left = view.getByRole("button", { name: "点击左侧切换到上一章" });
+      fireEvent.click(right);
+      const article = view.getByRole("article", { name: "书籍正文" });
+      for (const target of [article, left, right]) {
+        for (const [deltaX, deltaY] of [[200, 0], [-180, 0], [210, 90], [-90, -200], [0, 300]]) {
+          assert.equal(fireEvent.wheel(target, { deltaX, deltaY, cancelable: true }), true);
+          assert.ok(view.getByRole("heading", { name: "Chapter 2" }));
+        }
+      }
+      fireEvent.click(left);
+      assert.ok(view.getByRole("heading", { name: "Chapter 1" }));
+    } finally { view.unmount(); }
+  } finally {
+    if (css) require.extensions[".css"] = css;
+    else delete require.extensions[".css"];
+    for (const key of Object.keys(globals)) {
+      if (previous[key]) Object.defineProperty(globalThis, key, previous[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+    dom.window.close();
+  }
 });
 
 test("reopening a book lookup restores dragged and resized bounds even before the resize observer fires", () => {

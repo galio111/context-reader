@@ -8,7 +8,6 @@ import { useBookProgress } from "./useBookProgress";
 import type { ImportedArticle } from "@/types/article";
 import type { ReaderViewportAnchor } from "@/types/reader";
 import { attachBookPopupLayout } from "./bookPopupLayout";
-import { trackBookWheel } from "./bookWheel";
 import styles from "./BookReader.module.css";
 
 const transparencyKey = "context-reader:book-popup-transparency:v1";
@@ -44,8 +43,6 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
     try { localStorage.setItem(transparencyKey, String(value)); } catch { /* Session-only preference. */ }
   };
   const serial = useRef(0);
-  const pageAreaRef = useRef<HTMLDivElement>(null);
-  const wheelGesture = useMemo(trackBookWheel, []);
   const boxRef = useRef<HTMLElement>(null);
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastRange = useRef<Range | null>(null);
@@ -62,21 +59,6 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
     if (!pinned) setLookup(null);
     changeChapter(next);
   }, [chapters.length, number, changeChapter, pinned]);
-
-  useEffect(() => {
-    const area = pageAreaRef.current;
-    if (!area) return;
-    const onWheel = (event: WheelEvent) => {
-      const action = wheelGesture(event, area.clientWidth);
-      if (action === "native") return;
-      // Consume the momentum tail too, including at the first and last chapter.
-      if (event.cancelable) event.preventDefault();
-      if (action === "next") turn(number + 1);
-      if (action === "previous") turn(number - 1);
-    };
-    area.addEventListener("wheel", onWheel, { passive: false });
-    return () => area.removeEventListener("wheel", onWheel);
-  }, [number, turn, wheelGesture]);
 
   useEffect(() => {
     const select = () => {
@@ -126,7 +108,7 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
         onChange={e => turn(Number(e.target.value))}>{chapters.map((c, i) => <option key={i} value={i}>{c.title || "正文"}</option>)}</select>}
     </header>
     <div className={styles.paper}>
-      <div className={styles.pageArea} ref={pageAreaRef}>
+      <div className={styles.pageArea}>
         <button type="button" className={styles.leftEdge} aria-label="点击左侧切换到上一章" disabled={number === 0}
           onClick={() => turn(number - 1)}><span aria-hidden="true">‹</span></button>
         <article key={number} lang="en" ref={textRef} className={styles.text} aria-label="书籍正文">
