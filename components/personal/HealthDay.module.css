@@ -15,3 +15,5 @@
 .stageList div,.readings div {justify-content:space-between;gap:10px;padding:5px 0}.stageList dt i {display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:3px}
 .readings div {padding:10px 0;border-bottom:1px solid var(--line)}.readings dd {font-weight:650}
 @media(max-width:650px){.panels{grid-template-columns:1fr}.week {grid-template-columns:repeat(7,minmax(0,1fr));gap:0}.week a,.week span {min-width:0;border-radius:6px}.week .arrow,.week>span:last-child {grid-row:2;min-height:44px}.week>:first-child {grid-column:1}.week>:last-child {grid-column:7}.week {margin-bottom:5px}.week>:nth-child(2){grid-column:1}.week>:nth-child(n+2):nth-child(-n+8){grid-row:1}}
+.daily .week a[aria-current=date] small {color:var(--on-selected)}
+:global(html[data-context-theme=night]) .picker input {color-scheme:dark}
