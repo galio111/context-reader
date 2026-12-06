@@ -7,7 +7,7 @@ export function WatchRecords({days,workouts,page,date}:{days:DailyWatch[];workou
   const path=(p:number)=>"/health?"+new URLSearchParams({page:String(p),...(date?{date}:{})});
   return <details id="records" className={s.tools} open={date || page ? true : undefined}><summary>按日期查看健康与运动明细</summary><form className={s.watchFilter} action="/health"><label>查看日期 <input type="date" name="date" defaultValue={date}/></label>
     <button className={s.action}>查看</button>{date&&<Link href="/health#records">全部日期</Link>}</form>
-    <h2>每日指标</h2>{days.length?days.slice(0,14).map(row=><div key={row.day} className={s.watchRow}><time>{row.day}</time><dl className={s.measurements}>
+    <h2>每日指标</h2>{days.length?days.slice(0,14).map(row=><div key={row.day} className={s.watchRow}><Link href={"/health?day="+row.day+"#daily"}><time>{row.day}</time></Link><dl className={s.measurements}>
       {watchValues(row.metrics,wellnessFields).map(m=><div key={m.key}><dt>{m.label}</dt><dd>{readableMeasurement(m.value,m.unit)}</dd></div>)}</dl><a href={"/api/personal/watch/file?day="+row.day}>每日源数据（JSON）</a></div>)
       :<p>{date?"当天没有收到每日指标。":"还没有收到每日指标。手机同步后，这里会显示有记录的步数、睡眠、心率等数据。"}</p>}
     <h2>运动记录</h2>{workouts.length?workouts.slice(0,14).map(row=><div key={row.activity_id} className={s.watchRow}><strong>{sportNames[row.kind]||row.kind}</strong>　<time>{row.start_local.replace("T"," ").slice(0,16)}</time>
