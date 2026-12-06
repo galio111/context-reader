@@ -56,6 +56,10 @@ export async function middleware(request: NextRequest) {
     response.headers.append("Vary","Cookie");
     response.headers.set("X-Robots-Tag", privacy["X-Robots-Tag"]);
   }
+  if (path.startsWith("/chat-connect/")) {
+    response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+    response.headers.set("Referrer-Policy", "no-referrer");
+  }
   for (const cookie of renewed) response.headers.append("Set-Cookie", cookie);
   return response;
 }
