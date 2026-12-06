@@ -1,11 +1,11 @@
 import { BasicLearningStepsStrategy, createEmptyCard, fsrs, Rating, State, StrategyMode, type Card, type StepUnit } from "ts-fsrs";
-import type { StudyAnswer, StudyCard, StudyMemory, StudySettings, StudyReview, StudyDay } from "@/types/study";
+import type { StudyAnswer, StudyCard, StudyMemory, StudySettings, StudyReview, StudyDay, StudyWorkload } from "@/types/study";
 
 // Pin the library and store the identity with every event. No hand-written interval multiplier.
 export const STUDY_ALGORITHM = "FSRS-6/ts-fsrs-5.4.2";
 export const DEFAULT_STUDY_SETTINGS: StudySettings = {
-  learningOrder: "review_first", reviewsPerNew: 5,
-  reviewsPerDay: 40, reviewBudgetVersion: 1, retention: 0.9, forgotMinutes:5, unsureMinutes:10, pausedUntil: null, reminders: true, includeAnki: false,
+  learningOrder: "mixed", reviewsPerNew: 3, workloadVersion: 1, newPerDay: 10, naturalBelow: 50, blockNewAt: 60, oldestPercent: 40,
+  reviewsPerDay: 80, reviewBudgetVersion: 1, retention: 0.9, forgotMinutes:5, unsureMinutes:10, pausedUntil: null, reminders: true, includeAnki: false,
 };
 export function studyRating(answer: StudyAnswer): Rating.Again | Rating.Hard | Rating.Good | Rating.Easy {
   switch (answer) {
@@ -44,15 +44,26 @@ export function recallProbability(memory: StudyMemory, now: Date): number | null
   if (!memory.last_review || memory.state === State.New) return null;
   return scheduler().get_retrievability(cardFromMemory(memory), now, false) as number;
 }
-export function shanghaiDay(now: Date): string { return new Date(now.getTime() + 8 * 3600000).toISOString().slice(0, 10); }
-export function studyDayEnd(now: Date): Date { return new Date(Date.parse(shanghaiDay(now) + "T16:00:00Z")); }
+// December 6 is the first extended day. Earlier ledger dates keep their original midnight boundary.
+const EXTENDED_STUDY_DAYS = Date.parse("2026-12-07T00:00:00+08:00");
+export function shanghaiDay(now: Date): string {
+  const offset=now.getTime()>=EXTENDED_STUDY_DAYS?7:8;
+  return new Date(now.getTime()+offset*3600000).toISOString().slice(0,10);
+}
+export function studyDayStart(day:string): Date {
+  return new Date(day+(day>="2026-12-07"?"T01:00:00+08:00":"T00:00:00+08:00"));
+}
+export function studyDayEnd(now: Date): Date {
+  const next=new Date(Date.parse(shanghaiDay(now)+"T00:00:00Z")+86400000).toISOString().slice(0,10);
+  return studyDayStart(next);
+}
 export function studyPaused(settings: StudySettings, now: Date) { return Boolean(settings.pausedUntil && Date.parse(settings.pausedUntil) > now.getTime()); }
 export function sanitizeStudySettings(input: unknown, current = DEFAULT_STUDY_SETTINGS): StudySettings {
   const p = input as Partial<StudySettings>;
   if (!p || typeof p !== "object") throw new Error("学习设置无效。");
-  const integer = (value: unknown, fallback: number, max: number) => {
+  const integer = (value: unknown, fallback: number, max: number, min = 0) => {
     if (value === undefined) return fallback;
-    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > max) throw new Error("每日数量超出允许范围。");
+    if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) throw new Error("每日数量超出允许范围。");
     return value;
   };
   const retention = p.retention ?? current.retention;
@@ -60,19 +71,26 @@ export function sanitizeStudySettings(input: unknown, current = DEFAULT_STUDY_SE
   for (const key of ["reminders", "includeAnki"] as const) if (p[key] !== undefined && typeof p[key] !== "boolean") throw new Error("学习设置无效。");
   if (p.learningOrder !== undefined && !["review_first","mixed"].includes(p.learningOrder)) throw new Error("学习顺序无效。");
   if(p.reviewExtraDay!==undefined&&!/^\d{4}-\d{2}-\d{2}$/.test(p.reviewExtraDay))throw new Error("追加日期无效。");
-  return { ...current, reviewBudgetVersion:1,
+  const naturalBelow=integer(p.naturalBelow,current.naturalBelow??50,300,1);
+  const blockNewAt=integer(p.blockNewAt,current.blockNewAt??60,1000,50);
+  if(naturalBelow>blockNewAt)throw new Error("正常复习门槛不能高于暂停新词门槛。");
+  return { ...current, reviewBudgetVersion:1, workloadVersion:1, naturalBelow, blockNewAt,
+    oldestPercent:integer(p.oldestPercent,current.oldestPercent??40,100),
+    newPerDay:integer(p.newPerDay,current.newPerDay??10,1000),
     reviewExtraDay:p.reviewExtraDay??current.reviewExtraDay,
     reviewExtraCount:integer(p.reviewExtraCount,current.reviewExtraCount??0,300),
     learningOrder:p.learningOrder??current.learningOrder??"review_first",
     reviewsPerNew:Math.max(1,integer(p.reviewsPerNew,current.reviewsPerNew??5,100)),
     forgotMinutes:Math.max(1,integer(p.forgotMinutes,current.forgotMinutes??5,120)),
     unsureMinutes:Math.max(1,integer(p.unsureMinutes,current.unsureMinutes??10,120)),
-    reviewsPerDay: Math.max(1, integer(p.reviewsPerDay, current.reviewsPerDay, 300)), retention,
+    reviewsPerDay: integer(p.reviewsPerDay, current.reviewsPerDay, 300, 30), retention,
     reminders: p.reminders ?? current.reminders, includeAnki: p.includeAnki ?? current.includeAnki };
 }
 /** Older saved settings carried an unused limit, not an active user budget. */
 export function budgetSettings(settings: StudySettings): StudySettings {
-  return settings.reviewBudgetVersion===1?settings:{...settings,reviewsPerDay:40,reviewBudgetVersion:1};
+  if(settings.workloadVersion===1)return settings;
+  return {...settings,workloadVersion:1,reviewsPerDay:80,reviewBudgetVersion:1,newPerDay:10,
+    blockNewAt:60,naturalBelow:50,oldestPercent:40};
 }
 export function studyReviewBudget(settings: StudySettings, now: Date) {
   const s=budgetSettings(settings);
@@ -93,36 +111,64 @@ export function studyDayCardHistory(reviews: StudyReview[], now: Date) {
   for (const id of introduced) reviewed.delete(id);
   return { introduced, reviewed, continued };
 }
-export function buildStudyPlan(cards: StudyCard[], settings: StudySettings, now: Date, today?: StudyDay|null, reviews: StudyReview[]=[]): string[] {
+/** Include old words already answered today so finishing them cannot release the new-word gate. */
+export function studyWorkload(cards: StudyCard[], settings: StudySettings, now: Date, today?: StudyDay|null, reviews: StudyReview[]=[], previousNatural=false): StudyWorkload {
+  const day=shanghaiDay(now), end=studyDayEnd(now).getTime(), start=studyDayStart(day).getTime();
+  const same=today?.day===day?today:undefined;
+  const seen=new Set<string>();
+  let hadOverdue=same?.workload?.hadOverdue??false;
+  const { introduced, continued }=studyDayCardHistory(reviews,now);
+  for(const card of cards){
+    if(card.suspended||(!settings.includeAnki&&card.anki_pending)||card.memory.state!==2||introduced.has(card.id)||continued.has(card.id))continue;
+    const due=Date.parse(card.memory.due);
+    if(due<end){seen.add(card.id);if(due<start)hadOverdue=true;}
+  }
+  for(const r of reviews){
+    if(r.previous.state!==2||shanghaiDay(new Date(r.reviewed_at))!==day||introduced.has(r.card_id))continue;
+    seen.add(r.card_id);
+    if(Date.parse(r.previous.due)<start)hadOverdue=true;
+  }
+  const due=Math.max(same?.workload?.due??0,seen.size);
+  const natural=previousNatural||Boolean(today&&today.day<=day&&today.workload?.natural)||(!hadOverdue&&due<(settings.naturalBelow??50));
+  const rewardTarget=(same?.checkin_protected||(!same?.workload&&same?.review_checkin))?(same?.workload?.rewardTarget??30):(natural?due:settings.reviewsPerDay);
+  return {due,hadOverdue,natural,newLocked:!natural||due>=(settings.blockNewAt??60),rewardTarget};
+}
+export function buildStudyPlan(cards: StudyCard[], settings: StudySettings, now: Date, today?: StudyDay|null, reviews: StudyReview[]=[], workload=studyWorkload(cards,settings,now,today,reviews)): string[] {
   if (studyPaused(settings, now)) return [];
   const eligible = cards.filter(c => !c.suspended && (!c.anki_pending || settings.includeAnki));
   const { introduced, reviewed, continued } = studyDayCardHistory(reviews, now);
   const day = shanghaiDay(now), end = studyDayEnd(now).getTime();
   const byId = new Map(eligible.map(c => [c.id, c]));
   const selected = [...reviewed].sort();
-  const budget = studyReviewBudget(settings, now);
+  const budget = workload.natural ? workload.due : studyReviewBudget(settings, now);
   const isReviewCandidate = (card: StudyCard) => card.memory.state === State.Review
     && !introduced.has(card.id) && !continued.has(card.id) && !selected.includes(card.id);
   if (today?.day === day && today.settings.reviewBudgetVersion === 1) {
     for (const id of today.card_ids) {
       const card = byId.get(id);
-      if (selected.length < budget && card && isReviewCandidate(card)) selected.push(id);
+      if (selected.length < budget && card && isReviewCandidate(card) && Date.parse(card.memory.due)<end) selected.push(id);
     }
   }
   const due = eligible.filter(c => isReviewCandidate(c) && Date.parse(c.memory.due) < end);
   const oldest=[...due].sort((a,b)=>Date.parse(a.memory.due)-Date.parse(b.memory.due)||a.id.localeCompare(b.id));
   const slots=Math.max(0,budget-selected.length);
-  // Reserve one fifth for the longest-waiting words; the rest follows FSRS risk.
+  // Reserve the configured share for the longest-waiting words; fill the rest by FSRS risk.
   // This is a workload policy, not a change to FSRS memory or due dates.
-  const fair=oldest.slice(0,Math.min(slots,Math.ceil(slots/5)));
+  const fair=oldest.slice(0,Math.min(slots,Math.ceil(slots*(settings.oldestPercent??40)/100)));
   const fairIds=new Set(fair.map(c=>c.id));
   const risks=new Map(due.map(c=>[c.id,recallProbability(c.memory,now)??0]));
   const ranked=due.filter(c=>!fairIds.has(c.id)).sort((a,b)=>(risks.get(a.id)!-risks.get(b.id)!)||Date.parse(a.memory.due)-Date.parse(b.memory.due)||a.id.localeCompare(b.id));
   selected.push(...[...fair,...ranked].slice(0,slots).map(c=>c.id));
+  const introductions=new Set(reviews.filter(r=>!r.undone&&r.previous.state===0&&shanghaiDay(new Date(r.reviewed_at))===day).map(r=>r.card_id));
+  let freshSlots=workload.newLocked?0:Math.max(0,(settings.newPerDay??10)-introductions.size);
   const other = eligible.filter(c => !reviewed.has(c.id)
     && (c.memory.state === State.New || isStudyLearning(c.memory) || introduced.has(c.id) || continued.has(c.id)))
     .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
-  return [...selected.filter(id => byId.has(id)), ...other.map(c => c.id)];
+  return [...selected.filter(id => byId.has(id)), ...other.filter(c=>{
+    if(c.memory.state!==0)return true;
+    if(freshSlots===0)return false;
+    freshSlots--;return true;
+  }).map(c=>c.id)];
 }
 /** Long-term reviews use the Shanghai calendar day; short steps retain their clock. */
 export function studyReady(memory: StudyMemory, now: Date): boolean {

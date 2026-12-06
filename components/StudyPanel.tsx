@@ -146,7 +146,7 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
     const current=snapshotRef.current;
     if(!current){accept(s);return;}
     mutationEpoch.current++;
-    const next={...current,settings:s.settings,today:s.today??current.today};
+    const next={...current,settings:s.settings,today:s.today??current.today,streak:s.streak,vouchers:s.vouchers,checkinDays:s.checkinDays,rewardSyncPending:s.rewardSyncPending};
     snapshotRef.current=next;setSnapshot(next);
     // A settings-only merge neither rewinds the server clock nor makes the
     // retained cards newer, and cannot fulfill a pending presentation refresh.
@@ -366,9 +366,32 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
   const paused=snapshot?studyPaused(snapshot.settings,now):false;
   const remaining=remainingStudyCounts(learningSnapshot?.cards??[],snapshot?.today?.card_ids??[],now,paused);
   const due=learningSnapshot?.cards.filter(c=>c.memory.state!==0&&studyReady(c.memory,now)).length??0;
-  const fresh=learningSnapshot?.cards.filter(c=>c.memory.state===0).length??0;
+  const fresh=learningSnapshot?.cards.filter(c=>c.memory.state===0&&plannedIds.has(c.id)).length??0;
+  const workload=snapshot?.today?.workload;
+  const offlineWarmed=useRef("");
+  useEffect(()=>{
+    if(!visible||!authoritative||!snapshot?.offlinePermit||offlineWarmed.current===owner||!navigator.onLine||!navigator.serviceWorker)return;
+    offlineWarmed.current=owner;
+    void navigator.serviceWorker.ready.then(registration=>{
+      const assets=performance.getEntriesByType("resource").map(entry=>entry.name).filter(name=>name.startsWith(location.origin+"/_next/static/"));
+      registration.active?.postMessage({type:"prepare-offline-study",assets});
+    }).catch(()=>{offlineWarmed.current="";});
+  },[visible,authoritative,snapshot?.offlinePermit,owner]);
+  const emptyVisit=useRef("");
+  useEffect(()=>{
+    if(!visible||!authoritative||paused||!snapshot?.today||snapshot.today.day!==currentDay||
+      !workload?.natural||workload.rewardTarget!==0||snapshot.today.opened)return;
+    const recordVisit=()=>{
+      const key=owner+currentDay;
+      if(document.visibilityState==="hidden"||emptyVisit.current===key)return;
+      emptyVisit.current=key;
+      void api<StudySnapshot>({op:"visit"}).then(accept).catch(()=>{emptyVisit.current="";});
+    };
+    recordVisit();document.addEventListener("visibilitychange",recordVisit);
+    return ()=>document.removeEventListener("visibilitychange",recordVisit);
+  },[visible,authoritative,paused,snapshot,currentDay,workload,owner,api,accept]);
   const completed=!pending&&progress.total>0&&progress.finished===progress.total;
-  const budget=snapshot?studyReviewBudget(snapshot.settings,now):40;
+  const budget=workload?.natural?workload.due:snapshot?studyReviewBudget(snapshot.settings,now):80;
   const backlog=learningSnapshot?.cards.filter(c=>c.memory.state===2&&!introduced.has(c.id)&&!continued.has(c.id)&&studyReady(c.memory,now)&&!oldIds.includes(c.id)).length??0;
   useEffect(()=>setContinueNew(false),[currentDay,budget]);
   const addReviews=()=>run(async()=>{
@@ -432,14 +455,14 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
                 </button>
                 <div id="study-review-progress" className={styles.reviewProgressBody} hidden={!reviewPlanOpen}>
                   <span className={styles.remainingCounts} aria-live="polite" aria-atomic="true">{snapshot.today?<><span data-active={Boolean(card&&[1,3].includes(card.memory.state))} aria-current={card&&[1,3].includes(card.memory.state)?"step":undefined}>正在背 <b>{remaining.learning}</b></span><span data-active={card?.memory.state===2} aria-current={card?.memory.state===2?"step":undefined}>待复习 <b>{remaining.review}</b></span><span data-active={card?.memory.state===0} aria-current={card?.memory.state===0?"step":undefined}>今日新学 <b>{learnedToday}</b></span></>:"今日学习"}</span>
-                  <details className={styles.caption}><summary>复习安排详情</summary><p>今日已完成 {oldProgress.finished} / {oldProgress.total} 个旧词 · 每日上限 {snapshot.settings.reviewsPerDay}{budget>snapshot.settings.reviewsPerDay?" · 今日追加 "+(budget-snapshot.settings.reviewsPerDay):""}</p><p>其余待安排 {backlog} 个。新词与重练次数不计入旧词名额。</p>{backlog>0&&<button disabled={busy||Boolean(pending)||!authoritative||budget-snapshot.settings.reviewsPerDay>=300} onClick={()=>void addReviews()}>今天再复习 10 个</button>}</details>
+                  <details className={styles.caption}><summary>复习安排详情</summary><p>{workload?.natural?"正常复习":"清积压"} · 今日已完成 {oldProgress.finished} / {oldProgress.total} 个旧词</p><p>全天到期 {workload?.due??oldProgress.total} 个，其中 {backlog} 个待安排。{workload?.newLocked?"今日暂停新词。":"每日新词上限 "+(snapshot.settings.newPerDay??10)+" 个。"}</p>{backlog>0&&!workload?.natural&&<button disabled={busy||Boolean(pending)||!authoritative||budget-snapshot.settings.reviewsPerDay>=300} onClick={()=>void addReviews()}>今天再复习 10 个</button>}</details>
                 </div>
               </div>
               {undoButton}
             </div>
             {!authoritative&&snapshot.today?.day!==currentDay?<div className={styles.empty}><LoadingStatus>正在准备今日学习…</LoadingStatus></div>:paused?<div className={styles.empty}><StudyIcon name="pause"/><h2>学习已暂停</h2><p>到 {new Date(snapshot.settings.pausedUntil!).toLocaleDateString("zh-CN")}。准备好时，随时回来。</p><button className={styles.primary} disabled={busy||isOffline} onClick={()=>void retryPrepare()}>恢复学习</button></div>:
-            (!snapshot.today||progress.total===0)?<div className={styles.empty}><StudyIcon name="book"/><h2>{snapshot.entries.length?"今天没有待学的词":"从一个生词开始"}</h2><p>在阅读或词典里收藏单词，就能在这里复习。</p><button className={styles.primary} onClick={onClose}>去阅读<StudyIcon name="arrow"/></button>{fresh>0&&<button disabled={busy||isOffline} onClick={()=>void retryPrepare()}>检查待学单词</button>}</div>:
-            reviewDone&&!continueNew&&!keepRevealedNew?<div className={styles.empty}><StudyIcon name="check"/><h2>今日复习完成</h2><p>完成了 {oldProgress.finished} 个旧词。</p><button className={styles.primary} onClick={onClose}>去阅读<StudyIcon name="arrow"/></button>{(fresh>0||remaining.learning>0)&&<button onClick={()=>setContinueNew(true)}>继续学新词</button>}</div>:
+            (!snapshot.today||progress.total===0)?<div className={styles.empty}><StudyIcon name="book"/><h2>{snapshot.entries.length?"今天没有待学的词":"从一个生词开始"}</h2><p>{snapshot.entries.length?(workload?.newLocked?"今日暂停新词。":"今天的学习安排已完成。"):"在阅读或词典里收藏单词，就能在这里复习。"}</p><button className={styles.primary} onClick={onClose}>去阅读<StudyIcon name="arrow"/></button>{fresh>0&&<button disabled={busy||isOffline} onClick={()=>void retryPrepare()}>检查待学单词</button>}</div>:
+            reviewDone&&!continueNew&&!keepRevealedNew?<div className={styles.empty}><StudyIcon name="check"/><h2>今日复习完成</h2><p>完成了 {oldProgress.finished} 个旧词。{workload?.newLocked?"今日暂停新词，明天按到期量重新安排。":""}</p><button className={styles.primary} onClick={onClose}>去阅读<StudyIcon name="arrow"/></button>{fresh>0&&!workload?.newLocked&&<button onClick={()=>setContinueNew(true)}>继续学新词</button>}</div>:
             card&&!entry?<div className={styles.empty}>{entryError?<><p role="alert">{entryError}</p><button onClick={retryEntry}>重试读取</button></>:<LoadingStatus>正在读取这个词…</LoadingStatus>}</div>:card&&entry?<>{!intent?<><div key={cardKey} className={styles.prompt} lang={card.mode==="basic_cn_to_en"||card.mode==="basic_cn_to_en_dictionary"?"zh-CN":"en"}>{entry.entryKind==="sentence"?<p lang="zh-CN">{entry.sentenceTranslation}</p>:card.mode==="cloze_context"?<><StudySpellingInput sentence={entry.sourceSentence} word={entry.word} value={spelling} onChange={setSpelling} inputRef={spellingInput} fallback={entry.anki.clozeSentence}/><button className={styles.cue} aria-label={hint?entry.contextMeaning:"中文提示"} aria-expanded={hint} onClick={()=>setHint(v=>!v)}>{hint?entry.contextMeaning:<>中文提示</>}</button></>:card.mode==="basic_cn_to_en"||card.mode==="basic_cn_to_en_dictionary"?<><p>{entry.anki.basicCue||entry.basicMeaning}</p>{!entry.sourceSentence.trim()&&<StudyDictionaryHint entry={entry} visible={hint} onToggle={()=>setHint(v=>!v)}/>}</>:<><p className={styles.word}>{entry.word}</p>{!entry.sourceSentence.trim()?<StudyDictionaryHint entry={entry} visible={hint} onToggle={()=>setHint(v=>!v)}/>:<button className={styles.cue} aria-label={hint?entry.basicMeaning:"中文提示"} aria-expanded={hint} onClick={()=>setHint(v=>!v)}>{hint?entry.basicMeaning:<>中文提示 <kbd>空格</kbd></>}</button>}</>}</div><div className={styles.answers}>{recallChoices.map(([value,label],i)=><button key={value} data-rating={value} disabled={busy||!reviews.ready} onClick={event=>{if(event.detail<2)setIntent(value);}}>{card.mode!=="cloze_context"&&<kbd>{i+1}</kbd>}{label}</button>)}</div></>:<>
               <div ref={answerBody} className={styles.answerBody} key={cardKey+"answer"} tabIndex={0} aria-label="核对答案">{entry.entryKind==="sentence"?<p lang="en" className={styles.sentenceAnswer}>{entry.sourceSentence}</p>:<StudyWord entry={entry} spelling={card.mode==="cloze_context"?spelling:undefined} onSource={source} onLookup={openRelatedLookup}/>}</div>
               <footer className={styles.answerFooter}><div className={styles.nextActions}>{intent==="forgot"||assisted?<button className={styles.primary} disabled={busy||!token} data-ui-target="study.next" onClick={event=>event.detail<2&&submit("forgot")}>{busyLabel?<LoadingStatus>{busyLabel}</LoadingStatus>:"下一个"}<StudyIcon name="arrow"/></button>:<><button disabled={busy||!token} data-ui-target="study.answer-wrong" onClick={event=>event.detail<2&&submit(intent==="unsure"?"unsure_wrong":"forgot")}>答错了</button><button className={styles.primary} disabled={busy||!token} data-ui-target="study.answer-right" onClick={event=>event.detail<2&&submit(correctAnswer[intent])}>{busyLabel?<LoadingStatus>{busyLabel}</LoadingStatus>:"答对了"}<StudyIcon name="arrow"/></button></>}</div></footer>

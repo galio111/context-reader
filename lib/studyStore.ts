@@ -2,7 +2,7 @@ import "server-only";
 import {issueStudyOfflinePermit} from "./studyOfflinePermit";
 import { createHash } from "node:crypto";
 import { accountFetch } from "@/lib/accountStore";
-import { DEFAULT_STUDY_SETTINGS, newMemory, shanghaiDay, buildStudyPlan, studyPaused, budgetSettings } from "@/lib/studyScheduler";
+import { DEFAULT_STUDY_SETTINGS, newMemory, shanghaiDay, buildStudyPlan, studyPaused, budgetSettings, studyWorkload, studyDayStart } from "@/lib/studyScheduler";
 import type { StudyCard, StudyDay, StudyPolicy, StudyReview, StudySettings, StudySnapshot, StudyVoucher } from "@/types/study";
 import type { VocabularyEntry } from "@/types/vocabulary";
 
@@ -20,7 +20,11 @@ export async function studyRows<T>(table: string, userId: string, select = "*", 
 }
 export async function getStudySettings(userId: string): Promise<StudySettings> {
   const rows = await accountFetch<Array<{ settings: Partial<StudySettings> }>>("study_settings?user_id=eq." + encodeURIComponent(userId) + "&select=settings&limit=1");
-  return budgetSettings({ ...DEFAULT_STUDY_SETTINGS, ...rows[0]?.settings, reviewBudgetVersion:rows[0]?.settings.reviewBudgetVersion });
+  return budgetSettings({ ...DEFAULT_STUDY_SETTINGS, ...rows[0]?.settings, workloadVersion:rows[0]?.settings.workloadVersion, reviewBudgetVersion:rows[0]?.settings.reviewBudgetVersion });
+}
+export async function getStudyCheckinDays(userId:string) {
+  const days=await studyRows<{day:string}>("study_days",userId,"day","&streak=gt.0&order=day.asc");
+  return days.map(row=>row.day);
 }
 export async function getStudyPolicy(): Promise<StudyPolicy> {
   const rows = await accountFetch<Array<{ policy: StudyPolicy }>>("study_policy?id=eq.true&select=policy");
@@ -98,33 +102,41 @@ export async function reconcileStudyCards(userId: string, changedSentence?: Voca
   }
   return entries;
 }
-export async function getStudySnapshot(userId: string, prepared?: { entries: VocabularyEntry[] }): Promise<StudySnapshot> {
+export async function getStudySnapshot(userId: string, prepared?: { entries: VocabularyEntry[]; start?: boolean }): Promise<StudySnapshot> {
   const now = new Date();
-  const [settings, cards, entries, today, reviews, daily, policy, streakRows, rewards, claims, vouchers] = await Promise.all([
+  const [settings, cards, entries, today, reviews, daily, policy, streakRows, rewards, claims, vouchers, checkinDays] = await Promise.all([
     getStudySettings(userId), studyRows<StudyCard>("study_cards", userId, "id,entry_id,mode,memory,version,suspended,anki_pending,created_at", "&order=id.asc"),
     prepared?.entries ?? getStudyEntries(userId),
-    accountFetch<StudyDay[]>("study_days?user_id=eq." + encodeURIComponent(userId) + "&day=eq." + shanghaiDay(now) + "&select=*&limit=1"),
-    studyRows<StudyReview>("study_reviews",userId,"id,card_id,answer,rating,reviewed_at,active_ms,undone,previous,next","&reviewed_at=gte."+encodeURIComponent(new Date(Date.parse(shanghaiDay(now)+"T00:00:00+08:00")-86400000).toISOString())+"&order=reviewed_at.desc,id.desc"),
+    accountFetch<StudyDay[]>("study_days?user_id=eq." + encodeURIComponent(userId) + "&day=lte." + shanghaiDay(now) + "&select=*&order=day.desc&limit=2"),
+    studyRows<StudyReview>("study_reviews",userId,"id,card_id,answer,rating,reviewed_at,active_ms,undone,previous,next","&reviewed_at=gte."+encodeURIComponent(new Date(studyDayStart(shanghaiDay(now)).getTime()-86400000).toISOString())+"&order=reviewed_at.desc,id.desc"),
     studyRpc<StudySnapshot["daily"]>("daily_stats_v3", { p_user: userId }), getStudyPolicy(),
     studyRows<{current:number;best:number;last_day:string|null}>("study_streaks",userId,"current,best,last_day"),
     studyRows<StudySnapshot["rewards"][number]>("study_rewards",userId,"milestone,points,plan,months,earned_at,activated_at,ends_at","&order=milestone.asc"),
     studyRows<StudySnapshot["claims"][number]>("study_claims",userId,"id,day,milestone,points,claimed_points,plan,months,earned_at,claimed_at","&order=earned_at.desc"),
-    studyRows<StudyVoucher>("study_vouchers",userId,"milestone,unit,earned_day,redeemed_at,choice","&order=earned_day.desc,milestone.asc,unit.asc"),
+    studyRows<StudyVoucher>("study_vouchers",userId,"milestone,unit,earned_day,redeemed_at,choice","&order=earned_day.desc,milestone.asc,unit.asc"),getStudyCheckinDays(userId),
   ]);
   const ids = new Set(entries.filter(isStudyEntry).map(e => e.id));
   const active=cards.filter(c=>ids.has(c.entry_id)&&!c.suspended);
   const visible=active.filter(c=>!c.anki_pending||settings.includeAnki);
   const visibleIds=new Set(visible.map(c=>c.entry_id));
-  // Repair an existing day's membership, never card memories or historical answers.
-  if (today[0] && !studyPaused(settings,now)) {
-    const planned=buildStudyPlan(visible,settings,now,today[0],reviews);
-    if (JSON.stringify(planned)!==JSON.stringify(today[0].card_ids)||JSON.stringify(today[0].settings)!==JSON.stringify({...today[0].settings,...settings}))
-      today[0]=await studyRpc<StudyDay>("start_day_budget_v6",{p_user:userId,p_ids:planned,p_settings:settings,p_at:now.toISOString()});
+  const previous=today[0];
+  const previousNatural=Boolean(previous?.workload?.natural);
+  let plan=previous?.day===shanghaiDay(now)?previous:null;
+  if ((plan||prepared?.start) && !studyPaused(settings,now)) {
+    const workload=studyWorkload(visible,settings,now,previous,reviews);
+    const planned=buildStudyPlan(visible,settings,now,plan,reviews,workload);
+    if (!plan||JSON.stringify(planned)!==JSON.stringify(plan.card_ids)||
+      Object.entries(workload).some(([k,v])=>plan?.workload?.[k as keyof typeof workload]!==v)||
+      Object.entries(settings).some(([k,v])=>plan?.settings[k as keyof StudySettings]!==v))
+      plan=await studyRpc<StudyDay>("start_day_workload_v7",{p_user:userId,p_ids:planned,p_settings:settings,p_at:now.toISOString()});
   }
-  return { offlinePermit:issueStudyOfflinePermit(userId), serverNow: now.toISOString(), settings, cards: visible, ankiPendingCount:active.filter(c=>c.anki_pending).length,
+  const prior=today.find(row=>row.day<shanghaiDay(now));
+  const previousCheckin=prior&&{day:prior.day,workload:prior.workload,opened:prior.opened,checkin_protected:prior.checkin_protected,
+    completed_at:prior.completed_at,review_checkin:prior.review_checkin,streak:prior.streak};
+  return { previousNatural,previousCheckin,checkinDays, offlinePermit:issueStudyOfflinePermit(userId), serverNow: now.toISOString(), settings, cards: visible, ankiPendingCount:active.filter(c=>c.anki_pending).length,
     // Full dictionaries remain in synced vocabulary/cache objects. Read one saved
     // result when opening a card instead of repeating every dictionary per answer.
-    entries:entries.filter(e=>visibleIds.has(e.id) || e.entryKind === "sentence").map(entry=>({...entry,dictionaryResult:undefined})), today: today[0] ?? null, reviews, daily, policy,
+    entries:entries.filter(e=>visibleIds.has(e.id) || e.entryKind === "sentence").map(entry=>({...entry,dictionaryResult:undefined})), today: plan, reviews, daily, policy,
     streak:streakRows[0]??{current:0,best:0,last_day:null},rewards,claims,vouchers };
 }
 export async function saveStudySettings(userId: string, settings: StudySettings) {

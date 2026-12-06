@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { StudySettings as Settings, StudySnapshot } from "@/types/study";
+import {shanghaiDay} from "@/lib/studyScheduler";
 import "./cet/cet.css";
 import { CetSelect } from "./cet/CetSelect";
 import styles from "./StudyPanel.module.css";
@@ -30,12 +31,32 @@ export function StudySettings({value, save, onSaved, order, motion, onDisplay, p
     if(timer.current)clearTimeout(timer.current);
     timer.current=setTimeout(()=>void flush.current(),450);
   }
-  function number(key:"reviewsPerDay"|"forgotMinutes"|"unsureMinutes"|"reviewsPerNew",label:string,max:number,unit:string){return <div className={styles.settingRow}><label htmlFor={"study-"+key}>{label}</label><div className={styles.fieldUnit}><input id={"study-"+key} aria-label={label} type="number" min="1" max={max} defaultValue={draft[key]??(key==="reviewsPerNew"?5:undefined)} onBlur={e=>{const n=Math.max(1,Math.min(max,Math.round(Number(e.target.value)||value[key]||1)));e.target.value=String(n);if(n!==draft[key])change({[key]:n});}} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}/><span>{unit}</span></div></div>;}
+  type Quantity = "reviewsPerDay"|"newPerDay"|"naturalBelow"|"blockNewAt"|"oldestPercent"|"forgotMinutes"|"unsureMinutes"|"reviewsPerNew";
+  function number(key:Quantity,label:string,max:number,unit:string,min=1){
+    return <div className={styles.settingRow}><label htmlFor={"study-"+key}>{label}</label><div className={styles.fieldUnit}>
+      <input key={key+"-"+draft[key]} id={"study-"+key} aria-label={label} type="number" min={min} max={max} defaultValue={draft[key]}
+        onBlur={e=>{
+          const raw=e.target.valueAsNumber;
+          const n=Number.isFinite(raw)?Math.max(min,Math.min(max,Math.round(raw))):(draft[key]??min);
+          e.target.value=String(n);if(n!==draft[key])change({[key]:n});
+        }} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}/><span>{unit}</span>
+    </div></div>;
+  }
   return <section className={styles.surface}>
-    <div className={styles.settingRow}><span>学习顺序</span><CetSelect label="学习顺序" value={draft.learningOrder??"review_first"} options={[{key:"review_first",text:"先复习，再学新词"},{key:"mixed",text:"复习时穿插新词"}]} onChange={v=>change({learningOrder:v as Settings["learningOrder"]})}/></div>
+    <h2>复习安排</h2>
+    {number("reviewsPerDay","清积压时每日复习",300,"个旧词",30)}
+    <div className={styles.settingRow}><label htmlFor="study-extra">今天额外复习</label><div className={styles.fieldUnit}><input id="study-extra" type="number" min="0" max="300" defaultValue={draft.reviewExtraDay===shanghaiDay(new Date())?draft.reviewExtraCount??0:0}
+      onBlur={e=>{const n=Math.max(0,Math.min(300,Math.round(e.target.valueAsNumber||0)));e.target.value=String(n);change({reviewExtraDay:shanghaiDay(new Date()),reviewExtraCount:n});}} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}/><span>个旧词</span></div></div>
+    {number("oldestPercent","优先给最早到期词的名额",100,"%",0)}
+    <p className={styles.caption}>其余名额优先给遗忘风险最高的旧词。清积压期间，完成设定的复习量才能打卡。</p>
+    {number("naturalBelow","转为正常复习的到期词数门槛",Math.min(300,draft.blockNewAt??60),"个")}
+    <p className={styles.caption}>无逾期且当天到期少于这个数时，转为每天复习全部到期旧词。学习日于北京时间凌晨 1 点切换。</p>
+    <h2>新词安排</h2>
+    {number("blockNewAt","当天到期达到多少就暂停新词",1000,"个",Math.max(50,draft.naturalBelow??50))}
+    <p className={styles.caption}>清积压期间暂停新词。正常复习日达到门槛时，当天做完旧词后也暂停新词。</p>
+    {number("newPerDay","每天最多学几个新词",1000,"个",0)}
+    <div className={styles.settingRow}><span>学习顺序</span><CetSelect label="学习顺序" value={draft.learningOrder??"mixed"} options={[{key:"review_first",text:"先复习，再学新词"},{key:"mixed",text:"复习时穿插新词"}]} onChange={v=>change({learningOrder:v as Settings["learningOrder"]})}/></div>
     {draft.learningOrder==="mixed"&&number("reviewsPerNew","每复习多少词，学 1 个新词",100,"词")}
-    {number("reviewsPerDay","每日最多复习",300,"个旧词")}
-    <p className={styles.caption}>同一个词当天重练不重复占名额。其余词按记忆状态分批安排，新词沿用上面的学习顺序。</p>
     <div className={styles.settingRow}><div><span>目标记住率</span><p>越高，复习越频繁</p></div><CetSelect label="目标记住率" value={String(draft.retention)} options={[.85,.9,.95].map(n=>({key:String(n),text:Math.round(n*100)+"%"}))} onChange={n=>change({retention:Number(n)})}/></div>
     {number("forgotMinutes","不记得后，再次出现",120,"分钟")}
     {number("unsureMinutes","模糊但正确，再次出现",120,"分钟")}

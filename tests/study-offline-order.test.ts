@@ -18,15 +18,15 @@ test("121 due inventory remains intact while the daily plan is capped",()=>{
  const forecast=studyForecast(cards,now,true,200,0,null,ids);
  assert.equal(forecast[0].count,121);assert.equal(forecast[1].count,0);
  const view=localStudyDay({...snapshot(cards),today:{...snapshot(cards).today!,card_ids:ids}},now);
- const counts=remainingStudyCounts(cards,view.today!.card_ids,now);assert.deepEqual(counts,{review:40,learning:6});
+ const counts=remainingStudyCounts(cards,view.today!.card_ids,now);assert.deepEqual(counts,{review:80,learning:6});
 });
 test("default order, validation, mixed threshold, due collisions and new-card exclusion",()=>{
- assert.equal(sanitizeStudySettings({}).learningOrder,"review_first");assert.equal(sanitizeStudySettings({}).reviewsPerNew,5);
+ assert.equal(sanitizeStudySettings({}).learningOrder,"mixed");assert.equal(sanitizeStudySettings({}).reviewsPerNew,3);
  for(const p of [{learningOrder:"bad"},{reviewsPerNew:101},{reviewsPerNew:1.5}])assert.throws(()=>sanitizeStudySettings(p));
  const history=Array.from({length:5},(_,i)=>done("r"+i,1000+i*1000));
  const cards=[...history.map(r=>({...card(r.card_id),memory:r.next})),card("waiting",3),card("new",0),card("next",0)];
- const time=new Date(now.getTime()+10000),ids=cards.map(c=>c.id),settings={...DEFAULT_STUDY_SETTINGS,learningOrder:"mixed" as const};
- assert.equal(planProgress(cards,ids,time,[],DEFAULT_STUDY_SETTINGS,history).ready[0].id,"waiting");
+ const time=new Date(now.getTime()+10000),ids=cards.map(c=>c.id),settings={...DEFAULT_STUDY_SETTINGS,learningOrder:"mixed" as const,reviewsPerNew:5};
+ assert.equal(planProgress(cards,ids,time,[],{...settings,learningOrder:"review_first"},history).ready[0].id,"waiting");
  assert.equal(planProgress(cards,ids,time,[],settings,history.slice(1)).ready[0].id,"waiting");
  let p=planProgress(cards,ids,time,[],settings,history);assert.equal(p.ready[0].id,"new");
  assert.equal(chooseStudyCard(p.ready,"","random",new Map([["waiting",0],["new",1],["next",2]]),p.newTurn)?.id,"new");

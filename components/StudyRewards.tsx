@@ -35,16 +35,17 @@ export function StudyRewards({snapshot,busy,onActivate,onClaim,onRedeem}:Props) 
   const [legacyPending,setLegacyPending]=useState(true);
   const {rewards,streak}=snapshot;
   const vouchers=snapshot.vouchers??[], visible=vouchers.filter(v=>Boolean(v.redeemed_at)===redeemed);
-  const today=shanghaiDay(new Date(snapshot.serverNow)), yesterday=shanghaiDay(new Date(Date.parse(snapshot.serverNow)-86400000));
+  const today=shanghaiDay(new Date(snapshot.serverNow)), yesterday=new Date(Date.parse(today+"T00:00:00Z")-86400000).toISOString().slice(0,10);
   const current=streak.last_day&&streak.last_day>=yesterday?streak.current:0;
   const answers=snapshot.reviews.filter(r=>!r.undone && shanghaiDay(new Date(r.reviewed_at))===today);
   const introduced=new Set(answers.filter(r=>r.previous.state===0).map(r=>r.card_id));
   const reviewed=new Set(answers.filter(r=>r.previous.state===2&&!introduced.has(r.card_id)).map(r=>r.card_id)).size;
+  const target=snapshot.today?.workload?.rewardTarget??(snapshot.today?.review_checkin?30:snapshot.settings.reviewsPerDay);
   return <>
     <section className={styles.surface}>
       <div className={styles.rewardLead}><div><h2>连续复习</h2><p>最长连续 {streak.best} 天</p></div><div className={styles.streak}>{current}<small>天</small></div></div>
-      <p className={styles.rewardDaily}>{snapshot.today?.review_checkin?"今天已达标":"今日复习"} · <strong>{Math.min(reviewed,30)} / 30 词</strong></p>
-      <p className={styles.caption}>每天复习 30 个不同的到期旧词算一天。答完转入「正在学」也计数，额外添加的复习量可自行安排。</p>
+      <p className={styles.rewardDaily}>{snapshot.today?.review_checkin?(snapshot.rewardSyncPending?"本机已达标，待同步":"今天已达标"):"今日复习"} · <strong>{Math.min(reviewed,target)} / {target} 词</strong></p>
+      <p className={styles.caption}>{snapshot.today?.workload?.natural?"完成当天全部到期旧词即可打卡。当天为 0 个时，打开学习页即可打卡。":"清积压期间，打卡须达到设置的每日复习量。"} 同一个旧词当天计一次。</p>
     </section>
     <section className={styles.surface}><div className={styles.sectionHead}><h2>我的奖励券</h2>
       <div className={styles.segmented}><button aria-pressed={!redeemed} onClick={()=>setRedeemed(false)}>待兑换</button><button aria-pressed={redeemed} onClick={()=>setRedeemed(true)}>已兑换</button></div></div>
@@ -52,7 +53,7 @@ export function StudyRewards({snapshot,busy,onActivate,onClaim,onRedeem}:Props) 
       {!visible.length&&<p className={styles.caption}>{redeemed?"还没有兑换记录。":"获得的奖励券会保存在这里，可随时兑换。"}</p>}
     </section>
     <section className={styles.surface}><div className={styles.sectionHead}><h2>连续天数奖励</h2></div>
-      <p className={styles.caption}>{snapshot.policy.rewardsEnabled?"按北京时间连续打卡，每档首次达成时自动发券，长期有效。":"奖励发放已暂停，已获得的券仍可兑换。"}</p>
+      <p className={styles.caption}>{snapshot.policy.rewardsEnabled?"每天北京时间凌晨 1 点结算。离线达标即在本机记入连续天数并发券，联网后同步。":"奖励发放已暂停，已获得的券仍可兑换。"}</p>
       <div className={styles.milestones}>{PERSONAL_STUDY_REWARDS.map(m=>{const earned=vouchers.some(v=>v.milestone===m.days);
         return <div key={m.days} data-earned={earned}><span className={styles.milestoneIcon}><StudyIcon name={earned?"check":"gift"}/></span>
           <div><span>连续 {m.days} 天</span>{earned&&<small>已获得</small>}</div><strong>{m.label}</strong></div>;})}</div>

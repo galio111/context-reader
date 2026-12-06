@@ -8,7 +8,7 @@ export function AdminStudyPanel() {
  const fields=[["profileCost","画像生成点数"],["minimumReadingMinutes","画像最低有效阅读分钟"],["minimumLookups","画像最低不同查词数"]] as const;
  return <section className="my-6 rounded-xl border border-slate-200 p-5">
   <h3 className="text-lg font-semibold">站内复习与阅读画像</h3>
-  <p className="my-2 text-sm text-slate-600">每天复习 30 个不同的到期旧词记一次打卡。连续奖励每档发放一次，兑换由本人确认。</p>
+  <p className="my-2 text-sm text-slate-600">清积压时按设置的复习量打卡，正常模式按当天实际到期量打卡。连续奖励每档发放一次，兑换由本人确认。</p>
   {message&&<p role="status">{message}</p>}
   {policy&&<>
    <div className="my-4 flex flex-wrap gap-5"><label><input type="checkbox" checked={policy.rewardsEnabled} onChange={e=>setPolicy({...policy,rewardsEnabled:e.target.checked})}/> 开启学习奖励</label><label><input type="checkbox" checked={policy.profileEnabled} onChange={e=>setPolicy({...policy,profileEnabled:e.target.checked})}/> 开启付费画像生成</label></div>

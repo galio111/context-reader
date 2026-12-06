@@ -4,13 +4,13 @@ import {buildStudyPlan,DEFAULT_STUDY_SETTINGS,newMemory,planProgress,shanghaiDay
 import {localStudyDay,projectStudyRecord} from '../lib/studyOffline';
 import type {StudyCard,StudyDay,StudyReview,StudySnapshot} from '../types/study';
 const now=new Date('2026-10-27T08:00:00Z');
-const settings={...DEFAULT_STUDY_SETTINGS};
+const settings={...DEFAULT_STUDY_SETTINGS,reviewsPerDay:40,oldestPercent:20};
 const cards:StudyCard[]=Array.from({length:320},(_,i)=>({id:String(i).padStart(40,'0'),entry_id:String(i),mode:'basic_en_to_cn',version:1,suspended:false,anki_pending:false,created_at:'2026-09-01T00:00:00Z',memory:{...newMemory(now),state:i<310?2:0,last_review:i<310?'2026-10-01T00:00:00Z':undefined,due:'2026-10-26T00:00:00Z',stability:i+1,difficulty:5,reps:2}}));
 const plan=(ids:string[]):StudyDay=>({day:shanghaiDay(now),card_ids:ids,new_ids:cards.filter(c=>c.memory.state===0).map(c=>c.id),settings,reward_points:0,completed_at:null,new_completed:0,streak:0});
 const review=(c:StudyCard):StudyReview=>({id:c.id,card_id:c.id,answer:'remembered',rating:3,reviewed_at:now.toISOString(),active_ms:1000,undone:false,previous:c.memory,next:{...c.memory,last_review:now.toISOString(),due:'2026-11-01T00:00:00Z'}});
-test('310 due words produce 40 old words plus untouched new words without mutating memories',()=>{
+test('310 due words produce 40 old words and defers untouched new words without mutating memories',()=>{
  const before=structuredClone(cards);const ids=buildStudyPlan(cards,settings,now);
- assert.equal(ids.length,50);assert.equal(ids.filter(id=>Number(id)<310).length,40);assert.deepEqual(cards,before);
+ assert.equal(ids.length,40);assert.equal(ids.filter(id=>Number(id)<310).length,40);assert.deepEqual(cards,before);
 });
 test('all forty finished, reload and settings refresh never backfill the forty-first',()=>{
  const ids=buildStudyPlan(cards,settings,now),history=cards.filter(c=>ids.includes(c.id)&&c.memory.state!==0).map(review);
@@ -58,7 +58,7 @@ test('Shanghai midnight resets daily extra, legacy settings migrate without chan
  const s={...settings,reviewExtraDay:'2026-10-27',reviewExtraCount:10};
  assert.equal(studyReviewBudget(s,new Date('2026-10-27T15:59:59Z')),50);
  assert.equal(studyReviewBudget(s,new Date('2026-10-27T16:00:00Z')),40);
- assert.equal(budgetSettings({...settings,reviewsPerDay:200,reviewBudgetVersion:undefined}).reviewsPerDay,40);
+ assert.equal(budgetSettings({...settings,reviewsPerDay:200,workloadVersion:undefined}).reviewsPerDay,80);
  assert.equal(budgetSettings({...settings,retention:.95}).retention,.95);
 });
 test('offline replay and repeated projection retain the same finite daily plan',()=>{

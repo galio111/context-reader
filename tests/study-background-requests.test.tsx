@@ -35,7 +35,7 @@ test("an idle mounted study panel does not repeatedly start or refresh in the ba
   let clock=originalNow(), rejected=false;
   Date.now=()=>clock;
   const snapshot = (): StudySnapshot => ({ serverNow: new Date().toISOString(), settings: DEFAULT_STUDY_SETTINGS,
-    cards: [], entries: [], today: { day: shanghaiDay(new Date()), card_ids: [], new_ids: [], settings: DEFAULT_STUDY_SETTINGS, reward_points: 0, completed_at: null },
+    cards: [], entries: [], today: { day: shanghaiDay(new Date()), card_ids: [], new_ids: [], opened:true, settings: DEFAULT_STUDY_SETTINGS, reward_points: 0, completed_at: null },
     reviews: [], daily: [], policy: {}, streak: { current: 0, best: 0, last_day: null }, rewards: [], claims: [], offlinePermit: "fixture" } as unknown as StudySnapshot);
   globalThis.fetch = async (_url, init) => {
     const op = JSON.parse(String(init?.body ?? "{}" )).op ?? "GET"; calls.push(op);

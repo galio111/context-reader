@@ -23,7 +23,7 @@ test('finished budget shows completion, hides backlog, and only explicit extra a
  const {StudyPanel}=await import('../components/StudyPanel');const {render,fireEvent,waitFor,cleanup}=await import('@testing-library/react');
  const now=new Date(),day=shanghaiDay(now),ids=Array.from({length:46},(_,i)=>String(i).padStart(40,'0'));
  const cards=ids.map((id,i)=>({id,entry_id:'word'+i,mode:'basic_en_to_cn',memory:{...newMemory(now),state:i===45?0:2,last_review:i<40?now.toISOString():new Date(now.getTime()-86400000).toISOString(),due:new Date(now.getTime()+(i<40?7:-1)*86400000).toISOString()},version:1,suspended:false,anki_pending:false,created_at:now.toISOString()}));
- let seed={serverNow:now.toISOString(),settings:DEFAULT_STUDY_SETTINGS,cards,entries:cards.map(c=>({id:c.entry_id,word:c.entry_id,sourceSentence:'',anki:{cardMode:'basic_en_to_cn'}})),today:{day,card_ids:[...ids.slice(0,40),ids[45]],new_ids:[ids[45]],settings:DEFAULT_STUDY_SETTINGS,reward_points:0,completed_at:null},reviews:[],daily:[],policy:{},streak:{current:0,best:0,last_day:null},rewards:[],claims:[]} as unknown as StudySnapshot;
+ let seed={serverNow:now.toISOString(),settings:{...DEFAULT_STUDY_SETTINGS,reviewsPerDay:40},cards,entries:cards.map(c=>({id:c.entry_id,word:c.entry_id,sourceSentence:'',anki:{cardMode:'basic_en_to_cn'}})),today:{day,card_ids:[...ids.slice(0,40),ids[45]],new_ids:[ids[45]],settings:DEFAULT_STUDY_SETTINGS,reward_points:0,completed_at:null},reviews:[],daily:[],policy:{},streak:{current:0,best:0,last_day:null},rewards:[],claims:[]} as unknown as StudySnapshot;
  const originalFetch=globalThis.fetch;let settingsCalls=0;
  globalThis.fetch=async(_url,init)=>{const body=init?.body?JSON.parse(String(init.body)):null;
   if(body?.op==='present')return Response.json({token:'00000000-0000-4000-8000-000000000099'});
@@ -40,6 +40,6 @@ test('finished budget shows completion, hides backlog, and only explicit extra a
   await waitFor(()=>assert.equal(settingsCalls,1));await waitFor(()=>assert.equal(ui.queryByRole('heading',{name:'今日复习完成'}),null));
   assert.ok(await ui.findByRole('button',{name:/不记得/}));assert.equal(seed.settings.reviewExtraCount,10);
   fireEvent.click(ui.getByRole('button',{name:'设置'}));
-  assert.equal((ui.getByLabelText('每日最多复习') as HTMLInputElement).value,'40');
+  assert.equal((ui.getByLabelText('清积压时每日复习') as HTMLInputElement).value,'40');
  }finally{cleanup();globalThis.fetch=originalFetch;dom.window.close();}
 });

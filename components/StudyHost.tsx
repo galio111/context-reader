@@ -1,4 +1,5 @@
 "use client";
+import {shanghaiDay} from "@/lib/studyScheduler";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -13,7 +14,7 @@ const StudyPanel = dynamic(() => import("./StudyPanel").then(m => m.StudyPanel),
 export function StudyHost() {
   const path = usePathname();
   const router = useRouter();
-  const inStudy = path === "/study";
+  const inStudy = path === "/study" || path === "/study/offline-shell";
   const { account, loading, isOffline, localAccount, requireLocalAccount } = useAccount();
   const [open,setOpen] = useState(false), [source,setSource] = useState(false), [remind,setRemind] = useState(false);
   const [notice,setNotice] = useState("");
@@ -75,7 +76,7 @@ export function StudyHost() {
     if (!owner || isOffline || location.pathname!=="/") return;
     let cancelled=false;
     const timer=setTimeout(async()=>{
-      const key="context-reader-study-reminder:"+owner+":"+new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+      const key="context-reader-study-reminder:"+owner+":"+shanghaiDay(new Date());
       try {
         if (sessionStorage.getItem(key)) return;
         if (!getVocabularyEntries().length) return;

@@ -18,7 +18,7 @@ export interface StudySettings {
   reviewBudgetVersion?: number;
   reviewExtraDay?: string; reviewExtraCount?: number;
   learningOrder?: "review_first" | "mixed"; reviewsPerNew?: number;
-  /** Retained for old plan snapshots; new plans do not cap new words. */
+  workloadVersion?: number; naturalBelow?: number; blockNewAt?: number; oldestPercent?: number;
   newPerDay?: number; reviewsPerDay: number; retention: number;
   forgotMinutes?: number; unsureMinutes?: number;
   pausedUntil: string | null; reminders: boolean; includeAnki: boolean;
@@ -32,7 +32,11 @@ export interface StudyReviewReceipt {
   serverNow: string; card: StudyCard; review: StudyReview;
   todayStats?: StudySnapshot["daily"][number];
 }
+export interface StudyWorkload {
+  due: number; hadOverdue: boolean; natural: boolean; newLocked: boolean; rewardTarget: number;
+}
 export interface StudyDay {
+  workload?: StudyWorkload | null; opened?: boolean; checkin_protected?: boolean;
   day: string; card_ids: string[]; new_ids: string[]; settings: StudySettings;
   reward_points: number; review_checkin?: boolean; completed_at: string | null; new_completed: number; streak: number;
 }
@@ -47,7 +51,7 @@ export interface StudyPolicy {
   profileEnabled: boolean; profileCost: number; minimumReadingMinutes: number; minimumLookups: number;
 }
 export interface StudySnapshot {
-  offlinePermit?: string;
+  offlinePermit?: string; previousNatural?: boolean; checkinDays?: string[]; previousCheckin?: Pick<StudyDay,"day"|"workload"|"opened"|"checkin_protected"|"completed_at"|"review_checkin"|"streak">; rewardSyncPending?: boolean;
   ankiPendingCount?:number;
   serverNow: string; settings: StudySettings; cards: StudyCard[]; entries: VocabularyEntry[];
   today: StudyDay | null; reviews: StudyReview[];

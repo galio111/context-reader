@@ -3,7 +3,7 @@ import { accountFetch } from "@/lib/accountStore";
 import { getAuthenticatedUser } from "@/lib/userAuth";
 import { requestExternalOrigin } from "@/lib/requestSecurity";
 import { readJsonBody, RequestBodyTooLargeError } from "@/lib/limitedBody";
-import { buildStudyPlan, sanitizeStudySettings, scheduleStudy, shanghaiDay, STUDY_ALGORITHM, studyPaused, studyRating } from "@/lib/studyScheduler";
+import { sanitizeStudySettings, scheduleStudy, shanghaiDay, STUDY_ALGORITHM, studyPaused, studyRating } from "@/lib/studyScheduler";
 import { getStudyEntry, getStudyReminder, getStudyRevision, getStudySettings, getStudySnapshot, reconcileStudyCards, saveStudySettings, studyRpc } from "@/lib/studyStore";
 import { isStudyAnswer } from "@/types/study";
 import type { StudyCard, StudyDay, StudyReview, StudySnapshot } from "@/types/study";
@@ -78,17 +78,17 @@ export async function POST(request: Request) {
     if (op === "prepare") {const entries=await reconcileStudyCards(userId);return result(request, await getStudySnapshot(userId,{entries}));}
     if (op === "start" || op === "local_refresh") {
       const entries=await reconcileStudyCards(userId);
-      const seed=await getStudySnapshot(userId,{entries});
-      const now = new Date(seed.serverNow);
-      if (!studyPaused(seed.settings, now)) {
-        const ids=buildStudyPlan(seed.cards,seed.settings,now,seed.today,seed.reviews);
-        await studyRpc("start_day_budget_v6",{p_user:userId,p_ids:ids,p_settings:seed.settings,p_at:seed.serverNow});
-      }
       // Background local refreshes retain the fifteen-minute undo window.
       // Explicit completion/claims remain server-only operations.
       const recent=op==="local_refresh"?await accountFetch<Array<{id:string}>>("study_reviews?user_id=eq."+userId+"&undone=eq.false&reviewed_at=gt."+encodeURIComponent(new Date(Date.now()-15*60000).toISOString())+"&select=id&limit=1"):[];
       if(!recent.length)await studyRpc("settle_rewards",{p_user:userId});
-      return result(request, await getStudySnapshot(userId,{entries}));
+      await getStudySnapshot(userId,{entries,start:true});
+      return result(request,await getStudySnapshot(userId,{entries}));
+    }
+    if(op==="visit"){
+      const day=shanghaiDay(new Date());
+      await studyRpc("open_day_v7",{p_user:userId,p_day:day});
+      return result(request,await getStudySnapshot(userId));
     }
     if (op === "settings" || op === "pause" || op === "resume") {
       const current = await getStudySettings(userId);
@@ -135,7 +135,7 @@ export async function POST(request: Request) {
       if (!card || card.suspended) throw new StudyError("这个词条已移除。", 404, "state_changed");
       if (card.anki_pending && !(await getStudySettings(userId)).includeAnki) throw new StudyError("这个词的历史进度尚未迁移，暂不加入复习。", 409, "state_changed");
       if (op === "present") {
-        const state = await studyRpc<Record<string,unknown>>("present_day_v4", { p_user: userId, p_card: cardId, p_version: body.version });
+        const state = await studyRpc<Record<string,unknown>>("present_workload_v7", { p_user: userId, p_card: cardId, p_version: body.version });
         if (!state.token) throw new StudyError("这张卡片暂时不能作答，请刷新学习记录。", 409, "presentation_changed");
         return result(request, state);
       }

@@ -97,20 +97,22 @@ export function useStudyOffline(owner:string,network:<T>(body?:unknown)=>Promise
       return projectStudyRecord(record) as T;
     }
     if(op==="present")return {token:crypto.randomUUID()} as T;
-    if(op==="review"||op==="undo"||op==="settings"){
+    if(op==="review"||op==="undo"||op==="settings"||op==="visit"){
       const event:StudyLocalEvent={id:op==="review"?String(b!.id):crypto.randomUUID(),at:new Date(Date.now()+(record.clockOffset??0)).toISOString(),permit:record.base.offlinePermit!,
         ...(op==="review"?{kind:"review" as const,cardId:String(b!.cardId),answer:b!.answer as StudyAnswer,activeMs:Number(b!.activeMs)}:
-          op==="undo"?{kind:"undo" as const,reviewId:String(b!.id)}:{kind:"settings" as const,settings:b!.settings as StudySnapshot["settings"]})};
+          op==="visit"?{kind:"visit" as const}:op==="undo"?{kind:"undo" as const,reviewId:String(b!.id)}:{kind:"settings" as const,settings:b!.settings as StudySnapshot["settings"]})};
       record=await updateStudyLocalRecord(owner,r=>{
         if(!r)throw new Error("本机学习记录无法读取，请重新打开。");
         const view=projectStudyRecord(r);
         if(event.kind==="undo"&&!canUndoStudy(view,event.reviewId,new Date(event.at)))throw new Error("这次作答已无法撤回。");
         if(event.kind==="review"&&!view.cards.some(c=>c.id===event.cardId&&!c.suspended))throw new Error("这个词已移除。");
+        if(event.kind==="review"&&!r.events.some(e=>e.id===event.id)&&!r.base.reviews.some(e=>e.id===event.id)&&!view.today?.card_ids.includes(event.cardId))throw new Error("这个词不在今天的学习安排里。");
         const next={...r,events:r.events.some(e=>e.id===event.id)||r.base.reviews.some(e=>e.id===event.id)?r.events:[...r.events,event]};
         projectStudyRecord(next);return next;
       });
       current.current=record;
       const snapshot=projectStudyRecord(record!);
+      if(alive.current)callbacks.current.accept(snapshot);
       // The local durable acknowledgement is distinct from server credit.
       void drainRef.current();
       return (op==="review"?{saved:true,id:event.id,receipt:localReceipt(snapshot,event.id)}:snapshot) as T;
