@@ -5,6 +5,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { getSavedArticles, saveArticle } from "../lib/articles";
 import { writeStoredArticles } from "../lib/articleStorage";
 import { initializeLearningStorage, getLearningStorage, flushLearningStorage } from "../lib/learningStorage";
+import { attachBookPopupLayout } from "../components/books/bookPopupLayout";
 import { trackBookWheel } from "../components/books/bookWheel";
 import { bookChapters, locateBookAnchor } from "../lib/bookPages";
 import { preserveDocumentArticlePayload } from "../lib/documentArticleSync";
@@ -91,4 +92,45 @@ test("one horizontal wheel gesture turns once while vertical scroll, zoom and se
   assert.equal(move(800, 1, 0, { deltaMode: 2, ctrlKey: true }), "native");
   assert.equal(move(820, 100, 0, { buttons: 1 }), "native");
   assert.equal(move(850, 1, 0, { deltaMode: 2 }), "next");
+});
+
+test("reopening a book lookup restores dragged and resized bounds even before the resize observer fires", () => {
+  const dom = new JSDOM("", { url: "https://context-reader.com" });
+  const view = dom.window;
+  Object.defineProperty(view, "ResizeObserver", { value: class { observe() {} disconnect() {} } });
+  function createBox() {
+    const box = view.document.createElement("section");
+    const header = view.document.createElement("header");
+    header.setPointerCapture = () => {};
+    box.append(header);
+    view.document.body.append(box);
+    Object.defineProperties(box, {
+      offsetWidth: { get: () => Math.min(parseFloat(box.style.width) || 420, view.innerWidth - 16) },
+      offsetHeight: { get: () => Math.min(parseFloat(box.style.height) || 520, view.innerHeight - 16) },
+    });
+    return { box, header };
+  }
+  try {
+    const selection = { left: 0, right: 45, top: 10, bottom: 30 };
+    const { box, header } = createBox();
+    const close = attachBookPopupLayout(box, selection);
+    for (const [type, x, y] of [["pointerdown", 10, 10], ["pointermove", 490, 210]] as const) {
+      header.dispatchEvent(Object.assign(new view.MouseEvent(type, { clientX: x, clientY: y }), { pointerId: 1, isPrimary: true }));
+    }
+    box.style.width = "470px";
+    box.style.height = "325px";
+    close();
+    box.remove();
+    const { box: next } = createBox();
+    const done = attachBookPopupLayout(next, { ...selection, left: 710, top: 500 });
+    const bounds = () => [next.style.left, next.style.top, next.style.width, next.style.height];
+    assert.deepEqual(bounds(), ["480px", "200px", "470px", "325px"]);
+    Object.defineProperty(view, "innerWidth", { configurable: true, value: 370 });
+    view.dispatchEvent(new view.Event("resize"));
+    assert.equal(next.style.left, "8px");
+    Object.defineProperty(view, "innerWidth", { configurable: true, value: 1024 });
+    view.dispatchEvent(new view.Event("resize"));
+    assert.deepEqual(bounds(), ["480px", "200px", "470px", "325px"]);
+    done();
+  } finally { view.close(); }
 });

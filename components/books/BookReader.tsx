@@ -1,21 +1,19 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { extractSelection, type BrowserSelection } from "@/chrome-extension/src/context.mjs";
 import { bookChapters } from "@/lib/bookPages";
 import { useBookProgress } from "./useBookProgress";
 import type { ImportedArticle } from "@/types/article";
 import type { ReaderViewportAnchor } from "@/types/reader";
+import { attachBookPopupLayout } from "./bookPopupLayout";
 import { trackBookWheel } from "./bookWheel";
 import styles from "./BookReader.module.css";
 
 const transparencyKey = "context-reader:book-popup-transparency:v1";
 const maxTransparency = 80;
 const BookLookup = dynamic(() => import("./BookLookup"));
-type Position = { left: number; top: number };
-const clamp = (value: number, size: number, viewport: number) => Math.max(8, Math.min(value, viewport - size - 8));
-
 interface Props {
   book: ImportedArticle;
   articleId: string | null;
@@ -45,14 +43,16 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
     setTransparency(value);
     try { localStorage.setItem(transparencyKey, String(value)); } catch { /* Session-only preference. */ }
   };
-  const [position, setPosition] = useState<Position>({ left: 8, top: 8 });
   const serial = useRef(0);
   const pageAreaRef = useRef<HTMLDivElement>(null);
   const wheelGesture = useMemo(trackBookWheel, []);
   const boxRef = useRef<HTMLElement>(null);
-  const drag = useRef<Position | null>(null);
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastRange = useRef<Range | null>(null);
+
+  useLayoutEffect(() => {
+    if (lookup && boxRef.current) return attachBookPopupLayout(boxRef.current, lookup.selected.rect);
+  }, [lookup]);
 
   const turn = useCallback((next: number) => {
     if (next < 0 || next >= chapters.length || next === number) return;
@@ -90,12 +90,6 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
       const selected = extractSelection(document);
       if (!selected) return;
       lastRange.current = selection.getRangeAt(0).cloneRange();
-      if (!pinned) {
-        const width = boxRef.current?.offsetWidth || Math.min(420, innerWidth - 16);
-        const height = boxRef.current?.offsetHeight || Math.min(520, innerHeight * 0.65);
-        setPosition({ left: clamp(selected.rect.left, width, innerWidth),
-          top: clamp(selected.rect.bottom + 8 + height <= innerHeight ? selected.rect.bottom + 8 : selected.rect.top - height - 8, height, innerHeight) });
-      }
       setLookup({ selected, serial: ++serial.current });
     };
     const schedule = (delay: number) => { clearTimeout(pending.current); pending.current = setTimeout(select, delay); };
@@ -116,14 +110,13 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
           (e.target as HTMLElement).closest("input,select,textarea,[contenteditable=true]") || !document.getSelection()?.isCollapsed) return;
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); turn(number + (e.key === "ArrowLeft" ? -1 : 1)); }
     };
-    const resize = () => { const box = boxRef.current; if (box) setPosition(p => ({ left: clamp(p.left, box.offsetWidth, innerWidth), top: clamp(p.top, box.offsetHeight, innerHeight) })); };
     document.addEventListener("pointerdown", pointerDown, true); document.addEventListener("pointerup", pointerUp);
     document.addEventListener("selectionchange", selectionChange); document.addEventListener("keyup", keyUp);
-    document.addEventListener("keydown", keyDown); window.addEventListener("resize", resize);
+    document.addEventListener("keydown", keyDown);
     return () => {
       clearTimeout(pending.current); document.removeEventListener("pointerdown", pointerDown, true); document.removeEventListener("pointerup", pointerUp);
       document.removeEventListener("selectionchange", selectionChange); document.removeEventListener("keyup", keyUp);
-      document.removeEventListener("keydown", keyDown); window.removeEventListener("resize", resize);
+      document.removeEventListener("keydown", keyDown);
     };
   }, [pinned, number, turn, textRef]);
 
@@ -151,15 +144,8 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
     </div>
     {lookup && <section role="dialog" aria-label="Context Reader 划词解释" ref={boxRef} className={styles.popup}
       data-translucent={transparency > 0 || undefined}
-      style={{ ...position, backgroundColor: `color-mix(in srgb, var(--paper) ${100 - transparency}%, transparent)` }}>
-      <header className={styles.popupHeader} onPointerDown={e => {
-        if ((e.target as HTMLElement).closest("button,label,input") || !boxRef.current) return;
-        drag.current = { left: e.clientX - boxRef.current.offsetLeft, top: e.clientY - boxRef.current.offsetTop };
-        e.currentTarget.setPointerCapture(e.pointerId);
-      }} onPointerMove={e => {
-        if (drag.current && boxRef.current) setPosition({ left: clamp(e.clientX - drag.current.left, boxRef.current.offsetWidth, innerWidth),
-          top: clamp(e.clientY - drag.current.top, boxRef.current.offsetHeight, innerHeight) });
-      }} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+      style={{ backgroundColor: `color-mix(in srgb, var(--paper) ${100 - transparency}%, transparent)` }}>
+      <header className={styles.popupHeader}>
         <span className={styles.popupTitle}>Context Reader</span>
         <label className={styles.transparency}>
           <span>透明度</span>
