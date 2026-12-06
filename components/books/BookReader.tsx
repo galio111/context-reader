@@ -8,8 +8,11 @@ import { getLearningStorage } from "@/lib/learningStorage";
 import { updateArticleReadingState } from "@/lib/readingState";
 import type { ImportedArticle } from "@/types/article";
 import type { ReaderViewportAnchor } from "@/types/reader";
+import { trackBookWheel } from "./bookWheel";
 import styles from "./BookReader.module.css";
 
+const transparencyKey = "context-reader:book-popup-transparency:v1";
+const maxTransparency = 80;
 const BookLookup = dynamic(() => import("./BookLookup"));
 type Position = { left: number; top: number };
 const clamp = (value: number, size: number, viewport: number) => Math.max(8, Math.min(value, viewport - size - 8));
@@ -31,8 +34,21 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
   const page = pages[number];
   const [lookup, setLookup] = useState<{ selected: BrowserSelection; serial: number } | null>(null);
   const [pinned, setPinned] = useState(false);
+  const [transparency, setTransparency] = useState(0);
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem(transparencyKey));
+      if (Number.isFinite(saved)) setTransparency(Math.max(0, Math.min(maxTransparency, saved)));
+    } catch { /* Appearance controls still work without local storage. */ }
+  }, []);
+  const changeTransparency = (value: number) => {
+    setTransparency(value);
+    try { localStorage.setItem(transparencyKey, String(value)); } catch { /* Session-only preference. */ }
+  };
   const [position, setPosition] = useState<Position>({ left: 8, top: 8 });
   const serial = useRef(0);
+  const pageAreaRef = useRef<HTMLDivElement>(null);
+  const wheelGesture = useMemo(trackBookWheel, []);
   const textRef = useRef<HTMLElement>(null);
   const boxRef = useRef<HTMLElement>(null);
   const drag = useRef<Position | null>(null);
@@ -53,6 +69,21 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
     if (articleId && getLearningStorage().getItem("context-reader:local-account-owner:v1") === owner)
       updateArticleReadingState(articleId, { readingProgress: anchor });
   }, [articleId, owner, pages, number, onPosition, pinned]);
+
+  useEffect(() => {
+    const area = pageAreaRef.current;
+    if (!area) return;
+    const onWheel = (event: WheelEvent) => {
+      const action = wheelGesture(event, area.clientWidth);
+      if (action === "native") return;
+      // Consume the momentum tail too, including at the first and last page.
+      if (event.cancelable) event.preventDefault();
+      if (action === "next") turn(number + 1);
+      if (action === "previous") turn(number - 1);
+    };
+    area.addEventListener("wheel", onWheel, { passive: false });
+    return () => area.removeEventListener("wheel", onWheel);
+  }, [number, turn, wheelGesture]);
 
   useEffect(() => {
     const select = () => {
@@ -109,26 +140,40 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
         onChange={e => turn(Number(e.target.value))}>{chapters.map(c => <option key={c.page} value={c.page}>{c.name || "正文"}</option>)}</select>}
     </header>
     <div className={styles.paper}>
-      <article lang="en" ref={textRef} className={styles.text} aria-label="书籍正文">
-        {page?.chapter && <h1>{page.chapter}</h1>}
-        {page?.paragraphs.map((p, i) => <p key={i}>{p}{"\n"}</p>)}
-      </article>
+      <div className={styles.pageArea} ref={pageAreaRef}>
+        <button type="button" className={styles.leftEdge} aria-label="点击左侧翻到上一页" disabled={number === 0}
+          onClick={() => turn(number - 1)}><span aria-hidden="true">‹</span></button>
+        <article lang="en" ref={textRef} className={styles.text} aria-label="书籍正文">
+          {page?.chapter && <h1>{page.chapter}</h1>}
+          {page?.paragraphs.map((p, i) => <p key={i}>{p}{"\n"}</p>)}
+        </article>
+        <button type="button" className={styles.rightEdge} aria-label="点击右侧翻到下一页" disabled={number === pages.length - 1}
+          onClick={() => turn(number + 1)}><span aria-hidden="true">›</span></button>
+      </div>
       <nav className={styles.pager} aria-label="书籍翻页">
         <button disabled={number <= 0} onClick={() => turn(number - 1)}>‹ 上一页</button>
         <span aria-live="polite">{number + 1} / {pages.length}</span>
         <button disabled={number >= pages.length - 1} onClick={() => turn(number + 1)}>下一页 ›</button>
       </nav>
     </div>
-    {lookup && <section role="dialog" aria-label="Context Reader 划词解释" ref={boxRef} className={styles.popup} style={position}>
+    {lookup && <section role="dialog" aria-label="Context Reader 划词解释" ref={boxRef} className={styles.popup}
+      data-translucent={transparency > 0 || undefined}
+      style={{ ...position, backgroundColor: `color-mix(in srgb, var(--paper) ${100 - transparency}%, transparent)` }}>
       <header className={styles.popupHeader} onPointerDown={e => {
-        if ((e.target as HTMLElement).closest("button") || !boxRef.current) return;
+        if ((e.target as HTMLElement).closest("button,label,input") || !boxRef.current) return;
         drag.current = { left: e.clientX - boxRef.current.offsetLeft, top: e.clientY - boxRef.current.offsetTop };
         e.currentTarget.setPointerCapture(e.pointerId);
       }} onPointerMove={e => {
         if (drag.current && boxRef.current) setPosition({ left: clamp(e.clientX - drag.current.left, boxRef.current.offsetWidth, innerWidth),
           top: clamp(e.clientY - drag.current.top, boxRef.current.offsetHeight, innerHeight) });
       }} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
-        <span>Context Reader</span>
+        <span className={styles.popupTitle}>Context Reader</span>
+        <label className={styles.transparency}>
+          <span>透明度</span>
+          <input type="range" min="0" max={maxTransparency} step="5" value={transparency}
+            aria-label="浮窗背景透明度" aria-valuetext={transparency + "%"} onChange={e => changeTransparency(e.target.valueAsNumber)} />
+          <output aria-hidden="true">{transparency}%</output>
+        </label>
         <button type="button" aria-pressed={pinned} title={pinned ? "取消固定弹窗位置" : "固定弹窗位置"} aria-label={pinned ? "取消固定弹窗位置" : "固定弹窗位置"} onClick={() => setPinned(v => !v)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3 21 8 17 9 15 15 9 9 15 7Z M9 9 6 12 12 18 15 15 M9 15 3 21" /></svg>
         </button><button type="button" aria-label="关闭解释" onClick={() => { setLookup(null); lastRange.current = null; }}>×</button>

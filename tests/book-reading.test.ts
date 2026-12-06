@@ -5,6 +5,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { getSavedArticles, saveArticle } from "../lib/articles";
 import { writeStoredArticles } from "../lib/articleStorage";
 import { initializeLearningStorage, getLearningStorage, flushLearningStorage } from "../lib/learningStorage";
+import { trackBookWheel } from "../components/books/bookWheel";
 import { paginateBook } from "../lib/bookPages";
 import { preserveDocumentArticlePayload } from "../lib/documentArticleSync";
 import type { ImportedArticleBlock } from "../types/article";
@@ -52,4 +53,21 @@ test("an older tab can drop the local book flag without losing book mode on reop
     globalThis.CustomEvent = originalEvent;
     dom.window.close();
   }
+});
+
+test("one horizontal wheel gesture turns once while vertical scroll, zoom and selection stay native", () => {
+  const wheel = trackBookWheel();
+  const sample = { deltaMode: 0, buttons: 0, ctrlKey: false, altKey: false, metaKey: false };
+  const move = (timeStamp: number, deltaX: number, deltaY: number, overrides = {}) =>
+    wheel({ ...sample, timeStamp, deltaX, deltaY, ...overrides }, 700);
+  assert.equal(move(0, 10, 1), "consume");
+  assert.equal(move(16, 38, 3), "next");
+  assert.equal(move(32, 75, 1), "consume");
+  assert.equal(move(70, 6, 1), "consume");
+  assert.equal(move(300, -3, 0, { deltaMode: 1 }), "previous");
+  assert.equal(move(550, 1, 70), "native");
+  assert.equal(move(580, 85, 0), "native");
+  assert.equal(move(800, 1, 0, { deltaMode: 2, ctrlKey: true }), "native");
+  assert.equal(move(820, 100, 0, { buttons: 1 }), "native");
+  assert.equal(move(850, 1, 0, { deltaMode: 2 }), "next");
 });
