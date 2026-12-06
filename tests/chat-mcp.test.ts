@@ -27,6 +27,8 @@ test("ChatGPT uses separate owner consent, PKCE, expiring rotating grants and re
   t.mock.method(globalThis,"fetch",async(input:RequestInfo|URL,init?:RequestInit)=>{
     const url=new URL(String(input));
     if(url.pathname.endsWith("personal_todo_owner_active"))return Response.json(active);
+    if(url.pathname.endsWith("/personal_watch_days")) return Response.json([{day:"2026-01-02",metrics:{DeepSleep:3600,REMSleep:0,sleepScore:85}}]);
+    if(["personal_sleep","personal_sleep_totals","personal_watch_activities","personal_sleep_connections"].some(table=>url.pathname.endsWith("/"+table))) return Response.json([]);
     assert.ok(url.pathname.endsWith("personal_chat_mcp_grants"));
     const body=init?.body?JSON.parse(String(init.body)):null;
     if(init?.method==="POST"){row=body;return new Response(null,{status:204});}
@@ -51,6 +53,16 @@ test("ChatGPT uses separate owner consent, PKCE, expiring rotating grants and re
   assert.equal((await (await call("tools/list")).json()).result.tools[0].annotations.readOnlyHint,true);
   const unauth=await call("tools/call",{name:"read_personal_context",arguments:{section:"health_day"}});
   assert.equal(unauth.status,401);assert.match(unauth.headers.get("WWW-Authenticate")||"",/oauth-protected-resource/);
+  const daily = await POST(new Request(resource,{method:"POST",headers:{Authorization:"Bearer "+rotated.access_token},
+    body:JSON.stringify({jsonrpc:"2.0",id:2,method:"tools/call",params:{name:"read_personal_context",arguments:{section:"health_day",day:"2026-01-02"}}})}));
+  const {result} = await daily.json();
+  assert.equal(result.structuredContent.sleep,null);
+  const {measurementSummary} = JSON.parse(result.content[0].text);
+  assert.equal(measurementSummary,result.structuredContent.measurementSummary);
+  assert.match(measurementSummary,/深睡 60 分钟/);
+  assert.match(measurementSummary,/快速眼动睡眠 0 分钟/);
+  assert.match(measurementSummary,/睡眠评分 85 分/);
+  assert.doesNotMatch(measurementSummary,/浅睡/);
   active=false;assert.equal(await readChatGrant("Bearer "+rotated.access_token),null);
   active=true;await revokeChat("fixture");assert.equal(await readChatGrant("Bearer "+rotated.access_token),null);
   assert.equal(personalRoute("/chat-connect/approve","POST"),"owner");assert.equal(personalRoute("/chat-connect/revoke","POST"),"owner");

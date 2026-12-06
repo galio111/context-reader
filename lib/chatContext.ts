@@ -23,7 +23,10 @@ export async function chatContext(owner:string,allowed:Category[],args:Record<st
     const nights=recentSleep(owner,1,shiftWatchDay(day,1),day);
     const [series,sleep,status]=await Promise.all([readHealthSeries(owner,day,1,{sleep:true,health:true},nights),nights,sleepConnectionStatus(owner)]);
     const measurements=Object.entries(series.days[0].metrics).map(([key,value])=>({...metricInfo(key),value}));
-    return {...meta,day,measurements,sleep:sleep[0]??null,recordedWorkouts:series.workouts,lastSourceCheck:status,source:"Intervals.icu / 本人睡眠记录；缺测值省略",url:"https://context-reader.com/health?day="+day};
+    const measurementSummary = measurements.length
+      ? measurements.map(({label, value, unit}) => `${label} ${value} ${unit}`.trim()).join("；")
+      : "当天暂无已同步的测量值。";
+    return {...meta,day,measurementSummary,measurements,sleep:sleep[0]??null,recordedWorkouts:series.workouts,lastSourceCheck:status,source:"Intervals.icu / 本人睡眠记录；缺测值省略",url:"https://context-reader.com/health?day="+day};
   }
   if(section==="health_7_days"||section==="health_30_days"){
     const end=args.day?new Date(day+"T12:00:00+08:00"):now;
