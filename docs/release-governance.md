@@ -2,6 +2,12 @@
 
 ## Current production release
 
+正式版本 `20261206T105958`，父版本 `20261206T101752`，应用源码 `1bb3909bf7ed3ab7904080494cbee4d552542a88`。已核对公网版本和 mainland_internal。远程 MCP 的 OAuth 发现、初始化和只读工具列表均通过，匿名读取健康记录返回 401。ChatGPT 客户端已完成动态注册与授权码交换。个人站的授权按资料类别限制，站主可在数据连接页撤销。
+
+生产阅读器的句内解释、句译、全文翻译和独立词典均通过已登录浏览器验收，服务端三条推理路由均成功使用 deepseek-flash。候选版本通过合成数据 OAuth 流程、越权拒绝、手机及桌面授权页、生产构建和架构回归。[架构 CI](https://github.com/galio111/context-reader/actions/runs/47600541311)
+
+## Previous daily health release
+
 正式版本 `20261206T101752`，父版本 `20261206T092954`，应用源码 `78a96ac2501cf37b2603d0cd67eb931b02be479f`。主域名核对了版本和 mainland_internal。已登录浏览器从健康首页切换醒来日期，确认当晚评分、各分期、静息心率及步数随日期显示。访客日期页返回登录跳转，未登录的 Dot 摘要请求返回 401。正式站阅读器语境解释与句译、独立词典及全文翻译均成功使用 deepseek-flash。
 
 桌面与 390 像素手机宽度验证日夜两套界面、零值、缺测、历史日期、返回、睡眠日志入口、次级趋势与 Dot 权限。架构与关键回归、提供方降级单次计费、发布合同及生产构建均通过。[候选 CI](https://github.com/galio111/context-reader/actions/runs/47597473649)
