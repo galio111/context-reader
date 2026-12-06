@@ -36,7 +36,7 @@ export function normalizeImportedArticleStructure(
 ): ImportedArticle {
   // Document block IDs encode page ownership. Repeated labels and footnotes are
   // genuine source content, not duplicated website chrome.
-  if (normalizeDocumentSource(article.document)) return article;
+  if (article.book || normalizeDocumentSource(article.document)) return article;
   const title = article.title.trim();
   const hasHeading = article.blocks.some((block) => block.type === "heading");
   const withoutRepeatedTitle: ImportedArticleBlock[] = [];

@@ -110,7 +110,7 @@ export function mergeDuplicateSavedArticles(source: SavedArticle[]): {
   const articles = Array.from(groups.values()).map((group) => {
     const original = canonicalOriginal(group);
     const richest = [...group].sort((left, right) => articleRichness(right) - articleRichness(left))[0];
-    const documentArticle = group.find(article => normalizeDocumentSource(article.importedArticle?.document));
+    const documentArticle = group.find(article => article.importedArticle?.book || normalizeDocumentSource(article.importedArticle?.document));
     const canonicalId = original?.id || baseArticleId(group[0].id);
     const canonicalTitle = cleanArticleTitle(original?.title || richest.title) || cleanArticleTitle(richest.title);
     const createdAt = earliestDate(group.map((article) => article.createdAt)) || richest.createdAt;

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { WordContext } from '@/types/reader';
 
 type Turn = { question: string; answer: string; sources: { title: string; url: string }[]; searchNotice: string };
-export function ExtensionQuestion({ context }: { context: WordContext }) {
+export function ExtensionQuestion({ context, webSearch = true }: { context: WordContext; webSearch?: boolean }) {
   const [question, setQuestion] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,7 @@ export function ExtensionQuestion({ context }: { context: WordContext }) {
   }
   return <section className="extension-question" aria-label="AI 问答">
     <h2>AI 问答</h2>
-    <p>结合选区与上下文回答；人物、事件等问题会联网查证。</p>
+    <p>{webSearch ? "结合选区与上下文回答；人物、事件等问题会联网查证。" : "结合所选原文与上下文回答。"}</p>
     {turns.map((turn, index) => <article key={index}>
       <h3>{turn.question}</h3><p className="question-answer">{turn.answer}</p>
       {turn.searchNotice && <p className="search-notice">{turn.searchNotice}</p>}

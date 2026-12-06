@@ -46,7 +46,7 @@ test("server protects only the owner document and retains CAS versions and tombs
     const input = [{ kind: "article" as const, objectKey: original.id, payload: { ...original, importedArticle: undefined }, clientUpdatedAt: original.updatedAt, serverVersion: 7 }];
     const result = await writeSyncObjects("owner-one", input);
     assert.equal(new URL(calls[0].url).searchParams.get("user_id"), "eq.owner-one");
-    assert.equal(new URL(calls[0].url).searchParams.get("payload->importedArticle->document"), "not.is.null");
+    assert.equal(new URL(calls[0].url).searchParams.get("or"), "(payload->importedArticle->document.not.is.null,payload->importedArticle->>book.eq.true)");
     assert.equal(calls[1].body.p_objects[0].serverVersion, 7);
     assert.deepEqual(calls[1].body.p_objects[0].payload.importedArticle, importedArticle);
     assert.equal(result[0].accepted, false, "a concurrent CAS rejection stays rejected");

@@ -277,6 +277,7 @@ function normalizeImportedArticle(value: unknown, body: string): ImportedArticle
   }
 
   return normalizeImportedArticleStructure({
+    ...(importedArticle.book === true ? { book: true as const } : {}),
     title: typeof importedArticle.title === "string" && importedArticle.title.trim()
       ? decodeBrowserHtmlEntities(importedArticle.title.trim())
       : titleFromArticle(body),
@@ -448,7 +449,7 @@ export function saveArticle(article: string, summary = "", importedArticle?: Imp
   const nextArticles = [
     {
       id: `article-${Date.now()}`,
-      title: normalizedImportedArticle?.document ? normalizedImportedArticle.title : titleFromArticle(body),
+      title: normalizedImportedArticle?.document || normalizedImportedArticle?.book ? normalizedImportedArticle.title : titleFromArticle(body),
       summary,
       body,
       ...(normalizedImportedArticle ? { importedArticle: normalizedImportedArticle } : {}),

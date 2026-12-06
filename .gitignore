@@ -32,3 +32,4 @@ ops/mainland/.env.runtime
 
 /public/document-runtime/
 /tmp-document-audit.json
+/public/book-runtime/

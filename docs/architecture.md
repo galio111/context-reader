@@ -595,3 +595,7 @@ Middleware keeps body/origin checks ahead of its exact reading method/path allow
 ## PDF / Word pen colors
 
 The local v1 pen mark optionally stores red/blue/yellow; absent color means legacy red. The toolbar uses labeled color buttons shared by PDF and Word; selecting a color enables the pen without recoloring existing strokes. Paint keeps stroke order across colors and unions only consecutive same-color groups on the original native PDF baselines. Undo retains original per-stroke records, and no document/cache/publishing protocol changes. See [status and tests](document-pen-colors-20261115.md).
+
+## 私人书籍阅读
+
+英语阅读用已保存文章的 `importedArticle.book` 标识书籍。书窗只挂载当前页，翻页进度单独写入已有的 reading_state，刷新快照只保存文章 ID。划词使用扩展的原生选区解析和结果组件，书窗通过网站会话请求语境解释、独立词典、选区翻译和收藏。浮窗样式隔离在 Shadow DOM 中。

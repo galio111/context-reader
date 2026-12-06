@@ -73,6 +73,7 @@ export interface ImportedDocumentSource {
 }
 
 export interface ImportedArticle {
+  book?: true;
   document?: ImportedDocumentSource;
   title: string;
   url: string;

@@ -22,6 +22,7 @@ export function cleanDocumentArticlePayload(value: unknown): unknown {
  * source, page IDs and text must not disappear during a metadata/progress save. */
 export function preserveDocumentArticlePayload(incoming: unknown, stored: unknown): unknown {
   const current = record(stored), imported = record(current?.importedArticle), next = record(incoming);
-  if (!next || !normalizeDocumentSource(imported?.document)) return incoming;
-  return { ...next, body: current!.body, importedArticle: imported };
+  if (!next || (!normalizeDocumentSource(imported?.document) && imported?.book !== true)) return incoming;
+  const keepBookMode = imported?.book === true || record(next.importedArticle)?.book === true;
+  return { ...next, body: current!.body, importedArticle: keepBookMode ? { ...imported, book: true } : imported };
 }

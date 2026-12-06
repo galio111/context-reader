@@ -165,7 +165,7 @@ interface HomeRedesignProps {
   onArticleUrlChange: (value: string) => void;
   onStartReading: () => Promise<void> | void;
   onImportUrl: () => Promise<void> | void;
-  onImportDocument: (file: File, progress: (message: string) => void) => Promise<void>;
+  onImportDocument: (file: File, progress: (message: string) => void, asBook: boolean) => Promise<void>;
   onOpenDemoArticle: (article: ImportedArticle) => void;
   onOpenSavedArticle: (article: SavedArticle) => void;
   onOpenTemporaryReading: (article: TemporaryReading) => void;
@@ -271,13 +271,14 @@ export function HomeRedesign(props: HomeRedesignProps) {
   const [dictionaryClosing, setDictionaryClosing] = useState(false);
   const [inputMode, setInputMode] = useState<InputMode>("paste");
   const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [asBook, setAsBook] = useState(false);
   const [documentBusy, setDocumentBusy] = useState(false);
   const [documentStatus, setDocumentStatus] = useState("");
   const [documentError, setDocumentError] = useState("");
   async function importDocument() {
     if (!documentFile || documentBusy) return;
     setDocumentBusy(true); setDocumentError(""); setDocumentStatus("正在读取文档…");
-    try { await props.onImportDocument(documentFile, setDocumentStatus); }
+    try { await props.onImportDocument(documentFile, setDocumentStatus, asBook); }
     catch (error) { setDocumentError(error instanceof Error && /[\u3400-\u9fff]/.test(error.message) ? error.message : "文档导入未完成，请检查文件和网络后重试。"); }
     finally { setDocumentBusy(false); setDocumentStatus(""); }
   }
@@ -1075,7 +1076,8 @@ export function HomeRedesign(props: HomeRedesignProps) {
             <div className={styles.documentField}>
               <label htmlFor={compact ? "member-document" : "article-document"}>选择 PDF 或 Word 文档</label>
               <input id={compact ? "member-document" : "article-document"} type="file" accept=".pdf,.docx" disabled={documentBusy} onChange={event => { setDocumentFile(event.target.files?.[0] ?? null); setDocumentError(""); }} />
-              <p>文字型 PDF、Word .docx，最大 50MB。导入后保留原文排版并保存到我的文章。</p>
+              <label className={styles.bookOption}><input type="checkbox" checked={asBook} disabled={documentBusy} onChange={event => setAsBook(event.target.checked)} />按书籍翻页阅读</label>
+              <p>文字型 PDF、Word .docx，最大 50MB。{asBook ? "正文分页后保存到我的文章。" : "导入后保留原文排版并保存到我的文章。"}</p>
             </div>
           ) : inputMode === "paste" ? (
             <ClearableField value={props.article} onClear={() => props.onArticleChange("")} label="清空粘贴文章" multiline>
