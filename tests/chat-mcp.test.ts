@@ -81,3 +81,19 @@ test("stateless ChatGPT discovery and calls share the negotiated result format",
   assert.equal(newer.status, 400);
   assert.equal((await newer.json()).error.code, -32022);
 });
+
+test("ChatGPT can load the public result template without exposing personal records", async () => {
+  const rpc = async (method: string, params: object = {}) => (await POST(new Request(resource, {
+    method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 5, method, params })
+  }))).json();
+  const tools = (await rpc("tools/list")).result.tools;
+  const template = (await rpc("resources/list")).result.resources[0];
+  assert.equal(tools[0]._meta.ui.resourceUri, template.uri);
+  assert.equal(tools[0]._meta["openai/outputTemplate"], template.uri);
+  const [content] = (await rpc("resources/read", { uri: template.uri })).result.contents;
+  assert.equal(content.mimeType, "text/html;profile=mcp-app");
+  assert.deepEqual(content._meta.ui.csp.connectDomains, []);
+  assert.match(content.text, /ui\/notifications\/tool-result/);
+  assert.match(content.text, /textContent/);
+  assert.equal((await rpc("resources/read", { uri: "private://journal" })).error.code, -32002);
+});

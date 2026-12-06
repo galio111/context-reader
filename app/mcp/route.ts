@@ -1,5 +1,6 @@
 import { chatContext, sections } from "@/lib/chatContext";
 import { privateHeaders, protectedMetadata, readChatGrant, issuer } from "@/lib/chatOAuth";
+import { cardHtml, cardMetadata, cardResource, cardUri } from "@/lib/chatResultCard";
 import { readJsonBody } from "@/lib/limitedBody";
 
 export const dynamic = "force-dynamic";
@@ -7,8 +8,8 @@ export const dynamic = "force-dynamic";
 const currentVersion = "2026-07-28";
 const handshakeVersions = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const supportedVersions = [currentVersion, ...handshakeVersions];
-const serverInfo = { name: "context-reader", version: "1.1.0" };
-const capabilities = { tools: {} };
+const serverInfo = { name: "context-reader", version: "1.2.0" };
+const capabilities = { tools: {}, resources: {} };
 const instructions = "Use read_personal_context for current personal records when relevant. Cite the record date and source URL.";
 const scopes = ["context.read", "offline_access"];
 const securitySchemes = [{ type: "oauth2", scopes }];
@@ -38,13 +39,14 @@ const tool = {
   },
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   securitySchemes,
-  _meta: { securitySchemes },
+  _meta: { securitySchemes, ui: { resourceUri: cardUri }, "openai/outputTemplate": cardUri },
 };
 
 type RequestParams = {
   protocolVersion?: string;
   _meta?: Record<string, unknown>;
   name?: string;
+  uri?: string;
   arguments?: Record<string, unknown>;
 };
 
@@ -81,7 +83,8 @@ export async function POST(req: Request) {
   }
   if (modern && (version !== currentVersion || metaVersion !== version ||
       req.headers.get("Mcp-Method") !== method ||
-      (method === "tools/call" && !matchesName(req.headers.get("Mcp-Name"), params.name)))) {
+      (method === "tools/call" && !matchesName(req.headers.get("Mcp-Name"), params.name)) ||
+      (method === "resources/read" && !matchesName(req.headers.get("Mcp-Name"), params.uri)))) {
     return error(-32020, "MCP metadata headers must match the request", 400);
   }
   if (body.id === undefined && method.startsWith("notifications/")) {
@@ -101,6 +104,14 @@ export async function POST(req: Request) {
         capabilities, serverInfo, instructions });
     case "ping":
       return complete({});
+    case "resources/list":
+      return complete({ resources: [cardResource], ...discoveryCache });
+    case "resources/templates/list":
+      return complete({ resourceTemplates: [], ...discoveryCache });
+    case "resources/read":
+      if (params.uri !== cardUri) return error(-32002, "Unknown resource", 404);
+      return complete({ contents: [{ uri: cardUri, mimeType: cardResource.mimeType, text: cardHtml, _meta: cardMetadata }],
+        ...discoveryCache });
     case "tools/list":
       return complete({ tools: [tool], ...discoveryCache });
     case "tools/call":
