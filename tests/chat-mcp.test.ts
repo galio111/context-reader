@@ -56,3 +56,28 @@ test("ChatGPT uses separate owner consent, PKCE, expiring rotating grants and re
   assert.equal(personalRoute("/chat-connect/approve","POST"),"owner");assert.equal(personalRoute("/chat-connect/revoke","POST"),"owner");
   assert.equal(safeReturnPath("/chat-connect/authorize?state=x"),"/chat-connect/authorize?state=x");
 });
+
+test("stateless ChatGPT discovery and calls share the negotiated result format", async () => {
+  const version = "2026-07-28";
+  const meta = { "io.modelcontextprotocol/protocolVersion": version,
+    "io.modelcontextprotocol/clientCapabilities": {}, "io.modelcontextprotocol/clientInfo": { name: "fixture", version: "1" } };
+  const request = (method: string, params: object = {}, headers: Record<string, string> = {}) => POST(new Request(resource, {
+    method: "POST", headers: { "MCP-Protocol-Version": version, "Mcp-Method": method, ...headers },
+    body: JSON.stringify({ jsonrpc: "2.0", id: "fixture-1", method, params: { _meta: meta, ...params } }),
+  }));
+  const discovery = await (await request("server/discover")).json();
+  assert.equal(discovery.result.resultType, "complete");
+  assert.ok(discovery.result.supportedVersions.includes(version));
+  assert.equal(discovery.result._meta["io.modelcontextprotocol/serverInfo"].name, "context-reader");
+  const list = await (await request("tools/list")).json();
+  assert.equal(list.result.resultType, "complete");
+  assert.deepEqual(list.result.tools[0].outputSchema.required, ["section", "retrievedAt", "timeZone", "url"]);
+  const args = { name: "read_personal_context", arguments: { section: "study_day" } };
+  assert.equal((await request("tools/call", args, { "Mcp-Name": args.name })).status, 401);
+  assert.equal((await request("tools/call", args, { "Mcp-Name": "other" })).status, 400);
+  assert.equal((await request("tools/list", {}, { "Mcp-Method": "tools/call" })).status, 400);
+  assert.equal((await request("other")).status, 404);
+  const newer = await request("server/discover", {}, { "MCP-Protocol-Version": "2099-01-01" });
+  assert.equal(newer.status, 400);
+  assert.equal((await newer.json()).error.code, -32022);
+});
