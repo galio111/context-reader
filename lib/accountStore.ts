@@ -627,7 +627,7 @@ export async function writeSyncObjects(userId: string, objects: AccountSyncObjec
   for (let offset = 0; offset < articleKeys.length; offset += 100) {
     const params = new URLSearchParams({ user_id: `eq.${userId}`, kind: "eq.article", deleted_at: "is.null",
       object_key: `in.(${articleKeys.slice(offset, offset + 100).map(postgrestQuoted).join(",")})`,
-      "payload->importedArticle->document": "not.is.null", select: "object_key,payload", limit: "100" });
+      or: "(payload->importedArticle->document.not.is.null,payload->importedArticle->>book.eq.true)", select: "object_key,payload", limit: "100" });
     const sources = await accountFetch<Array<{ object_key: string; payload: unknown }>>(`user_data_objects?${params}`);
     for (const source of sources) originals.set(source.object_key, source.payload);
   }

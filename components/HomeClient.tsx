@@ -11,6 +11,7 @@ import { UiPreviewOpeningContext } from "./UiPreviewOpeningContext";
 import { useRouter } from "next/navigation";
 import { HomeRedesign } from "@/components/HomeRedesign";
 import dynamic from "next/dynamic";
+const BookReader = dynamic(() => import("@/components/books/BookReader"));
 const ArticleInput = dynamic(() => import("@/components/ArticleInput").then(module => module.ArticleInput));
 const ReaderView = createRecoverableReader<ComponentProps<typeof import("@/components/ReaderView").ReaderView>>(
   () => import("@/components/ReaderView").then(module => ({ default: module.ReaderView })), "article",
@@ -595,10 +596,13 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
       if (cancelled) return;
       continuityRestored.current = true;
       if (!isRefreshNavigation()) return;
-      const saved = readRefreshState<{ reader?: ReaderSessionSnapshot; cet?: CetEntry; origin?: ReaderOriginSnapshot; scrollY?: number }>("page", continuityOwner, true);
+      const saved = readRefreshState<{ reader?: ReaderSessionSnapshot; bookId?: string; cet?: CetEntry; origin?: ReaderOriginSnapshot; scrollY?: number }>("page", continuityOwner, true);
       if (!saved) return;
       setHomeDemoCompleted(true);
-      if (saved.reader && typeof saved.reader.article === "string" && Array.isArray(saved.reader.preloadedExplanations) && Array.isArray(saved.reader.preloadedArticleTranslations)) {
+      if (saved.bookId) {
+        const book = getSavedArticles().find(item => item.id === saved.bookId && item.importedArticle?.book);
+        if (book) handleOpenSavedArticle(book);
+      } else if (saved.reader && typeof saved.reader.article === "string" && Array.isArray(saved.reader.preloadedExplanations) && Array.isArray(saved.reader.preloadedArticleTranslations)) {
         restoreReaderSession(saved.reader);
         readerOriginRef.current = saved.origin ?? null;
         readingRef.current = true;
@@ -613,6 +617,10 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
     const save = () => {
       if (!continuityRestored.current) return;
       const snapshot = reading ? captureCurrentReaderSession() : undefined;
+      if (snapshot?.importedArticle?.book && snapshot.savedArticleId) {
+        writeRefreshState("page", continuityOwner, { bookId: snapshot.savedArticleId });
+        return;
+      }
       if (snapshot) {
         snapshot.viewportAnchor = readerViewportCaptureRef.current?.()?.anchor ?? readerViewportAnchorRef.current;
         // Restoring the viewport must not repeat an old vocabulary jump.
@@ -1068,11 +1076,12 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
     if (prepared?.background) watchBackgroundImageLocalization(prepared.background);
   }
 
-  async function handleImportDocument(file: File, progress: (message: string) => void) {
+  async function handleImportDocument(file: File, progress: (message: string) => void, asBook = false) {
     if (!requireAccount("登录后才能导入文档并保存到我的文章。")) return;
     const owner = account.profile?.userId;
     const { prepareDocument } = await import("@/lib/documentClient");
     const document = await prepareDocument(file, progress);
+    if (asBook) document.book = true;
     const response = await fetch("/api/auth/session", { cache: "no-store" });
     const session = await response.json();
     if (!response.ok || !owner || !session.account?.authenticated || session.account?.profile?.userId !== owner
@@ -1208,6 +1217,8 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
     setReaderInitialViewportAnchor(openedArticle.readingProgress ?? null);
     enterReader("saved-article");
 
+    if (openedArticle.importedArticle?.book) return;
+
     // Opening a saved article must never wait on a historical media migration.
     // Production data is repaired in bulk; a browser-only legacy copy repairs
     // quietly after Reader is already interactive and then follows normal sync.
@@ -1222,6 +1233,17 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
       }
     });
   }
+
+  useEffect(() => {
+    if (accountLoading || continuityOwner === "guest" || reading) return;
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("book");
+    const saved = id && savedArticles.find(item => item.id === id && item.importedArticle?.book);
+    if (!saved) return;
+    url.searchParams.delete("book");
+    window.history.replaceState(window.history.state, "", url);
+    handleOpenSavedArticle(saved);
+  }, [accountLoading, continuityOwner, reading, savedArticles]);
 
   function handleOpenSavedArticleFromReader(savedArticle: SavedArticle) {
     pushCurrentReaderSession();
@@ -1576,6 +1598,12 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
   }
 
   if (cetEntry) return <CetReader entry={cetEntry} onOpen={setCetEntry} onBack={() => { pendingHomeScrollRef.current = cetHomeScrollRef.current; setHomeDemoCompleted(true); setCetEntry(null); }} savedArticles={savedArticles} onArticleSaved={() => setSavedArticles(getSavedArticles())} onRenameSavedArticle={handleRenameSavedArticle} onDeleteSavedArticle={handleDeleteSavedArticle} onOpenSavedArticle={item => { setCetEntry(null); handleOpenSavedArticleFromReader(item); }} onOpenImportedArticle={async (...args) => { const result = await handleOpenImportedArticleFromReader(...args); if(result) setCetEntry(null); return result; }} />;
+
+  if (reading && importedArticle?.book) {
+    return <BookReader key={readerSessionId} book={importedArticle} owner={continuityOwner}
+      articleId={activeSavedArticleIdRef.current} initialAnchor={readerInitialViewportAnchor}
+      onBack={handleReaderBack} onPosition={anchor => { readerViewportAnchorRef.current = anchor; }} />;
+  }
 
   if (reading) {
     return (
