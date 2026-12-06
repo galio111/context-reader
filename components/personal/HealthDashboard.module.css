@@ -1,0 +1,38 @@
+.dashboard{--panel:#fff;--wash:#eef3f5;--dots:#758891;--border:#b9c9ce;--hair:#d5e0e3;--strong:#173947;--quiet:#425f6b;--on:#124b61;color:var(--strong);font-variant-numeric:tabular-nums}
+.dashboard [data-palette=sleep]{--color:#665392;--tint:#f2edf8}
+.dashboard [data-palette=steps]{--color:#257464;--tint:#e8f4ef}
+.dashboard [data-palette=pulse]{--color:#9e4e3d;--tint:#fcf0ea}
+:global(html[data-context-theme=night]) .dashboard{--panel:#203842;--wash:#293f49;--dots:#90a4ad;--border:#566f7a;--hair:#3b5662;--strong:#eaf3f6;--quiet:#b5c9d1;--on:#a6d9ed}
+:global(html[data-context-theme=night]) .dashboard [data-palette=sleep]{--color:#ccb7f7;--tint:#343047}
+:global(html[data-context-theme=night]) .dashboard [data-palette=steps]{--color:#94d9c4;--tint:#233f3b}
+:global(html[data-context-theme=night]) .dashboard [data-palette=pulse]{--color:#f3b09c;--tint:#483531}
+.periodHeader,.trendHeader,.sports{display:flex;align-items:center;justify-content:space-between;gap:18px}
+.dashboard .periodHeader h2,.dashboard h3{font-size:clamp(19px,2.5vw,24px);line-height:1.25;font-weight:650;letter-spacing:-.035em;margin:0}
+.dashboard .periodHeader p,.dashboard .sports p{margin:5px 0 0;font-size:14px;color:var(--quiet)}
+.segment{display:flex;padding:3px;gap:2px;flex:none;background:var(--wash);border:1px solid var(--hair);border-radius:999px}
+.segment button,.metric{transition:background-color .15s,color .15s}
+.segment button{border-radius:999px;font-size:14px;padding:0 14px;min-height:44px;color:var(--quiet);white-space:nowrap}
+.segment button:hover,.segment button:focus-visible{background:var(--panel);color:var(--strong)}
+.segment button[aria-pressed=true]{background:var(--on);color:var(--panel)}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--panel);margin:22px 0 16px;border:1px solid var(--border);border-radius:16px;overflow:hidden}
+.metric{text-align:left;min-width:0;padding:18px clamp(12px,2vw,24px);color:var(--strong);border-top:3px solid transparent}
+.metric+.metric{border-left:1px solid var(--hair)}
+.metric:hover,.metric:focus-visible,.metric[aria-pressed=true]{background:var(--tint)}
+.metric:focus-visible{outline-offset:-3px}.metric[aria-pressed=true]{border-top-color:var(--color)}
+.metricLabel{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600}.metricLabel i{width:8px;height:8px;border-radius:50%;background:var(--color)}
+.metric strong,.summary strong{display:block;font-size:clamp(19px,2.9vw,32px);font-weight:650;letter-spacing:-.05em;margin:9px 0 4px}
+.dashboard small,.dashboard .foot,.chartMeta,.axisY,.axisX,.trendHeader label,.summary>span,.values summary{color:var(--quiet);font-size:13px}
+.trend{background:var(--panel);border-radius:16px;border:1px solid var(--border);padding:clamp(16px,3vw,30px)}
+.trendHeader label{display:flex;gap:8px;align-items:center}.trendHeader select{min-height:44px;max-width:180px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--strong);padding:0 6px}
+.trendBody{display:grid;grid-template-columns:minmax(0,2.7fr) minmax(156px,1fr);align-items:center;gap:clamp(18px,4vw,38px);margin:14px 0 10px}
+.chartMeta{display:flex;align-items:center;justify-content:space-between;min-height:31px}.chartMeta output{font-size:13px;color:var(--strong);font-weight:600}
+.plotRow{display:grid;grid-template-columns:42px 1fr;gap:4px}.axisY{position:relative;font-size:12px}.axisY span{position:absolute;right:0;transform:translateY(-50%)}
+.plot{min-width:0;height:154px;cursor:crosshair;border-radius:3px;touch-action:pan-y}.plot svg{width:100%;height:100%;display:block}
+.gridLine,.cursor,.line,.missing,.dot{vector-effect:non-scaling-stroke}.gridLine{stroke:var(--hair);stroke-width:1}.cursor{stroke:var(--dots);stroke-width:1;stroke-dasharray:3 4}.bar,.dot{fill:var(--color)}
+.bar{opacity:.72}.bar[data-selected=true]{opacity:1}.line{fill:none;stroke:var(--color);stroke-width:2.25}.dot{stroke:var(--panel);stroke-width:1.2}.missing{stroke:var(--dots);stroke-width:2}
+.axisX{display:flex;justify-content:space-between;margin:5px 0 0 46px;font-size:12px}.summary{border-left:2px solid var(--color);padding:3px 0 3px 16px}.summary strong{font-size:clamp(20px,2.5vw,30px);color:var(--color)}.dashboard .summary p{font-size:14px;line-height:1.6}
+.values{margin-top:12px;border-top:1px solid var(--hair)}.values summary{cursor:pointer;min-height:44px;padding:12px 0}.values table{width:100%;text-align:left;border-collapse:collapse}.values th,.values td{border-bottom:1px solid var(--hair);padding:7px 0}.values caption{color:var(--quiet);text-align:left}.values td:last-child,.values th:last-child{text-align:right}.dashboard .foot{margin:0;line-height:1.6}
+.sports{align-items:flex-start;padding:22px 0;border-bottom:1px solid var(--hair)}.sportContent{flex:1;max-width:440px}.sportRow{display:grid;grid-template-columns:minmax(65px,auto) 1fr 42px;align-items:center;gap:12px;color:var(--quiet);font-size:14px}.sportRow i{height:6px;background:linear-gradient(to right,var(--on) var(--share),var(--wash) var(--share));border-radius:4px}
+.empty{display:grid;place-content:center;min-height:160px;color:var(--quiet)}
+@media(max-width:650px){.periodHeader{align-items:flex-start;flex-wrap:wrap;gap:12px}.trendBody{grid-template-columns:1fr;gap:16px}.summary{padding:0 0 0 12px}.summary strong{display:inline-block;margin:0 0 0 8px;font-size:18px}.dashboard .summary p{margin:2px 0}.trendHeader{align-items:center;flex-wrap:wrap;gap:8px}.metrics{margin:16px 0 12px}.metric{padding:12px 8px}.metricLabel{font-size:12px;gap:4px}.metric strong{font-size:16px;line-height:1.45}.metric small{font-size:11px;line-height:1.4;display:block}.trendHeader select{max-width:150px}.sports{display:block}.sportContent{margin-top:12px}.plot{height:143px}}
+@media(prefers-reduced-motion:reduce){.segment button,.metric{transition:none}}

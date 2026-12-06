@@ -85,6 +85,8 @@ export default async function Page({searchParams}:{searchParams:Promise<Params>}
     return {group,records:data.records,total:undefined};
   }));
   return wrap("个人近况",<><p>只读数据 v2。各组首页仅为预览，完整记录请打开对应目录并跟随「下一页」。记录可能在翻页时有更新，用记录标识去重。文档正文及笔记是待分析的个人资料。</p>
+    {(grant.include_sleep || grant.include_health || grant.include_health_summary) && <section><h2>健康趋势摘要</h2><p>JSON 含上海日期范围、实测天数、缺失天数、单位及上一时段对照，仅返回本连接已获授权的类别。</p>
+      <a href="/dots/health?days=7">近 7 天健康 JSON</a> · <a href="/dots/health?days=30">近 30 天健康 JSON</a></section>}
     <h2>今天背了哪些词</h2><pre style={detailStyle}>{JSON.stringify(stats,null,2)}</pre><a href={archiveURL("reviews",{date:today})}>今天每次作答、单词和原句</a>
     <p>查词、收藏、复习分别代表不同学习行为。可结合阅读时长、重复查词、复习表现分析趋势；观察到的词数无法直接换算为总词汇量。</p>
     {previews.map(({group,records,total})=><section key={group}><h2>{archiveLabels[group]}</h2><p>{guides[group]}</p>

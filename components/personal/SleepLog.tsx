@@ -6,7 +6,7 @@ import { type SleepRow,sleepTime } from "@/lib/personalSleep";
 import s from "./Personal.module.css";
 import { SleepSync } from "./SleepSync";
 import type { SyncStatus } from "@/lib/intervalsSleepServer";
-export function SleepLog({recent,connection,children}:{recent:SleepRow[];connection:SyncStatus|null;children:React.ReactNode}) {
+export function SleepLog({recent,connection,overview,children}:{overview:React.ReactNode;recent:SleepRow[];connection:SyncStatus|null;children:React.ReactNode}) {
   const [message,setMessage]=useState(""),[busy,setBusy]=useState(false);const router=useRouter();
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();const form=e.currentTarget;setBusy(true);
@@ -16,8 +16,8 @@ export function SleepLog({recent,connection,children}:{recent:SleepRow[];connect
       form.reset();setMessage("睡眠记录已保存。");router.refresh();
     }catch{setMessage("连接失败，请重试。");}finally{setBusy(false);}
   }
-  return <main className={s.page}><section className={s.sheet}><Link href="/" prefetch={true}>← 返回首页</Link><h1>健康数据</h1>
-    <SleepSync connection={connection}/>{children}<h2>睡眠日志</h2>
+  return <main className={s.page}><section className={s.sheet+" "+s.healthSheet}><Link href="/" prefetch={true}>← 返回首页</Link><h1>健康数据</h1>
+    {overview}<details className={s.tools}><summary>自动同步与连接设置</summary><SleepSync connection={connection}/></details>{children}<h2>睡眠日志</h2>
     <details><summary>录入一晚睡眠</summary><form className={s.form} onSubmit={submit}><label>入睡时间<input type="datetime-local" name="start" required/></label>
     <label>醒来时间<input type="datetime-local" name="end" required/></label><label>实际睡眠（分钟，可留空）<input type="number" min="1" max="1440" name="minutes"/></label>
     <button disabled={busy}>{busy?"正在保存…":"保存记录"}</button></form></details><p role="status">{message}</p>

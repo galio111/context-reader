@@ -1,4 +1,4 @@
-const publicFiles = new Set(["/login", "/dots", "/dots/session", "/api/connectivity", "/api/auth/phone-login",
+const publicFiles = new Set(["/login", "/dots", "/dots/session", "/dots/health", "/api/connectivity", "/api/auth/phone-login",
   "/api/personal/access", "/sw.js", "/icon.svg", "/manifest.webmanifest", "/offline.html"]);
 const machineRoutes = new Set(["/api/cron/recommendations", "/api/cron/todo-reminders", "/api/cron/sleep-sync"]);
 const retired = new Set(["/api/auth/adopt-session", "/api/auth/request-otp", "/api/auth/verify-otp", "/api/auth/phone-register"]);

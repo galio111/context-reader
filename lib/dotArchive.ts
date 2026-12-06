@@ -20,7 +20,7 @@ export const archiveLabels = {
   papers:"论文目录与 DOI", paperNotes:"论文批注、摘词和问答", diary:"日记", sleep:"睡眠",wellness:"每日健康指标",workouts:"运动摘要"
 } as const;
 export type Group = keyof typeof archiveLabels;
-export type DotGrant = {owner_id:string;include_sleep:boolean;include_health?:boolean};
+export type DotGrant = {owner_id:string;include_sleep:boolean;include_health?:boolean;include_health_summary?:boolean};
 type Row = Record<string,unknown>;
 type ObjectRow<T> = {object_key:string;payload:T;updated_at:string};
 type Options = {offset?:number;limit?:number;date?:string;paper?:string;before?:string;now?:number};
