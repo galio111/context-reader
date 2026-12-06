@@ -298,7 +298,7 @@ function getProviderProfiles(): ProviderProfile[] {
 export function sanitizeSentenceQuestionRequest(input: SentenceQuestionRequest): SentenceQuestionRequest {
   return {
     ...sanitizeExplanationRequest(input),
-    ...(input.webSearch ? { word: input.word.trim().slice(0, 5000) } : {}),
+    ...(!input.document || input.webSearch ? { word: input.word.trim().slice(0, 5000) } : {}),
     question: trimField(input.question).slice(0, MAX_QUESTION_CHARS),
     ...(input.document ? { document: { title: input.document.title.slice(0, 300), blocks: input.document.blocks } } : {}),
     history: documentConversation(input.history),

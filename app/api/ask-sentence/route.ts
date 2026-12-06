@@ -2,6 +2,7 @@ import { extensionRequestUser } from "@/lib/extensionIdentity";
 import { searchExtensionWeb } from "@/lib/extensionWebSearch";
 import { searchDocumentKnowledge } from "@/lib/documentKnowledge";
 import { providerName } from "@/lib/providerFailover";
+import { extensionSelectionMode } from "@/lib/browserExtensionSelection";
 import { LATIN_PHRASE_PATTERN } from "@/lib/latinWords";
 import {withModelContext} from '@/lib/modelSettings';
 import { NextResponse } from "next/server";
@@ -18,7 +19,11 @@ import { recordServerError, reportReference } from "@/lib/serverErrorReporting";
 
 export const maxDuration = 60;
 
-const WORD_OR_PHRASE_PATTERN = LATIN_PHRASE_PATTERN;
+function isReadingSelection(word: string) {
+  const text = word.trim();
+  if (!text || word.length > 5000) return false;
+  return Boolean(extensionRequestUser()) || LATIN_PHRASE_PATTERN.test(text) || extensionSelectionMode(text) !== null;
+}
 
 function isValidRequestBody(body: unknown): body is SentenceQuestionRequest {
   const input = body as Partial<SentenceQuestionRequest>;
@@ -33,7 +38,7 @@ function isValidRequestBody(body: unknown): body is SentenceQuestionRequest {
       && Array.isArray(input.document.blocks) && input.document.blocks.length <= 240
       && input.document.blocks.every(b => b && typeof b.id === "string" && typeof b.text === "string" && b.text.length <= 32000)
       && input.document.blocks.reduce((n,b) => n+b.text.length,0) <= 64000
-      : extensionRequestUser() ? input.word.trim().length > 0 && input.word.length <= 5000 : WORD_OR_PHRASE_PATTERN.test(input.word.trim()))
+      : isReadingSelection(input.word))
     && (input.searchQuery === undefined || typeof input.searchQuery === "string")
     && (input.autoSearch === undefined || typeof input.autoSearch === "boolean")
     && (input.history === undefined || Array.isArray(input.history) && input.history.length <= 512 && input.history.every(t => t && typeof t.question === "string" && typeof t.answer === "string"))
