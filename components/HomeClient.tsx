@@ -501,7 +501,7 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
     };
   }, [flushReadingProgress]);
 
-  const enterReader = useCallback((originKind: ReaderOriginKind, progressMode?: ReadingProgressMode) => {
+  const enterReader = useCallback((originKind: ReaderOriginKind, progressMode?: ReadingProgressMode, bookId?: string) => {
     readingProgressModeRef.current = progressMode ?? (usesSavedArticleRestartPolicy(originKind)
       ? "saved-entry"
       : originKind === "vocabulary"
@@ -520,11 +520,18 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
       publicArticleOriginRef.current = null;
       readerSessionStackRef.current = [];
       readerHistoryDepthRef.current = 1;
-      window.history.pushState(
-        { ...(window.history.state ?? {}), [READER_HISTORY_STATE_KEY]: 1 },
-        "",
-        window.location.href,
-      );
+      const url = new URL(window.location.href);
+      const resumeBook = bookId && url.searchParams.get("book") === bookId && window.history.state?.[READER_HISTORY_STATE_KEY] === 1;
+      if (!resumeBook) {
+        if (bookId) {
+          if (url.searchParams.has("book")) {
+            url.searchParams.delete("book");
+            window.history.replaceState(window.history.state, "", url);
+          }
+          url.searchParams.set("book", bookId);
+        }
+        window.history.pushState({ ...(window.history.state ?? {}), [READER_HISTORY_STATE_KEY]: 1 }, "", url);
+      }
     }
     setReaderSessionId((sessionId) => sessionId + 1);
     setReading(true);
@@ -595,7 +602,7 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
     void initializeLearningStorage().then(() => {
       if (cancelled) return;
       continuityRestored.current = true;
-      if (!isRefreshNavigation()) return;
+      if (!isRefreshNavigation() || new URL(window.location.href).searchParams.has("book")) return;
       const saved = readRefreshState<{ reader?: ReaderSessionSnapshot; bookId?: string; cet?: CetEntry; origin?: ReaderOriginSnapshot; scrollY?: number }>("page", continuityOwner, true);
       if (!saved) return;
       setHomeDemoCompleted(true);
@@ -1215,7 +1222,7 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
     activeTemporaryUserIdRef.current = null;
     readerViewportAnchorRef.current = openedArticle.readingProgress ?? null;
     setReaderInitialViewportAnchor(openedArticle.readingProgress ?? null);
-    enterReader("saved-article");
+    enterReader("saved-article", undefined, openedArticle.importedArticle?.book ? savedArticle.id : undefined);
 
     if (openedArticle.importedArticle?.book) return;
 
@@ -1240,8 +1247,6 @@ export function HomeClient({ initialPublicArticles: bootstrapArticles, initialCa
     const id = url.searchParams.get("book");
     const saved = id && savedArticles.find(item => item.id === id && item.importedArticle?.book);
     if (!saved) return;
-    url.searchParams.delete("book");
-    window.history.replaceState(window.history.state, "", url);
     handleOpenSavedArticle(saved);
   }, [accountLoading, continuityOwner, reading, savedArticles]);
 

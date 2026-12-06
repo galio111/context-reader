@@ -260,7 +260,7 @@ function normalizeArticleStyle(value: unknown): ArticleReadingStyle | undefined 
   return Object.keys(nextStyle).length > 0 ? nextStyle : undefined;
 }
 
-function normalizeImportedArticle(value: unknown, body: string): ImportedArticle | undefined {
+function normalizeImportedArticle(value: unknown, body: string, savedId?: string): ImportedArticle | undefined {
   const importedArticle = value as Partial<ImportedArticle>;
   if (!importedArticle || typeof importedArticle !== "object") {
     return undefined;
@@ -277,7 +277,8 @@ function normalizeImportedArticle(value: unknown, body: string): ImportedArticle
   }
 
   return normalizeImportedArticleStructure({
-    ...(importedArticle.book === true ? { book: true as const } : {}),
+    // Old tabs omit unfamiliar fields when rewriting local articles. Book IDs survive that round trip.
+    ...(importedArticle.book === true || savedId?.startsWith("book-") ? { book: true as const } : {}),
     title: typeof importedArticle.title === "string" && importedArticle.title.trim()
       ? decodeBrowserHtmlEntities(importedArticle.title.trim())
       : titleFromArticle(body),
@@ -302,7 +303,7 @@ function normalizeArticle(value: unknown): SavedArticle | null {
   }
 
   const now = new Date().toISOString();
-  const importedArticle = normalizeImportedArticle(article.importedArticle, article.body);
+  const importedArticle = normalizeImportedArticle(article.importedArticle, article.body, typeof article.id === "string" ? article.id : undefined);
   const candidateProgress = article.readingProgress;
   const readingProgress = candidateProgress
     && typeof candidateProgress.blockId === "string"
@@ -448,7 +449,7 @@ export function saveArticle(article: string, summary = "", importedArticle?: Imp
 
   const nextArticles = [
     {
-      id: `article-${Date.now()}`,
+      id: normalizedImportedArticle?.book ? `book-${crypto.randomUUID()}` : `article-${Date.now()}`,
       title: normalizedImportedArticle?.document || normalizedImportedArticle?.book ? normalizedImportedArticle.title : titleFromArticle(body),
       summary,
       body,
