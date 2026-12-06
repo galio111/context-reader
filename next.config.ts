@@ -51,7 +51,11 @@ const nextConfig: NextConfig = {
   async rewrites() {
     // Production serves immutable audio directly through Caddy. Local
     // development proxies only this public media path, retaining same-origin CSP.
-    return isDevelopment ? [{ source: "/cet-audio/:file", destination: "https://context-reader.com/cet-audio/:file" }] : [];
+    const discovery = ["oauth-authorization-server","oauth-protected-resource","oauth-protected-resource/mcp"].map(path=>({
+      source:"/.well-known/"+path, destination:"/chat-connect/metadata/"+path,
+    }));
+    if (isDevelopment) discovery.push({ source: "/cet-audio/:file", destination: "https://context-reader.com/cet-audio/:file" });
+    return discovery;
   },
   experimental: {
     cpus: 1,
