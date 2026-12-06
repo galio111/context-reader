@@ -6,20 +6,41 @@ import { getSavedArticles, saveArticle } from "../lib/articles";
 import { writeStoredArticles } from "../lib/articleStorage";
 import { initializeLearningStorage, getLearningStorage, flushLearningStorage } from "../lib/learningStorage";
 import { trackBookWheel } from "../components/books/bookWheel";
-import { paginateBook } from "../lib/bookPages";
+import { bookChapters, locateBookAnchor } from "../lib/bookPages";
 import { preserveDocumentArticlePayload } from "../lib/documentArticleSync";
 import type { ImportedArticleBlock } from "../types/article";
 
-test("book pages keep every English word and punctuation mark and start chapters on fresh pages", () => {
-  const body = ("What happened? An odd phrase, e.g. a 3.14-inch component, followed by a pause… ").repeat(50).trim();
+test("a whole chapter keeps long paragraphs, log entries, internal headings and repeated text in order", () => {
+  const text = "One very long sentence. ".repeat(160).trim();
   const blocks: ImportedArticleBlock[] = [
-    { id: "1", type: "heading", text: "Chapter 1" }, { id: "2", type: "paragraph", text: body },
-    { id: "3", type: "heading", text: "Chapter 2" }, { id: "4", type: "paragraph", text: "The end." },
+    { id: "front", type: "paragraph", text: "Preface" },
+    { id: "one", type: "heading", text: "Chapter 1" },
+    { id: "long", type: "paragraph", text }, { id: "log", type: "subheading", text: "Log entry" },
+    { id: "lines", type: "paragraph", text: "Echo.\n\nEcho." },
+    { id: "two", type: "heading", text: "Chapter 2" }, { id: "end", type: "paragraph", text: "The end." },
   ];
-  const pages = paginateBook(blocks, 120);
-  assert.ok(pages.length > 10);
-  assert.deepEqual(pages.slice(0,-1).flatMap(p => p.paragraphs).join(" ").split(/\s+/), body.split(/\s+/));
-  assert.deepEqual(pages.at(-1), { chapter: "Chapter 2", paragraphs: ["The end."] });
+  const chapters = bookChapters(blocks);
+  assert.deepEqual(chapters.map(c => c.title), ["", "Chapter 1", "Chapter 2"]);
+  assert.deepEqual(chapters[1].paragraphs.map(p => p.text), [text, "Log entry", "Echo.", "Echo."]);
+  assert.equal(chapters[1].paragraphs[1].subheading, true);
+  const anchor = { blockId: "book-paragraph:lines:1", blockIndex: 4, blockText: "Echo.", top: -6, scrollY: 400, scrollRatio: .3 };
+  assert.deepEqual(locateBookAnchor(chapters, blocks, anchor), { chapter: 1, paragraph: 3, top: -6, atStart: false });
+  assert.equal(bookChapters(blocks.slice(4,5)).length, 1);
+  assert.deepEqual(bookChapters([]), []);
+});
+
+test("old page numbers resume at their original paragraph, including split and repeated passages", () => {
+  const blocks: ImportedArticleBlock[] = [
+    { id: "one", type: "heading", text: "Chapter 1" },
+    { id: "long", type: "paragraph", text: "a".repeat(2100) },
+    { id: "same1", type: "paragraph", text: "Echo. ".repeat(126).trim() },
+    { id: "same2", type: "paragraph", text: "Echo. ".repeat(126).trim() },
+    { id: "two", type: "heading", text: "Chapter 2" }, { id: "end", type: "paragraph", text: "End." },
+  ];
+  const chapters = bookChapters(blocks);
+  const positions = [0,1,2,3,4,5].map(i => locateBookAnchor(chapters, blocks,
+    { blockId: "book-page-" + i, blockIndex: i, blockText: "", top: 0, scrollY: 0, scrollRatio: 0 }));
+  assert.deepEqual(positions.map(p => [p.chapter, p.paragraph]), [[0,0],[0,0],[0,0],[0,1],[0,2],[1,0]]);
 });
 
 test("article metadata changes from an older tab retain the book and all its text", () => {

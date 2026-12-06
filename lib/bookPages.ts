@@ -1,44 +1,83 @@
 import type { ImportedArticleBlock } from "@/types/article";
+import type { ReaderViewportAnchor } from "@/types/reader";
 
-export interface BookPage {
-  chapter: string;
-  paragraphs: string[];
+export interface BookParagraph {
+  id: string;
+  blockIndex: number;
+  text: string;
+  subheading: boolean;
 }
 
-export function paginateBook(blocks: ImportedArticleBlock[], capacity = 950): BookPage[] {
-  const pages: BookPage[] = [];
-  let chapter = "", paragraphs: string[] = [], size = 0;
-  const flush = () => {
-    if (paragraphs.length) pages.push({ chapter, paragraphs });
-    paragraphs = [];
-    size = 0;
-  };
+export interface BookChapter {
+  title: string;
+  paragraphs: BookParagraph[];
+}
+
+function paragraphId(block: ImportedArticleBlock, line: number) {
+  return `book-paragraph:${block.id}:${line}`;
+}
+
+export function bookChapters(blocks: ImportedArticleBlock[]): BookChapter[] {
+  const chapters: BookChapter[] = [];
+  const hasHeadings = blocks.some(block => block.type === "heading" && block.text?.trim());
+  let chapter: BookChapter = { title: "", paragraphs: [] };
+  blocks.forEach((block, blockIndex) => {
+    const text = block.text;
+    if (!text?.trim()) return;
+    if (block.type === "heading" || (!hasHeadings && block.type === "subheading")) {
+      if (chapter.title || chapter.paragraphs.length) chapters.push(chapter);
+      chapter = { title: text.trim(), paragraphs: [] };
+      return;
+    }
+    text.split(/\n+/).forEach((raw, line) => {
+      if (raw.trim()) chapter.paragraphs.push({
+        id: paragraphId(block, line), blockIndex, text: raw.trim(), subheading: block.type === "subheading",
+      });
+    });
+  });
+  if (chapter.title || chapter.paragraphs.length) chapters.push(chapter);
+  return chapters;
+}
+
+// Reproduce the old reader's 950-character boundaries only when opening an old bookmark.
+// A page that started halfway through a long paragraph resumes at that paragraph.
+function legacyParagraphId(blocks: ImportedArticleBlock[], wanted: number) {
+  let page = -1, size = 0;
+  let last = "";
   for (const block of blocks) {
     if (!block.text?.trim()) continue;
-    if (block.type === "heading" || block.type === "subheading") {
-      flush();
-      chapter = block.text.trim();
-      continue;
-    }
-    for (const line of block.text.split(/\n+/)) {
-      let text = line.trim();
-      if (size && size + text.length > capacity) flush();
-      while (text.length > capacity) {
-        const prefix = text.slice(0, capacity + 1);
+    if (block.type === "heading" || block.type === "subheading") { size = 0; continue; }
+    for (const [line, raw] of block.text.split(/\n+/).entries()) {
+      let text = raw.trim();
+      if (size && size + text.length > 950) size = 0;
+      while (text) {
+        if (!size) {
+          last = paragraphId(block, line);
+          if (++page === wanted) return last;
+        }
+        if (text.length <= 950) { size += text.length + 24; break; }
+        const prefix = text.slice(0, 951);
         const sentence = [...prefix.matchAll(/[.!?][”’"']*\s+/gu)].at(-1);
-        const sentenceEnd = sentence ? sentence.index! + sentence[0].length : 0;
+        const end = sentence ? sentence.index! + sentence[0].length : 0;
         const space = prefix.lastIndexOf(" ");
-        const end = sentenceEnd > capacity / 3 ? sentenceEnd : space > 0 ? space : capacity;
-        paragraphs.push(text.slice(0, end).trimEnd());
-        flush();
-        text = text.slice(end).trimStart();
-      }
-      if (text) {
-        paragraphs.push(text);
-        size += text.length + 24;
+        text = text.slice(end > 950 / 3 ? end : space > 0 ? space : 950).trimStart();
+        size = 0;
       }
     }
   }
-  flush();
-  return pages;
+  return last;
+}
+
+export function locateBookAnchor(chapters: BookChapter[], blocks: ImportedArticleBlock[], anchor: ReaderViewportAnchor | null) {
+  const start = { chapter: 0, paragraph: 0, top: 0, atStart: true };
+  if (!anchor) return start;
+  const legacy = anchor.blockId.startsWith("book-page-");
+  const id = legacy ? legacyParagraphId(blocks, anchor.blockIndex) : anchor.blockId;
+  for (const [chapter, section] of chapters.entries()) {
+    if (!legacy && id === `book-chapter:${chapter}`) return { ...start, chapter };
+    const paragraph = section.paragraphs.findIndex(p => p.id === id);
+    if (paragraph >= 0) return { chapter, paragraph, top: legacy ? 0 : anchor.top,
+      atStart: paragraph === 0 && (legacy || anchor.scrollY === 0) };
+  }
+  return start;
 }

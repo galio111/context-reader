@@ -1076,7 +1076,7 @@ export function HomeRedesign(props: HomeRedesignProps) {
             <div className={styles.documentField}>
               <label htmlFor={compact ? "member-document" : "article-document"}>选择 PDF 或 Word 文档</label>
               <input id={compact ? "member-document" : "article-document"} type="file" accept=".pdf,.docx" disabled={documentBusy} onChange={event => { setDocumentFile(event.target.files?.[0] ?? null); setDocumentError(""); }} />
-              <label className={styles.bookOption}><input type="checkbox" checked={asBook} disabled={documentBusy} onChange={event => setAsBook(event.target.checked)} />按书籍翻页阅读</label>
+              <label className={styles.bookOption}><input type="checkbox" checked={asBook} disabled={documentBusy} onChange={event => setAsBook(event.target.checked)} />按章节连续阅读</label>
               <p>文字型 PDF、Word .docx，最大 50MB。{asBook ? "正文分页后保存到我的文章。" : "导入后保留原文排版并保存到我的文章。"}</p>
             </div>
           ) : inputMode === "paste" ? (
