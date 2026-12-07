@@ -100,6 +100,29 @@ function select(html: string, selector: string, start: number, end: number) {
   document.getSelection()!.addRange(range);
   return { dom, result: extractSelection(document) };
 }
+test("book mode keeps four words in lookup and translates a five-word selection", () => {
+  const source = "Suffice it to say we arrived.";
+  const four = "Suffice it to say";
+  const { dom, result } = select("<p>" + source + "</p>", "p", 0, four.length);
+  const { document } = dom.window;
+  try {
+    assert.equal(result.mode, "translation");
+    const lookup = extractSelection(document, 5);
+    assert.equal(lookup.mode, "word");
+    assert.equal(lookup.word, four);
+    assert.equal(lookup.sentence, source);
+    const range = document.createRange();
+    const text = document.querySelector("p")!.firstChild!;
+    range.setStart(text, 0);
+    range.setEnd(text, four.length + 2);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
+    const translation = extractSelection(document, 5);
+    assert.equal(translation.mode, "translation");
+    assert.equal(translation.word, four + " we");
+    assert.equal(translation.sentence, source);
+  } finally { dom.window.close(); }
+});
 test("inline markup preserves the surrounding complete sentence", () => {
   const { result, dom } = select('<p>The <b>material</b> is highly stable. It lasts.</p>', "b", 0, 8);
   assert.equal(result.word, "material"); assert.equal(result.sentence, "The material is highly stable."); assert.equal(result.nextSentence, "It lasts."); dom.window.close();

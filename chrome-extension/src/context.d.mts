@@ -3,4 +3,4 @@ export interface BrowserSelection extends Omit<WordContext, "paragraphIndex" | "
   mode: "word" | "translation";
   rect: Pick<DOMRect, "top" | "left" | "right" | "bottom">;
 }
-export function extractSelection(document: Document): BrowserSelection | null;
+export function extractSelection(document: Document, minimumTranslationWords?: number): BrowserSelection | null;

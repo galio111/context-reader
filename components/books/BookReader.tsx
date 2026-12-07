@@ -12,6 +12,7 @@ import styles from "./BookReader.module.css";
 
 const transparencyKey = "context-reader:book-popup-transparency:v1";
 const maxTransparency = 80;
+const minimumTranslationWords = 5;
 const BookLookup = dynamic(() => import("./BookLookup"));
 interface Props {
   book: ImportedArticle;
@@ -69,7 +70,7 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
       const previous = lastRange.current;
       if (previous && range.startContainer === previous.startContainer && range.startOffset === previous.startOffset &&
           range.endContainer === previous.endContainer && range.endOffset === previous.endOffset) return;
-      const selected = extractSelection(document);
+      const selected = extractSelection(document, minimumTranslationWords);
       if (!selected) return;
       lastRange.current = selection.getRangeAt(0).cloneRange();
       setLookup({ selected, serial: ++serial.current });

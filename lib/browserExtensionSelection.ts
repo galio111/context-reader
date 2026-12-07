@@ -1,5 +1,7 @@
 import { hasLatinLetter, isLookupPhrase, lookupTerms } from "./latinWords";
 
+export const SELECTED_TRANSLATION_BLOCK_ID = "extension-selection";
+
 type ExtensionTarget = { mode: "word" | "translation"; text: string; start: number; end: number };
 const EDGE_PUNCTUATION = /^[\s.,!?;:()[\]{}"'“”‘’«»…—–，。！？、：；（）【】]*$/u;
 
@@ -18,13 +20,13 @@ export function completeExtensionSelection(text: string, start: number, end: num
 }
 
 /** Offsets refer to the supplied selection. Sentence translations keep their original punctuation. */
-export function extensionSelectionTarget(value: unknown): ExtensionTarget | null {
+export function extensionSelectionTarget(value: unknown, minimumTranslationWords = 4): ExtensionTarget | null {
   if (typeof value !== "string" || value.length > 5000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) return null;
   const text = value.trim();
   if (!text) return null;
   const offset = value.length - value.trimStart().length;
   const terms = Array.from(lookupTerms(text));
-  if (terms.filter(term => hasLatinLetter(term[0])).length >= 4) {
+  if (terms.filter(term => hasLatinLetter(term[0])).length >= minimumTranslationWords) {
     return { mode: "translation", text, start: offset, end: offset + text.length };
   }
   const first = terms[0], last = terms.at(-1);
@@ -48,8 +50,8 @@ export function extensionTranslationInput(value: unknown) {
     .filter((v): v is string => typeof v === "string" && Boolean(v.trim()))
     .map(v => v.trim().slice(0, 5000));
   return {
-    blocks: [{ id: "extension-selection", type: "paragraph" as const, text }],
+    blocks: [{ id: SELECTED_TRANSLATION_BLOCK_ID, type: "paragraph" as const, text }],
     contextBlocks: context.length ? context.map((text, i) => ({ id: `extension-context-${i}`, type: "paragraph" as const, text }))
-      : [{ id: "extension-selection", type: "paragraph" as const, text }],
+      : [{ id: SELECTED_TRANSLATION_BLOCK_ID, type: "paragraph" as const, text }],
   };
 }

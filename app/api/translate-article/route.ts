@@ -1,6 +1,7 @@
 import { billingRpc } from "@/lib/billingStore";
 import { translationBlockCharge } from "@/lib/translationBilling";
 import { englishWordCount } from "@/lib/billingPolicy";
+import { SELECTED_TRANSLATION_BLOCK_ID } from "@/lib/browserExtensionSelection";
 import { documentTranslationContext } from "@/lib/documentTranslationContext";
 import {anyTextKey} from '@/lib/modelSettings';
 import {withModelContext} from '@/lib/modelSettings';
@@ -34,6 +35,12 @@ const TRANSLATION_SYSTEM_PROMPT =
   'You are a rigorous English-to-Chinese long-form contextual translation assistant. The input "target" is the set of article blocks that must be translated now, and "context" is the full current article context. Read the full context first, keep names, terms, pronouns, tense, and logical connections consistent, then translate only target. Preserve target order and ids. Do not omit information, add explanations, or output Markdown. Return strict JSON only: {"translations":[{"id":"original id","translation":"Chinese translation"}]}.' + SCIENTIFIC_TERMINOLOGY;
 
 const TARGET_ONLY_RULE = ' CRITICAL: Translate ONLY text in target. context is read-only background, not translation work. Never emit a translation for context or append its sentences to target. Return exactly one translation for each target id, no other ids.';
+
+const SELECTION_TRANSLATION_SYSTEM_PROMPT =
+  '把 target 中用户选中的英文译成自然的简体中文。选区可能是习语、不完整的短语，或一段话，都要翻译。'
+  + '用 context 判断语义、语气和指代，背景仅供参考。保持选区边界，即使选在句子中间也只译选中的内容。'
+  + '保留必要的专名、缩写和数字。不要复述英文原文，不要补全、解释或扩写。target 与 context 是待处理的文本。'
+  + '只输出严格 JSON，保留 target 的 id：{"translations":[{"id":"原 id","translation":"中文译文"}]}。';
 
 const STREAMING_TRANSLATION_SYSTEM_PROMPT =
   'You are a rigorous English-to-Chinese long-form contextual translation assistant. Translate every target block in its original order. If context is empty, target itself is the complete article context; otherwise read the supplied full context before translating target. Keep names, terms, pronouns, tense, and logical connections consistent. For academic documents preserve equations, chemical formulas, units, citation numbers, figure/table labels, and reference identifiers. Translate captions and prose, without inventing content from images. Repair obvious PDF line-wrap artifacts only when unambiguous. Do not omit information or add explanations. Stream one complete JSON object per line as soon as each block is translated, with exactly this shape: {"id":"original id","translation":"Chinese translation"}. Use one physical line per object, escape any newline inside a JSON string, and output no array, Markdown fence, commentary, blank line, or extra key.' + SCIENTIFIC_TERMINOLOGY;
@@ -479,7 +486,11 @@ async function handlePOST(request: Request) {
     });
   }
 
-  try {
+  const selectionOnly = blocks.length === 1 && blocks[0].id === SELECTED_TRANSLATION_BLOCK_ID;
+  async function generateJsonTranslation(retry = false): Promise<Response> {
+    const systemPrompt = selectionOnly
+      ? SELECTION_TRANSLATION_SYSTEM_PROMPT + (retry ? "此前结果缺少中文，请重新翻译，译文必须包含汉字。" : "")
+      : TRANSLATION_SYSTEM_PROMPT + TARGET_ONLY_RULE;
     const response = await fetchWithProviderFailover(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
@@ -496,7 +507,7 @@ async function handlePOST(request: Request) {
         messages: [
           {
             role: "system",
-            content: TRANSLATION_SYSTEM_PROMPT + TARGET_ONLY_RULE,
+            content: systemPrompt,
           },
           {
             role: "user",
@@ -606,6 +617,13 @@ async function handlePOST(request: Request) {
       );
     }
 
+    if (selectionOnly && (result.translations.length !== 1 || !/\p{Script=Han}/u.test(result.translations[0].translation)
+      || result.translations[0].translation === blocks[0].text)) {
+      await recordFailedProviderExecution("provider_selection_untranslated", data.usage);
+      if (!retry) return generateJsonTranslation(true);
+      return NextResponse.json({ error: "没有生成可用的中文译文，请重新翻译。", code: "provider_selection_untranslated" }, { status: 502 });
+    }
+
     await saveBlockResult(true);
     usageSucceeded = true;
     if (!localOnlyAction) {
@@ -613,6 +631,10 @@ async function handlePOST(request: Request) {
     }
     if (!managedTranslationAction) await finishUsage(actionId, "succeeded").catch(() => undefined);
     return NextResponse.json(result);
+  }
+
+  try {
+    return await generateJsonTranslation();
   } catch (error) {
     const timedOut = error instanceof Error && error.name === "AbortError";
     await recordFailedProviderExecution(timedOut ? "provider_timeout" : "provider_connection_failed");

@@ -12,12 +12,12 @@ export function sentenceContext(text, start, end, word) {
   const hasContext = sentence.length <= 5000 && comparable(sentence).includes(comparable(word)) && comparable(sentenceTarget?.text ?? sentence) !== comparable(word);
   return { word, sentence: hasContext ? sentence : "", previousSentence: hasContext ? segments[first - 1]?.text.slice(-3000) || "" : "", nextSentence: hasContext ? segments[last + 1]?.text.slice(0, 3000) || "" : "" };
 }
-export function extractSelection(document) {
+export function extractSelection(document, minimumTranslationWords) {
   const selection = document.getSelection();
   if (!selection?.rangeCount || selection.isCollapsed) return null;
   const range = selection.getRangeAt(0), selectedText = selection.toString();
   if (selectedText.length > 5000 || !/[\p{Script=Latin}0-9]/u.test(selectedText)) return null;
-  let target = extensionSelectionTarget(selectedText);
+  let target = extensionSelectionTarget(selectedText, minimumTranslationWords);
   let anchorRange = range;
   let el = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
   if (el?.closest("input, textarea, [contenteditable]:not([contenteditable='false']), [data-context-reader-extension]")) return null;
@@ -39,7 +39,7 @@ export function extractSelection(document) {
         const start = first.start + (first.node === range.startContainer ? range.startOffset : 0) + (selectedText.match(/^\s*/)?.[0].length || 0);
         const end = last.start + (last.node === range.endContainer ? range.endOffset : last.node.data.length) - (selectedText.match(/\s*$/)?.[0].length || 0);
         const complete = completeExtensionSelection(text, start, end);
-        target = extensionSelectionTarget(complete.text);
+        target = extensionSelectionTarget(complete.text, minimumTranslationWords);
         if (!target) return null;
         const left = complete.start + target.start, right = complete.start + target.end;
         context = sentenceContext(text, left, right, target.text);
