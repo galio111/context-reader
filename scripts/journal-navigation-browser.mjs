@@ -104,7 +104,7 @@ try {
     assert.equal(write.note, "待保存的草稿");
     failDay = first;
     await choose(first);
-    await page.getByRole("alert").waitFor();
+    await page.getByRole("alert").filter({hasText: "无法读取"}).waitFor();
     await expectDay(third);
     failDay = null;
     await page.getByRole("alert").filter({hasText: "无法读取"}).getByRole("button", {name: "重试"}).click();
