@@ -357,7 +357,8 @@
         const time = local?.timeAmbiguous || local?.explicitlyUndated ? "" : local?.time || (validTime(fromAi.time) ? fromAi.time : "");
         const category = cats.includes(fromAi.category) ? fromAi.category : local?.category || "";
         const daily = Boolean(local?.daily || fromAi.daily === true);
-        return wrap({title: fromAi.title.trim().slice(0,500), category, date: date || (daily ? today() : ""), time, daily,
+        const title = local && fromAi.title === local.source ? local.title : fromAi.title.trim().slice(0,500);
+        return wrap({title, category, date: date || (daily ? today() : ""), time, daily,
           source: local?.source || savedSource, explicitlyUndated: Boolean(local?.explicitlyUndated), lead: local?.leadExplicit && !daily ? local.lead : 0,
           timeAmbiguous: Boolean(local?.timeAmbiguous), timingReason: local?.timingReason || (typeof fromAi.reason === "string" ? fromAi.reason.slice(0,160) : ""),
           priority: ["high","normal","low"].includes(fromAi.priority) ? fromAi.priority : "",

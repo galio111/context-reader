@@ -28,10 +28,20 @@ function validDate(year: number, month: number, day: number) {
   const out = [year, String(month).padStart(2, "0"), String(day).padStart(2, "0")].join("-");
   return shiftDate(out, 0) === out ? out : "";
 }
+// A two-part number may be a room or a month/day. Keep complete three-part dates for dateInfo.
+function withoutRoomNumbers(source: string) {
+  const pair = /(?<![\p{Nd}./／－–—-])(\p{Nd}+)[－–—-]\p{Nd}+(?!\p{Nd}|[./／－–—-]\p{Nd})/gu;
+  return source.replace(pair, (token: string, first: string, offset: number) => {
+    const before = source.slice(0, offset);
+    const after = source.slice(offset + token.length);
+    const room = first.length > 2 || /(?<!\p{Nd})(?:楼|栋|幢|座|室|房间|教室|单元)\s*$/u.test(before) || /^\s*(?:室|房间|教室|单元)/.test(after);
+    return room ? " " : token;
+  });
+}
 function dateInfo(raw: string, today: string) {
   const text = numerals(raw);
   if (/(?:今天|明天|后天|周[1-7日天]|星期[1-7日天]|\d{1,2}[号日])\s*(?:或者?|还是|[～~到至])\s*(?:今|明|后|[下这本]?周|星期|\d)/.test(text)) return "";
-  const exact = /(?:(\d{4})(?:年|[-/.]))?(\d{1,2})(?:月|[-/.])(\d{1,2})(?:日|号)?(?!\d)/.exec(text);
+  const exact = /(?<!\d)(?:(\d{4})(?:年|[-/.]))?(\d{1,2})(?:月|[-/.])(\d{1,2})(?:日|号)?(?!\d)/.exec(text);
   if (exact) return validDate(exact[1] ? Number(exact[1]) : Number(today.slice(0, 4)), Number(exact[2]), Number(exact[3]));
   const relative = /(大后天|后天|明[天早晚]|今[天早晚])/.exec(text);
   if (relative) return shiftDate(today, relative[0] === "大后天" ? 3 : relative[0] === "后天" ? 2 : relative[0].startsWith("明") ? 1 : 0);
@@ -86,7 +96,8 @@ export function parseTodoSuggestions(raw: string, context: TodoParseContext, tod
   return (complete ? items : simple).map(item => {
     const source = String(item.source).trim();
     const daily = /每天|每日|天天/.test(source);
-    const date = dateInfo(source, today) || (daily ? today : "");
+    const schedulingText = withoutRoomNumbers(source);
+    const date = dateInfo(schedulingText, today) || (daily ? today : "");
     const time = timeInfo(source);
     const vagueDay = /找时间|有空|某天|改天|最近|近期|周末|星期末|下周(?![一二三四五六日天1-7])|这周(?![一二三四五六日天1-7])|[月年][底初末]|下个月|回头|过几天|今天|明天|后天|星期|周[一二三四五六日天1-7]/.test(source);
     const vagueTime = /[早晚]上|下午|傍晚|上午|中午|凌晨|左右|\d[:：]\d|[\d一二两三四五六七八九十几]点|早些|晚些|明早|明晚|今晚/.test(source);
@@ -96,10 +107,10 @@ export function parseTodoSuggestions(raw: string, context: TodoParseContext, tod
     const priority = ["high","normal","low"].includes(String(item.priority)) ? item.priority as Priority : "";
     return {
       source,
-      title: typeof item.title === "string" && item.title.trim() ? item.title.trim().slice(0, 300) : source,
+      title: schedulingText === source && typeof item.title === "string" && item.title.trim() ? item.title.trim().slice(0, 300) : source,
       category, date, time, daily, missed: context.settings.defaultMissed,
       lead: date && !daily ? Math.min(365, explicitLead ? Number(explicitLead[1]) : Number.isInteger(item.lead) && Number(item.lead) > 0 ? Number(item.lead) : 0) : 0,
-      priority, needsDate: (!date && (!!time || vagueDay || vagueTime || /[年月日号]|[-/]\d/.test(numerals(source)))) || (!time && vagueTime),
+      priority, needsDate: (!date && (!!time || vagueDay || vagueTime || /[年月日号]|[-/]\d/.test(numerals(schedulingText)))) || (!time && vagueTime),
       reason: typeof item.reason === "string" ? item.reason.trim().slice(0, 120) : ""
     };
   });

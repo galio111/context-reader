@@ -22,7 +22,7 @@
   const calendarWord = new RegExp("(?:(\\d{4})年)?(" + digits + ")月(" + digits + ")(?:号|日)?");
   const timeWord = new RegExp("(凌晨|清晨|早上|早晨|上午|中午|下午|傍晚|晚上|晚间)?\\s*(" + digits + ")(?:(?:[:：])([0-5]\\d)|(?:点|时)(半|一刻|三刻|[0-5]?\\d分?|[零一二三四五六七八九十]{1,3}分)?)");
   function readDate(text, today) {
-    let hit = /(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(text);
+    let hit = /(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(text);
     if (hit) return {token: hit[0], date: validDate(+hit[1], +hit[2], +hit[3])};
     hit = calendarWord.exec(text);
     if (hit) {
@@ -64,10 +64,11 @@
     const nextAction = /(?:[，,。]|然后|并且|还要)\s*(?=(?:另外)?(?:大后天|今天|今日|明天|明晚|明早|后天|今晚|每天|每日|(?:本|这|下下|下个?)?(?:周|星期|礼拜)[一二三四五六日天]|(?:早上|上午|中午|下午|晚上)[0-9一二两三四五六七八九十]|(?:记得|要|得)?(?:去|买|交|寄|取|开会|参加|复习|整理|背单词|写|完成|提交|预约|还书|提醒我)))/g;
     return first.replace(nextAction, "\n").split(/[\n;；]+/).map((part) => part.trim().replace(/^[，,。\s]+|[，,。\s]+$/g,"")).filter(Boolean);
   }
+  const normalizeDigits = text => text.replace(/[０-９]/g, n => String.fromCharCode(n.charCodeAt(0) - 65248));
   function parse(text, {today, categories = [], suggestCategory, defaultMissed = "skip"}) {
     let previousDate = "";
     return split(text).map((source) => {
-      const normalized = source.replace(/[０-９]/g, (n) => String.fromCharCode(n.charCodeAt(0) - 65248));
+      const normalized = normalizeDigits(source);
       const rec = /每天|每日|天天/.exec(normalized);
       const noDate = /先不定日期|暂不定日期|暂不设日期|不设截止日期/.exec(normalized);
       const date = readDate(normalized, today);
@@ -80,7 +81,10 @@
       const leadWord = new RegExp("提前\\s*(" + digits + ")\\s*天\\s*(?:开工|开始(?:动手|准备)?|动手|着手|准备)").exec(normalized);
       const lead = leadWord ? Math.min(365, Math.max(0, number(leadWord[1]))) : 0;
       const title = [date.date && !dateInstead ? date.token : "", !approxClock ? clock.token : "", rec?.[0], noDate?.[0], leadWord?.[0]].filter(Boolean)
-        .reduce((rest, word) => rest.replace(word, " "), normalized)
+        .reduce((rest, word) => {
+          const start = normalizeDigits(rest).indexOf(word);
+          return start < 0 ? rest : rest.slice(0, start) + " " + rest.slice(start + word.length);
+        }, source)
         .replace(/^(?:[，,、\s]*(?:之前|以前|前(?=交|提交|完成)|截止|提醒我|记得|我要|我得|还要|还得|然后))+/,"")
         .replace(/^[，,、\s]+|[，,、\s]+$/g,"").replace(/\s+/g, " ").trim() || source;
       const dateValue = dateInstead ? "" : date.date || (!date.token && clock.time && previousDate ? previousDate : "");

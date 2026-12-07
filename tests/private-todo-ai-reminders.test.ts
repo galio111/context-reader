@@ -23,6 +23,19 @@ test("Chinese and Arabic dates and clocks match and vague input keeps suggestion
   assert.equal(parsed("二月三十一日交报告").date,"");
   assert.equal(shanghaiDay(Date.parse("2026-11-24T16:01:00Z")),"2026-11-25");
 });
+test("room numbers survive assisted titles and never supply the task date", () => {
+  for (const room of ["实验楼1105-2", "实验楼1105–2", "实验楼１１０５－２", "实验楼 5-2", "5-2室", "1105-2"]) {
+    const source = "交报告（下午） " + room;
+    const [item] = parseTodoSuggestions(source, parseContext, "2026-11-24", [{source, title:"交报告"}]);
+    assert.equal(item.date, "", room);
+    assert.equal(item.title, source, room);
+    for (const [when, expected] of [["明天", "2026-11-25"], ["12-8", "2026-12-08"], ["2026-12-08", "2026-12-08"]]) {
+      assert.equal(parsed(room + " " + when + "交报告").date, expected, room);
+    }
+  }
+  assert.equal(parsed("请在5-2交报告").date, "2026-05-02");
+  assert.equal(parsed("去实验楼1105-2").needsDate, false);
+});
 test("history is aggregate, optional, and model proposals cannot drop input or invent categories", () => {
   const state:TodoParseContext = {...parseContext,tasks:[{category:"学习",lead:3,daily:false,missed:"carry"}]};
   assert.deepEqual(categoryPatterns(state),[{category:"学习",count:1,dailyCount:0,usualLead:3}]);
