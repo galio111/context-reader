@@ -1,6 +1,8 @@
 """Private fixture-free checks for the daily Word importer."""
 import importlib.util
 import io
+import base64
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -30,6 +32,103 @@ class JournalImportTests(unittest.TestCase):
             self.assertEqual(first["blocks"],second["blocks"][:3])
             self.assertEqual(len(second["files"]),3)
             self.assertNotEqual(first["original"],second["original"])
+
+class WordDeliveryTests(unittest.TestCase):
+    day = "2026-11-24"
+
+    def new_web_day(self):
+        return {"day": self.day, "revision": 1, "base": None, "original": None, "source": None,
+                "blocks": [], "edits": {}, "note": "第一段\n\n第二段"}
+
+    def test_web_to_word_to_web_and_lost_acknowledgement(self):
+        change = self.new_web_day()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = root / "state.json"
+            path = sync.daily_path(root, self.day)
+            office_lock = path.with_name("~$" + path.name[2:])
+            writes, acks = [], []
+            pending = True
+            lost = True
+
+            def exchange(msg):
+                nonlocal pending, lost
+                if msg["op"] == "pending":
+                    return [self.day] if pending else []
+                if msg["op"] == "pull":
+                    return change
+                if msg["op"] == "ack":
+                    acks.append(msg)
+                    pending = False
+                    if lost:
+                        lost = False
+                        raise ConnectionError("lost acknowledgement")
+                    return "ok"
+                writes.append(msg)
+                return "ok"
+
+            path.parent.mkdir(parents=True)
+            office_lock.touch()
+            self.assertEqual(sync.sync(root, state, exchange), 0)
+            self.assertFalse(path.exists())
+            office_lock.unlink()
+            self.assertEqual(sync.sync(root, state, exchange), 1)
+            created = path.read_bytes()
+            blocks = sync.snapshot(path, root, created)["blocks"]
+            self.assertEqual([b["text"] for b in blocks], [change["note"]])
+            # Word was edited before the retry. The receipt must never overwrite that later edit.
+            edit = dict(change, original=sync.digest(created), source=base64.b64encode(created),
+                        blocks=blocks, edits={blocks[0]["id"]: "从 Word 修改"}, note="")
+            path.write_bytes(sync.render_word(edit))
+            self.assertEqual(sync.sync(root, state, exchange), 0)
+            self.assertEqual(acks[0], acks[1])
+            self.assertEqual([b["text"] for b in writes[0]["blocks"]], ["从 Word 修改"])
+            self.assertEqual(sync.sync(root, state, exchange), 0)
+            self.assertEqual(len(writes), 1)
+            self.assertEqual(json.loads(state.read_text())[self.day], sync.stamp(path))
+
+    def test_preserve_media_namespaces_and_resolve_against_original(self):
+        change = self.new_web_day()
+        source = io.BytesIO()
+        with ZipFile(source, "w") as z:
+            z.writestr("word/document.xml", f'<w:document xmlns:w="{sync.W[1:-1]}" xmlns:r="{sync.R[1:-1]}" xmlns:a="{sync.A[1:-1]}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" mc:Ignorable="w14"><w:body><w:p><w:r><w:t>before</w:t></w:r><w:drawing><a:blip r:embed="pic"/></w:drawing></w:p><w:sectPr/></w:body></w:document>')
+            z.writestr("word/_rels/document.xml.rels", '<Relationships><Relationship Id="pic" Target="media/x.png"/></Relationships>')
+            z.writestr("word/media/x.png", b"image")
+            z.writestr("word/embeddings/document.bin", b"embedding")
+        raw = source.getvalue()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = sync.daily_path(root, self.day)
+            blocks = sync.snapshot(path, root, raw)["blocks"]
+            change.update(original=sync.digest(raw), source=base64.b64encode(raw), blocks=blocks,
+                          edits={blocks[0]["id"]: "after", "detached":"kept"}, note="appended")
+            doc = sync.render_word(change)
+            self.assertEqual(doc, sync.render_word(change))
+            with ZipFile(io.BytesIO(doc)) as z:
+                self.assertEqual(z.read("word/media/x.png"), b"image")
+                self.assertEqual(z.read("word/embeddings/document.bin"), b"embedding")
+                self.assertIn(b"xmlns:w14=", z.read("word/document.xml"))
+            self.assertEqual([b.get("text", b["kind"]) for b in sync.snapshot(path, root, doc)["blocks"]],
+                             ["after", "image", "kept", "appended"])
+
+    def test_conflict_keeps_local_and_web_bytes(self):
+        change = self.new_web_day()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = sync.daily_path(root, self.day)
+            path.parent.mkdir(parents=True)
+            local = sync.render_word(dict(change, note="local"))
+            path.write_bytes(local)
+            def exchange(msg):
+                if msg["op"] == "pending": return [self.day]
+                if msg["op"] == "pull": return change
+                self.fail("unresolved conflict must not be acknowledged or uploaded")
+            self.assertEqual(sync.sync(root, root/"state.json", exchange), 1)
+            self.assertEqual(path.read_bytes(), local)
+            copies = list(path.parent.glob("*.网站修订-*.docx"))
+            self.assertEqual(len(copies), 1)
+            self.assertEqual(copies[0].read_bytes(), sync.render_word(change))
+
 
 if __name__=="__main__":
     unittest.main()

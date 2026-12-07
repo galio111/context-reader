@@ -43,13 +43,15 @@ Host context-reader-prod
 
 ## 日记与本机同步
 
-站主每次进入网页日记专区都要手动输入独立的数字密码。切回后台标签页、刷新、从首页返回、浏览器后退恢复或新开标签页都会重新上锁，同一次访问内可连续切换日期。服务端配置 JOURNAL_PASSWORD_VERIFIER（随机 16 字节盐和 scrypt 32 字节摘要的十六进制，用冒号分隔）。页面、目录、写入、附件和 Word 原件受保护。已授权 Dot 与本机单向导入继续使用各自的授权。
+站主每次进入网页日记专区都要手动输入独立的数字密码。切回后台标签页、刷新、从首页返回、浏览器后退恢复或新开标签页都会重新上锁，同一次访问内可连续切换日期。服务端配置 JOURNAL_PASSWORD_VERIFIER（随机 16 字节盐和 scrypt 32 字节摘要的十六进制，用冒号分隔）。页面、目录、写入、附件和 Word 原件受保护。已授权 Dot 和配对的 Windows 日记任务各自使用独立授权。
 
-/journal 按月收纳每日文档。在纸面直接改写或续写后点保存，Ctrl/Cmd+S 也能保存。日期选择器可补写过去的一天。网页修改保存在站主私有数据库。导出 Word 会将当前草稿写入 .docx，保留本机原件里的图片和嵌入对象。本机原件、ClawBot 月度/年度汇总沿用原写入流程。需要回到本机使用网页修订稿时，下载相应日期的 Word 即可。
+/journal 按月收纳每日文档。目录、日期选择器和「写今天的日记」都在当前纸面切换日期。点保存或 Ctrl/Cmd+S 会更新网站，并把该日期加入 Word 回写队列。「导出 Word」仍可下载当前草稿。
 
-Windows 后台任务 ContextReader-PrivateJournal 在登录时段每五分钟检查一次。电脑睡眠、关机、断网时已保存的本机文件留在原处，下次可用时继续导入。仅扫描 年/月/YYYY-MM-DD.docx，排除月度/年度汇总、备份与数据库。每日快照、照片、视频在服务器按内容摘要存储，同一文件重复运行不会新增一篇。冲突由版本号拦截，网页草稿可先导出；原段被本机移除或重写后，已有网页修订仍保留。
+Windows 后台任务 ContextReader-PrivateJournal 每五分钟核对一次。在 Windows 登录、联网且当天 Word 已关闭时，任务会在原日记根目录的 年/月/YYYY-MM-DD.docx 创建或更新当天文档。它沿用原件里的照片、视频链接和嵌入对象。直接修改并保存 Word，或由 ClawBot 更新该文件后，下一轮会上传到网站。睡眠和离线期间的网页修改由服务器保留；本地修改保存在 Word。接收回执只更新同步进度，网页打开的同一天可继续编辑。月度和年度汇总由 ClawBot 管理。
 
-同步程序只需 Python 标准库和 OpenSSH。接收端依赖 ops/mainland/personal-journal.sql。由服务器管理员把 ops/mainland/receive-journal.py 安装为只读的 /usr/local/bin/context-reader-journal-receive，并仅为本机同步公钥登记 restrict 和该固定命令。上传钥匙没有交互 shell 或数据读取入口。再运行 scripts/install-journal-sync.ps1 -DiaryRoot 本机日记根目录。导入状态在本机 LOCALAPPDATA 下的 ContextReaderJournal 目录。跨电脑继续网站开发只需 Git，Mac 不需要复制私人日记或登记为同步来源。
+初次配置先应用 ops/mainland/personal-journal.sql，再应用 ops/mainland/personal-journal-word-sync.sql。把 ops/mainland/receive-journal.py 安装为 root 所有的 /usr/local/bin/context-reader-journal-receive。配对的 Windows 公钥沿用 restrict 和这个固定命令，可上传每日快照、读取待回写的日记并确认送达。Windows 需要 Python 3.9 或以上和 OpenSSH。首次安装运行 scripts/install-journal-sync.ps1 -DiaryRoot 本机日记根目录。升级已安装的任务时，在 Windows 执行 scripts/install-journal-sync.ps1 即可沿用原目录、密钥和五分钟计划，并立即触发一轮同步。旧任务升级前仍然只上传。
+
+同步状态保存在 LOCALAPPDATA 下的 ContextReaderJournal。若 Word 和网页在同一轮同步前各自改了同一天，任务会保留本机原件，并在旁边写出带「网站修订」和摘要的 .docx 供核对。需要合并时先另存本地原件，把网站修订副本复制为当天文件，待下一轮确认后再在当天 Word 中合入所需本地内容。Word 正在编辑或文件锁定时，任务等待下一轮。
 
 ## 华为手表与健康数据
 
