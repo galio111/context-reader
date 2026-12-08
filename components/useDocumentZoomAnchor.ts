@@ -1,6 +1,6 @@
 "use client";
-import {useEffect,useLayoutEffect,useRef,type RefObject} from 'react';
-import {captureDocumentZoomAnchor,restoreDocumentZoomAnchor,type DocumentZoomAnchor} from '@/lib/documentZoomAnchor';
+import {useCallback,useEffect,useMemo,useLayoutEffect,useRef,type RefObject} from 'react';
+import {captureDocumentZoomAnchor,restoreDocumentZoomAnchor,type DocumentZoomAnchor,type ZoomPoint} from '@/lib/documentZoomAnchor';
 
 /** Retain the reading point through synchronous scaling and late PDF/Word layout.
  * Real user navigation cancels retention immediately, rather than fighting it.
@@ -8,13 +8,13 @@ import {captureDocumentZoomAnchor,restoreDocumentZoomAnchor,type DocumentZoomAnc
 export function useDocumentZoomAnchor(root:RefObject<HTMLDivElement|null>,scroller:RefObject<HTMLDivElement|null>,revision:string){
  const active=useRef<DocumentZoomAnchor|null>(null);
  const stop=useRef<(()=>void)|null>(null);
- const restore=()=>{if(active.current&&scroller.current)restoreDocumentZoomAnchor(active.current,scroller.current);};
+ const restore=useCallback(()=>{if(active.current&&scroller.current)restoreDocumentZoomAnchor(active.current,scroller.current);},[scroller]);
  useLayoutEffect(()=>{restore();});
- useEffect(()=>()=>stop.current?.(),[]);
- function capture(){
+ const capture=useCallback((point?:ZoomPoint)=>{
+  if(point && active.current?.screenX===point.clientX && active.current.screenY===point.clientY)return;
   stop.current?.();
   if(!root.current||!scroller.current)return;
-  const anchor=captureDocumentZoomAnchor(root.current,scroller.current);if(!anchor)return;
+  const anchor=captureDocumentZoomAnchor(root.current,scroller.current,point);if(!anchor)return;
   active.current=anchor;
   let frame=0;
   const previous=anchor.vertical.style.overflowAnchor;
@@ -25,12 +25,13 @@ export function useDocumentZoomAnchor(root:RefObject<HTMLDivElement|null>,scroll
   const cancel=()=>stop.current?.();
   const pointer=(event:Event)=>{if(!(event.target as Element)?.closest?.('[data-document-toolbar]'))cancel();};
   const key=(event:KeyboardEvent)=>{if(/^(Arrow|Page|Home|End| )/.test(event.key))cancel();};
-  window.addEventListener('wheel',cancel,{passive:true});window.addEventListener('touchstart',cancel,{passive:true});window.addEventListener('pointerdown',pointer,true);window.addEventListener('keydown',key,true);
+  const wheel=(event:WheelEvent)=>{if(!event.defaultPrevented)cancel();};
+  window.addEventListener('wheel',wheel,{passive:true});window.addEventListener('touchstart',cancel,{passive:true});window.addEventListener('pointerdown',pointer,true);window.addEventListener('keydown',key,true);
   const timer=setTimeout(cancel,4500);
-  stop.current=()=>{active.current=null;clearTimeout(timer);cancelAnimationFrame(frame);observer.disconnect();resize.disconnect();anchor.vertical.style.overflowAnchor=previous;window.removeEventListener('wheel',cancel);window.removeEventListener('touchstart',cancel);window.removeEventListener('pointerdown',pointer,true);window.removeEventListener('keydown',key,true);stop.current=null;};
+  stop.current=()=>{active.current=null;clearTimeout(timer);cancelAnimationFrame(frame);observer.disconnect();resize.disconnect();anchor.vertical.style.overflowAnchor=previous;window.removeEventListener('wheel',wheel);window.removeEventListener('touchstart',cancel);window.removeEventListener('pointerdown',pointer,true);window.removeEventListener('keydown',key,true);stop.current=null;};
   schedule();
- }
+ },[root,scroller,restore]);
  // Keep the hook tied to document identity without resetting between zoom clicks.
  useEffect(()=>()=>stop.current?.(),[revision]);
- return Object.assign(capture,{cancel:()=>stop.current?.()});
+ return useMemo(()=>Object.assign(capture,{cancel:()=>stop.current?.()}),[capture]);
 }

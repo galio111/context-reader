@@ -20,6 +20,7 @@ import { paperCaretGesture } from "@/lib/paperTextLayout";
 import { cleanDocumentText } from "@/lib/documentUnicode";
 import { retainPdfSelectionGeometry } from "@/lib/pdfSelectionGeometry";
 import styles from "./DocumentReader.module.css";
+import { listenForResearchZoom } from "@/lib/researchDocumentZoom";
 import { useDocumentZoomAnchor } from "./useDocumentZoomAnchor";
 import { normalizeDocxImageCrops } from "@/lib/docxImageLayout";
 import { captureDocumentPenRects,type DocumentPenMark,type DocumentPenRect } from "@/lib/documentPen";
@@ -30,12 +31,13 @@ function PdfPage({ inkFirst, pdf, number, width, zoom, preload, settled, enabled
   const ref = useRef<HTMLDivElement>(null);
   const pageSection = useRef<HTMLElement>(null);
   const painted = useRef<{ width: number; key: string; full: boolean; ratio: number } | null>(null);
-  const baseSize = useRef({ width: 612, height: 792 });
+  const [baseSize, setBaseSize] = useState({ width: 612, height: 792 });
   const [near, setNear] = useState(number === 1);
   const [visible, setVisible] = useState(number === 1);
   const full = inkFirst ? near : visible && settled;
-  const [height, setHeight] = useState(width * 1.414);
-  const [pageWidth, setPageWidth] = useState(width);
+  const scale = zoom ? zoom * 96 / 72 : width / baseSize.width;
+  const pageWidth = baseSize.width * scale;
+  const height = baseSize.height * scale;
   const [attempt, setAttempt] = useState(0);
   const [ready, setReady] = useState(false);
   const [detail, setDetail] = useState(false);
@@ -46,10 +48,6 @@ function PdfPage({ inkFirst, pdf, number, width, zoom, preload, settled, enabled
     return () => clearTimeout(timer);
   }, [ready, full, pdf, detailReady, zoom,inkFirst,visible,settled]);
   const [error, setError] = useState("");
-  useLayoutEffect(() => {
-    const scale = zoom ? zoom * 96 / 72 : width / baseSize.current.width;
-    setHeight(baseSize.current.height * scale); setPageWidth(baseSize.current.width * scale);
-  }, [width, zoom]);
   useEffect(() => {
     const observer = new IntersectionObserver(entries => setNear(entries.some(e => e.isIntersecting)), { rootMargin: "3000px" });
     // Observe the sized page, never the initially empty zero-height paint host.
@@ -92,9 +90,9 @@ function PdfPage({ inkFirst, pdf, number, width, zoom, preload, settled, enabled
       if (disposed) return;
       const page = await (detail && pdf.getFullPage ? pdf.getFullPage(number) : pdf.getPage(number));
       if (disposed) return;
-      const base = page.getViewport({ scale: 1 }); baseSize.current = { width: base.width, height: base.height };
-      const viewport = page.getViewport({ scale: zoom ? zoom * 96 / 72 : width / page.getViewport({ scale: 1 }).width });
-      setHeight(viewport.height); setPageWidth(viewport.width);
+      const base = page.getViewport({ scale: 1 });
+      setBaseSize(old => old.width === base.width && old.height === base.height ? old : { width: base.width, height: base.height });
+      const viewport = page.getViewport({ scale: zoom ? zoom * 96 / 72 : width / base.width });
       const ratio = full
         ? Math.min(2, window.devicePixelRatio || 1, Math.sqrt(6_000_000 / (viewport.width * viewport.height)))
         : Math.min(window.devicePixelRatio || 1, Math.sqrt(1_500_000 / (viewport.width * viewport.height)));
@@ -169,7 +167,7 @@ function PdfPage({ inkFirst, pdf, number, width, zoom, preload, settled, enabled
     return () => { disposed = true; controller.abort(); render?.cancel(); layer?.cancel(); staging?.remove(); };
   }, [inkFirst, pdf, number, width, zoom, near, full, settled, preload, enabled, visible, detail, onPaint, attempt]);
   return <section ref={pageSection} className={styles.page} data-reader-block={`doc-p${number}-b0`} aria-label={`第 ${number} 页`} style={{ width: pageWidth, height }}>
-    <div ref={ref} data-document-page={number} data-original-width={baseSize.current.width * 96 / 72} data-rendered={ready} data-original={originalReady} style={{ transformOrigin: "top left" }} />
+    <div ref={ref} data-document-page={number} data-original-width={baseSize.width * 96 / 72} data-rendered={ready} data-original={originalReady} style={{ transformOrigin: "top left" }} />
     {!ready && !error && <span className={styles.pageStatus}>{inkFirst && visible ? "正在载入" : ""}第 {number} 页</span>}
     {error && <p className={styles.pageStatus} role="alert">{error} <button type="button" onClick={() => setAttempt(v => v + 1)}>重新显示</button></p>}
   </section>;
@@ -268,26 +266,7 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
   const [wordBytes, setWordBytes] = useState<ArrayBuffer | null>(null);
   const [width, setWidth] = useState(700);
   const [zoom, setZoom] = useState(()=>research && typeof window !== "undefined" && window.innerWidth>=800 ? 1 : 0);
-  const captureZoomAnchor = useDocumentZoomAnchor(root,scroller,source.id);
-  function changeZoom(next: number | ((value:number)=>number)) { captureZoomAnchor(); setZoom(next); }
   const wordSize=useRef<{width:number;height:number}|null>(null);
-  const researchActive=!!research;
-  const researchOwner=research?.owner;
-  const fittedZoom=useCallback(()=>{
-    const originalWidth=wordSize.current?.width || Number(scroller.current?.querySelector<HTMLElement>("[data-original-width]")?.dataset.originalWidth) || 816;
-    return width/originalWidth;
-  },[width]);
-  useEffect(()=>{
-    const host=scroller.current;if(!researchActive||!host)return;
-    const wheel=(event:WheelEvent)=>{
-      if(!event.ctrlKey&&!event.metaKey)return;
-      event.preventDefault();captureZoomAnchor();
-      const factor=Math.exp(-Math.max(-160,Math.min(160,event.deltaY))*.002);
-      setZoom(old=>Math.max(.25,Math.min(4,(old||fittedZoom())*factor)));
-    };
-    host.addEventListener("wheel",wheel,{passive:false});
-    return()=>host.removeEventListener("wheel",wheel);
-  },[researchActive,fittedZoom,captureZoomAnchor]);
   const scaleWord=useCallback(()=>{
     const frame=iframe.current, size=wordSize.current;
     if(!frame||!frame.parentElement||!size)return;
@@ -298,6 +277,22 @@ export function DocumentReader({ article, onLookup, research }: { article: Impor
   },[zoom,width]);
   const scaleRef=useRef(scaleWord);scaleRef.current=scaleWord;
   useLayoutEffect(scaleWord,[scaleWord]);
+  const captureZoomAnchor = useDocumentZoomAnchor(root,scroller,source.id);
+  function changeZoom(next: number | ((value:number)=>number)) { captureZoomAnchor(); setZoom(next); }
+  const researchActive=!!research;
+  const researchOwner=research?.owner;
+  const fittedZoom=useCallback(()=>{
+    const originalWidth=wordSize.current?.width || Number(scroller.current?.querySelector<HTMLElement>("[data-original-width]")?.dataset.originalWidth) || 816;
+    return width/originalWidth;
+  },[width]);
+  useEffect(()=>{
+    const host=scroller.current?.closest<HTMLElement>("[data-document-workspace]");
+    if(!researchActive || !host)return;
+    return listenForResearchZoom(host, (factor, point) => {
+      captureZoomAnchor(point);
+      setZoom(old => Math.max(.25, Math.min(4, (old || fittedZoom()) * factor)));
+    });
+  },[researchActive,fittedZoom,captureZoomAnchor]);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
