@@ -2,10 +2,14 @@
 """Forced SSH command. Accept daily imports and deliver pending web changes to the paired Word computer."""
 import base64
 import datetime
+import hashlib
+import io
 import json
 import re
 import subprocess
 import sys
+from pathlib import Path
+from zipfile import ZipFile
 
 LIMIT = 220 * 1024 * 1024
 MIMES = {"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -24,6 +28,31 @@ def validate_snapshot(doc):
             raise ValueError("block")
         if b["kind"] in ("image","video") and not files.get(b["file"], "").startswith(b["kind"] + "/"):
             raise ValueError("media")
+
+def supply_daily_template(answer, day):
+    # JSONB quotes strings, so this unquoted null member cannot come from journal text.
+    # Avoid decoding full imported Word files again on every ordinary download.
+    if b'"source": null' not in answer:
+        return answer
+    change = json.loads(answer)
+    if change is None or change["source"] is not None or change["original"] is not None:
+        return answer
+    if change["day"] != day:
+        raise ValueError("template day mismatch")
+    template = Path(__file__).resolve().with_name("journal-word-template.docx")
+    data = io.BytesIO()
+    with ZipFile(template) as source, ZipFile(data, "w") as output:
+        for item in source.infolist():
+            content = source.read(item)
+            if item.filename == "word/document.xml":
+                if content.count(b"YYYY-MM-DD") != 1:
+                    raise ValueError("invalid template title")
+                content = content.replace(b"YYYY-MM-DD", day.encode("ascii"))
+            output.writestr(item, content)
+    word = data.getvalue()
+    change["source"] = base64.b64encode(word).decode("ascii")
+    change["original"] = hashlib.sha256(word).hexdigest()
+    return json.dumps(change, ensure_ascii=False).encode()
 
 def exchange(raw):
     if len(raw) > LIMIT:
@@ -58,6 +87,8 @@ def exchange(raw):
     if op:
         if not answer or len(answer) > LIMIT or b"\n" in answer:
             raise ValueError("reply")
+        if op == "pull" and not experiment:
+            return supply_daily_template(answer, day)
         return answer
     if answer != b'"ok"':
         raise RuntimeError("storage")

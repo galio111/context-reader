@@ -12,6 +12,10 @@ spec = importlib.util.spec_from_file_location("journal_sync", Path(__file__).res
 sync = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sync)
 
+spec = importlib.util.spec_from_file_location("journal_receiver", Path(__file__).resolve().parents[1]/"ops/mainland/receive-journal.py")
+receiver = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(receiver)
+
 class JournalImportTests(unittest.TestCase):
     def test_media_and_stable_paragraphs(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -69,6 +73,31 @@ class WordDeliveryTests(unittest.TestCase):
     def new_web_day(self):
         return {"day": self.day, "revision": 1, "base": None, "original": None, "source": None,
                 "blocks": [], "edits": {}, "note": "第一段\n\n第二段"}
+
+    def test_web_first_day_supports_the_bot_heading_and_image_append(self):
+        change = self.new_web_day()
+        change["base"] = "a" * 64
+        wire = json.dumps(change).encode()
+        supplied = receiver.supply_daily_template(wire, self.day)
+        self.assertEqual(receiver.supply_daily_template(wire, self.day), supplied)
+        change = json.loads(supplied)
+        self.assertEqual(change["base"], "a" * 64)
+        self.assertEqual(receiver.supply_daily_template(supplied, self.day), supplied)
+        self.assertEqual(receiver.supply_daily_template(b"null", self.day), b"null")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            path = sync.daily_path(root, self.day)
+            raw = sync.render_word(change)
+            with ZipFile(io.BytesIO(raw)) as word:
+                styles = sync.ET.fromstring(word.read("word/styles.xml"))
+                self.assertTrue({"Title","Heading1","Heading2"} <= {s.get(sync.W+"styleId") for s in styles})
+                rels = sync.ET.fromstring(word.read("word/_rels/document.xml.rels"))
+                self.assertTrue(any(r.get("Type","").endswith("/styles") for r in rels))
+                body = sync.ET.fromstring(word.read("word/document.xml")).find(sync.W+"body")
+                self.assertIn(self.day + " 日记", "".join(body.itertext()))
+                self.assertIsNotNone(body.find(sync.W+"sectPr/"+sync.W+"pgSz"))
+                self.assertIsNotNone(body.find(sync.W+"sectPr/"+sync.W+"pgMar"))
+            self.assertEqual([b["text"] for b in sync.snapshot(path,root,raw)["blocks"]], [change["note"]])
 
     def test_web_to_word_to_web_and_lost_acknowledgement(self):
         change = self.new_web_day()
