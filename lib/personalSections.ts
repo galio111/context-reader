@@ -6,4 +6,5 @@ export const personalSections = [
   {href:"/todo",title:"待办专区",note:"清单与日程",style:"todo",groups:["tasks","completions","events"]},
   {href:"/health",title:"健康数据",note:"睡眠 · 活动与运动",style:"health",groups:["sleep","wellness","workouts"]},
   {href:"/journal",title:"日记专区",note:"每日随笔 · 微信日记",style:"journal",groups:["diary"]},
+  {href:"/experiment",title:"实验日志",note:"实验记录 · 全文检索",style:"experiment",groups:["experiment"]},
 ] as const;

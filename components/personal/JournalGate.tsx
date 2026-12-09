@@ -18,7 +18,7 @@ function release(visit: string) {
   void fetch(endpoint, {method: "DELETE", headers: {"x-journal-visit": visit}, cache: "no-store", keepalive: true}).catch(() => {});
 }
 
-function JournalKeypad({unlock}: {unlock: (password: string) => Promise<void>}) {
+function JournalKeypad({unlock,title}: {title:string;unlock: (password: string) => Promise<void>}) {
   const [digits, setDigits] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -47,7 +47,7 @@ function JournalKeypad({unlock}: {unlock: (password: string) => Promise<void>}) 
       if (e.key === "Enter" && e.target === pad.current) { e.preventDefault(); void submit(); }
     }}>
       <Link href="/">← 返回首页</Link>
-      <h1 id="journal-title">日记专区</h1>
+      <h1 id="journal-title">{title}</h1>
       <p>请输入日记密码</p>
       <div className={s.mask} role="status" aria-label={`已输入 ${digits.length} 位`}><span aria-hidden="true">{"●".repeat(digits.length)}</span></div>
       <div className={s.padKeys}>
@@ -64,7 +64,7 @@ function JournalKeypad({unlock}: {unlock: (password: string) => Promise<void>}) 
   </main>;
 }
 
-export function JournalGate({children}: {children: ReactNode}) {
+export function JournalGate({children,title="日记专区"}: {children: ReactNode;title?:string}) {
   const visit = useRef("");
   const lifecycle = useRef(0);
   const waiting = useRef<((key: string) => void)[]>([]);
@@ -135,7 +135,7 @@ export function JournalGate({children}: {children: ReactNode}) {
   }, []);
 
   return <Access.Provider value={{request, generation}}>
-    {locked && <JournalKeypad key={reset} unlock={unlock}/>}
+    {locked && <JournalKeypad key={reset} title={title} unlock={unlock}/>}
     {opened && <div hidden={locked}>{children}</div>}
   </Access.Provider>;
 }

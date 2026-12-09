@@ -1,11 +1,18 @@
 param(
   [string]$DiaryRoot,
+  [string]$ExperimentDocument,
   [string]$Identity = "$env:USERPROFILE\.ssh\context-reader-journal-sync"
 )
 $ErrorActionPreference='Stop'
 $taskName='ContextReader-PrivateJournal'
 $folder=Join-Path $env:LOCALAPPDATA 'ContextReaderJournal'
 $script=Join-Path $folder 'sync-clawbot-journal.py'
+if ($ExperimentDocument) {
+  $documentPath=(Resolve-Path -LiteralPath $ExperimentDocument).Path
+  $DiaryRoot=Split-Path $documentPath
+  $taskName='ContextReader-ExperimentLog'
+  $script=Join-Path $folder 'sync-clawbot-experiment.py'
+}
 $source=Join-Path $PSScriptRoot 'sync-clawbot-journal.py'
 if (!$DiaryRoot) {
   $task=Get-ScheduledTask -TaskName $taskName -ErrorAction Stop
@@ -24,7 +31,7 @@ $staged=Join-Path $folder ("sync-" + [guid]::NewGuid().ToString() + ".tmp")
 try {
   Copy-Item -LiteralPath $source -Destination $staged
   if (Test-Path -LiteralPath $script) {
-    [IO.File]::Replace($staged,$script,(Join-Path $folder 'sync-previous.py'))
+    [IO.File]::Replace($staged,$script,($script+'.previous'))
   } else {
     [IO.File]::Move($staged,$script)
   }
@@ -33,7 +40,10 @@ try {
 }
 if ($DiaryRoot) {
   $state=Join-Path $folder 'import-state.json'
-  $action=New-ScheduledTaskAction -Execute $background -Argument ('"{0}" --root "{1}" --identity "{2}" --state "{3}"' -f $script,$rootPath,$keyPath,$state)
+  if ($ExperimentDocument) {$state=Join-Path $folder 'experiment-state.json'}
+  $arguments=('"{0}" --root "{1}" --identity "{2}" --state "{3}"' -f $script,$rootPath,$keyPath,$state)
+  if ($ExperimentDocument) {$arguments+=(' --experiment "{0}"' -f $documentPath)}
+  $action=New-ScheduledTaskAction -Execute $background -Argument $arguments
   $trigger=New-ScheduledTaskTrigger -Once -At ((Get-Date).AddMinutes(5)) -RepetitionInterval (New-TimeSpan -Minutes 5)
   $settings=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
   Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -User ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -RunLevel Limited -Force | Out-Null

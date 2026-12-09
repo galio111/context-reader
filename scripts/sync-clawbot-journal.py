@@ -1,5 +1,6 @@
 """Synchronize daily ClawBot Word documents with the owner's private site. Standard library only."""
 import argparse
+from contextlib import contextmanager, nullcontext
 import base64
 from collections import Counter
 from copy import copy
@@ -26,8 +27,8 @@ TYPES = {".jpeg":"image/jpeg",".jpg":"image/jpeg",".png":"image/png",".gif":"ima
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
-def snapshot(path, root, raw):
-    day = date.fromisoformat(path.stem).isoformat()
+def snapshot(path, root, raw, *, experiment=False):
+    day = "experiment" if experiment else date.fromisoformat(path.stem).isoformat()
     files, blocks, counts = {}, [], Counter()
     def add(data,mime):
         key = digest(data)
@@ -39,7 +40,9 @@ def snapshot(path, root, raw):
         rels_path = "word/_rels/document.xml.rels"
         rels = {r.get("Id"):r for r in ET.fromstring(z.read(rels_path))} if rels_path in z.namelist() else {}
         doc = ET.fromstring(z.read("word/document.xml"))
-        for index,p in enumerate(doc.findall(f"./{W}body/{W}p")):
+        body = doc.find(W + "body")
+        paragraphs = body.iter(W + "p") if experiment else body.findall(W + "p")
+        for index,p in enumerate(paragraphs):
             style = p.find(f"./{W}pPr/{W}pStyle")
             if style is not None and style.get(W+"val")=="Title":
                 continue
@@ -50,7 +53,7 @@ def snapshot(path, root, raw):
                 elif el.tag==W+"tab": parts.append("\t")
             text = "".join(parts)
             media = []
-            for link in p.iter(W+"hyperlink"):
+            for link in ([] if experiment else p.iter(W+"hyperlink")):
                 rel = rels.get(link.get(R+"id"))
                 if rel is None: continue
                 url = urlsplit(rel.get("Target",""))
@@ -112,6 +115,8 @@ def render_word(change):
         body = xml.getElementsByTagNameNS(ns, "body")[0]
         xml.documentElement.setAttribute("xmlns:w", ns)
         paragraphs = [p for p in body.childNodes if p.namespaceURI == ns and p.localName == "p"]
+        if change["day"] == "experiment":
+            paragraphs = list(body.getElementsByTagNameNS(ns, "p"))
         section = next((p for p in body.childNodes if p.namespaceURI == ns and p.localName == "sectPr"), None)
 
         def element(name):
@@ -140,7 +145,7 @@ def render_word(change):
             body.insertBefore(p, section)
 
         if source is None:
-            append(change["day"] + " 日记", title=True)
+            append("实验日志" if change["day"] == "experiment" else change["day"] + " 日记", title=True)
         edits = dict(change["edits"])
         for block in change["blocks"]:
             if block["id"] not in edits or block["kind"] not in ("text", "heading"):
@@ -206,9 +211,28 @@ def daily_path(root, day):
     return path
 
 
-def sync(root, state_path, exchange):
+@contextmanager
+def experiment_lock(path):
+    # Same directory lock as ClawBot's experiment-store.js.
+    lock = path.parent / ".experiment-log" / ".state" / "diary-all.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.mkdir()
+    try:
+        yield
+    finally:
+        lock.rmdir()
+
+
+def sync(root, state_path, exchange, experiment=None):
+    def locate(key):
+        if experiment is None:
+            return daily_path(root, key)
+        if key != "experiment":
+            raise ValueError("unexpected experiment key")
+        return experiment
+
     state = json.loads(state_path.read_text("utf8")) if state_path.exists() else {}
-    receipts = state_path.parent / "word-receipts"
+    receipts = state_path.parent / ("experiment-receipts" if experiment else "word-receipts")
     receipts.mkdir(parents=True, exist_ok=True)
     errors = 0
 
@@ -216,7 +240,7 @@ def sync(root, state_path, exchange):
         atomic_write(state_path, json.dumps(state).encode())
 
     def deliver(day, receipt_path):
-        path = daily_path(root, day)
+        path = locate(day)
         if word_open(path):
             return
         stage = path.with_suffix(".context-reader-tmp")
@@ -237,17 +261,18 @@ def sync(root, state_path, exchange):
         # Moving the staged file also records that installation happened, even if power
         # fails before the acknowledgement. A later Word edit must still be uploaded.
         if stage.exists():
-            current = digest(path.read_bytes()) if path.exists() else None
-            if current not in (None, receipt["base"], receipt["digest"]):
-                conflict = path.with_name(day + ".网站修订-" + receipt["digest"][:12] + ".docx")
-                if not conflict.exists():
-                    atomic_write(conflict, stage.read_bytes())
-                raise ValueError("both copies changed: web copy saved beside Word")
-            if word_open(path):
-                return
-            if digest(stage.read_bytes()) != receipt["digest"]:
-                raise ValueError("staged checksum")
-            os.replace(stage, path)
+            with experiment_lock(path) if experiment else nullcontext():
+                current = digest(path.read_bytes()) if path.exists() else None
+                if current not in (None, receipt["base"], receipt["digest"]):
+                    conflict = path.with_name(path.stem + ".网站修订-" + receipt["digest"][:12] + ".docx")
+                    if not conflict.exists():
+                        atomic_write(conflict, stage.read_bytes())
+                    raise ValueError("both copies changed: web copy saved beside Word")
+                if word_open(path):
+                    return
+                if digest(stage.read_bytes()) != receipt["digest"]:
+                    raise ValueError("staged checksum")
+                os.replace(stage, path)
         if not path.exists():
             raise ValueError("delivery file missing")
         if exchange(receipt) != "ok":
@@ -264,20 +289,24 @@ def sync(root, state_path, exchange):
     pending.update(p.stem for p in receipts.glob("*.json"))
     for day in sorted(pending):
         try:
-            daily_path(root, day)
+            locate(day)
             deliver(day, receipts / (day + ".json"))
         except (OSError, ValueError, BadZipFile, ET.ParseError) as exc:
             print("Delivery pending:", day, str(exc), flush=True)
             errors += 1
-    for path in sorted(root.glob("[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].docx")):
-        day = path.stem
+    if experiment:
+        paths = [experiment] if experiment.is_file() else []
+    else:
+        paths = sorted(root.glob("[0-9][0-9][0-9][0-9]/[0-9][0-9]/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].docx"))
+    for path in paths:
+        day = "experiment" if experiment else path.stem
         try:
-            if path != daily_path(root, day) or word_open(path) or (receipts / (day + ".json")).exists():
+            if path != locate(day) or word_open(path) or (receipts / (day + ".json")).exists():
                 continue
             before = stamp(path)
             if state.get(day) == before:
                 continue
-            payload = snapshot(path, root, path.read_bytes())
+            payload = snapshot(path, root, path.read_bytes(), experiment=experiment is not None)
             if stamp(path) != before or word_open(path):
                 continue
             reply = exchange(dict(payload, op="push"))
@@ -296,6 +325,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("root", "identity", "state"):
         parser.add_argument("--" + arg, required=True, type=Path)
+    parser.add_argument("--experiment", type=Path)
     parser.add_argument("--host", default="ubuntu@context-reader.com")
     args = parser.parse_args()
     root = args.root.resolve(strict=True)
@@ -304,8 +334,10 @@ def main():
     with subprocess.Popen(["ssh", "-T", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
             "-o", "StrictHostKeyChecking=yes", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
             "-o", "ConnectTimeout=15", "-i", str(args.identity), args.host], stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE) as conn:
+            stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0) as conn:
         def exchange(msg):
+            if args.experiment:
+                msg = dict(msg, scope="experiment")
             conn.stdin.write(json.dumps(msg, ensure_ascii=False).encode() + b"\n")
             conn.stdin.flush()
             line = conn.stdout.readline(220 * 1024 * 1024 + 1)
@@ -313,7 +345,7 @@ def main():
                 raise ConnectionError("incomplete journal response")
             return json.loads(line)
         try:
-            return int(sync(root, args.state, exchange) > 0)
+            return int(sync(root, args.state, exchange, args.experiment.resolve() if args.experiment else None) > 0)
         finally:
             conn.stdin.close()
             try:

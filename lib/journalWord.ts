@@ -19,7 +19,7 @@ export async function exportJournal(doc:JournalDay, request: (url: string, init?
   }
   const xml=new DOMParser().parseFromString(await zip.file("word/document.xml")!.async("string"),"application/xml");
   const body=xml.getElementsByTagNameNS(W,"body")[0];
-  const paragraphs=Array.from(body.children).filter(p=>p.namespaceURI===W&&p.localName==="p");
+  const paragraphs=doc.day==="experiment"?Array.from(body.getElementsByTagNameNS(W,"p")):Array.from(body.children).filter(p=>p.namespaceURI===W&&p.localName==="p");
   function addRun(p:Element,value:string) {
     const run=xml.createElementNS(W,"w:r"); p.appendChild(run);
     value.split("\n").forEach((line,i)=>{
@@ -30,7 +30,7 @@ export async function exportJournal(doc:JournalDay, request: (url: string, init?
   function append(value:string) {
     const p=xml.createElementNS(W,"w:p"); addRun(p,value);body.insertBefore(p,body.getElementsByTagNameNS(W,"sectPr")[0]?.parentNode===body?body.getElementsByTagNameNS(W,"sectPr")[0]:null);
   }
-  if(!doc.original) append(doc.day+" 日记");
+  if(!doc.original) append(doc.day==="experiment"?"实验日志":doc.day+" 日记");
   for(const b of doc.blocks) {
     const p=paragraphs[b.p];
     if(!p || b.text===undefined || doc.edits[b.id]===undefined) continue;
@@ -41,5 +41,5 @@ export async function exportJournal(doc:JournalDay, request: (url: string, init?
   if(doc.note) doc.note.split("\n").forEach(append);
   zip.file("word/document.xml",new XMLSerializer().serializeToString(xml));
   const blob=await zip.generateAsync({type:"blob",mimeType:docType,compression:"DEFLATE"});
-  const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=doc.day+".docx";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=doc.day==="experiment"?"实验日志.docx":doc.day+".docx";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }

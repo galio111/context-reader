@@ -14,9 +14,9 @@ export function dayText(doc:JournalDay) {
   return [...doc.blocks.filter(b=>b.kind==="text"||b.kind==="heading").map(b=>doc.edits[b.id]??b.text),
     ...detachedEdits(doc).map(([,v])=>v),doc.note].filter(Boolean).join("\n");
 }
-export function validJournalEdit(input:unknown):input is Pick<JournalDay,"day"|"revision"|"edits"|"note"> {
+export function validJournalEdit(input:unknown, experiment=false):input is Pick<JournalDay,"day"|"revision"|"edits"|"note"> {
   if(!input || typeof input!=="object") return false;
   const d=input as JournalDay;
-  return validDay(d.day)&&Number.isSafeInteger(d.revision)&&d.revision>=0&&typeof d.note==="string"&&d.note.length<=300000&&
+  return (experiment ? d.day==="experiment" : validDay(d.day))&&Number.isSafeInteger(d.revision)&&d.revision>=0&&typeof d.note==="string"&&d.note.length<=300000&&
     !!d.edits&&typeof d.edits==="object"&&!Array.isArray(d.edits)&&Object.entries(d.edits).every(([k,v])=>/^[0-9a-f]{32}-[1-9][0-9]{0,5}$/.test(k)&&typeof v==="string"&&v.length<=300000);
 }

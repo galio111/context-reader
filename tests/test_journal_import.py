@@ -33,6 +33,36 @@ class JournalImportTests(unittest.TestCase):
             self.assertEqual(len(second["files"]),3)
             self.assertNotEqual(first["original"],second["original"])
 
+class ExperimentDeliveryTests(unittest.TestCase):
+    def test_local_table_to_site_and_web_edit_back_to_same_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "one.docx"
+            with ZipFile(path, "w") as doc:
+                doc.writestr("word/document.xml", f'<w:document xmlns:w="{sync.W[1:-1]}"><w:body><w:tbl><w:tr><w:tc><w:p><w:r><w:t>cell one</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>')
+                doc.writestr("word/media/keep.png", b"unchanged")
+            state = root / "experiment-state.json"
+            pushed = []
+            pending = []
+            def exchange(msg):
+                if msg["op"] == "pending": return ["experiment"] if pending else []
+                if msg["op"] == "pull": return pending[0]
+                if msg["op"] == "ack": pending.clear(); return "ok"
+                pushed.append(msg)
+                return "ok"
+            self.assertEqual(sync.sync(root,state,exchange,path),0)
+            source = pushed[0]
+            self.assertEqual(source["day"],"experiment")
+            self.assertEqual(source["blocks"][0]["text"],"cell one")
+            pending.append(dict(source,revision=2,base=source["original"],source=base64.b64encode(path.read_bytes()).decode(),edits={source["blocks"][0]["id"]:"cell two"},note="web note"))
+            self.assertEqual(sync.sync(root,state,exchange,path),0)
+            self.assertFalse(pending)
+            with ZipFile(path) as doc:
+                self.assertEqual(doc.read("word/media/keep.png"),b"unchanged")
+            blocks=sync.snapshot(path,root,path.read_bytes(),experiment=True)["blocks"]
+            self.assertEqual([b["text"] for b in blocks],["cell two","web note"])
+
+
 class WordDeliveryTests(unittest.TestCase):
     day = "2026-11-24"
 

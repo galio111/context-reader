@@ -26,3 +26,8 @@
 .keypad :focus-visible {outline:2px solid var(--gate-ink);outline-offset:2px}
 .keypad .gateStatus {margin-top:10px;min-height:1.5em;font-size:14px}
 :global(html[data-context-theme=night]) .gate {--gate-bg:#16241f;--gate-ink:#e3ede7;--gate-paper:#23352e;--gate-line:#70897e;--gate-active:#344c40;--gate-action:#2f655c}
+
+.single {min-height:80vh}.findBar {display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:8px 12px;background:var(--rail);border-bottom:1px solid var(--line);position:sticky;top:54px;z-index:2}
+.findBar input,.findBar button{border:1px solid var(--line);border-radius:6px;padding:5px 10px;background:var(--page);color:var(--ink);font:inherit}.findBar input{max-width:100%;width:15em}.findBar span{font-size:13px}.findBar button:disabled{opacity:.5}
+.matchText,.matchHeading{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 7px;padding:3px 0;font:16px/1.9 Georgia,"Songti SC",serif}.matchHeading{font:600 17px/1.7 system-ui,sans-serif;margin-top:14px}.single mark{color:#302513;background:#ffdf83;cursor:text}.single mark[data-current=true]{background:#ffac52;outline:2px solid #a65414;scroll-margin-block:10rem}
+@media(max-width:700px){.findBar{top:47px;gap:5px;font-size:13px}.findBar input{width:10em}}

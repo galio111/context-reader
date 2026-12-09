@@ -38,6 +38,7 @@ try {
     const context = await browser.newContext({viewport: {width, height: 850}, serviceWorkers: "block"});
     await context.addCookies([{name: "context_reader_access", value: "local-test", url: base}]);
     const page = await context.newPage();
+    await page.route("**/api/auth/session",route=>route.fulfill({json:{account:{authenticated:false},savedAccounts:[]}}));
     const notes = new Map([first, second, third].map(day => [day, day + " 原文"]));
     let holdDay, release, failDay, write;
     const reads = [];
@@ -121,6 +122,38 @@ try {
     await page.reload();
     await page.getByText("请输入日记密码").waitFor();
     assert.equal(await note.count(), 0);
+    await page.route("**/api/personal/journal?scope=experiment",async route=>{
+      assert.ok(route.request().headers()["x-journal-visit"]);
+      if(route.request().method()==="PUT"){
+        assert.equal(route.request().postDataJSON().day,"experiment");
+        return route.fulfill({json:{revision:2}});
+      }
+      return route.fulfill({json:{dates:[],media:{},doc:{day:"experiment",revision:1,original:null,
+        blocks:[{id:"fixture",kind:"text",text:"样品 A 和样品 B",p:0}],edits:{},note:"样品 C"}}});
+    });
+    for(const theme of ["light","dark"]){
+      await page.emulateMedia({colorScheme:theme});
+      await page.goto(base + "/");
+      await page.getByRole("link",{name:/实验日志/}).waitFor();
+      await page.evaluate(night=>{
+        document.documentElement.dataset.contextTheme=night?"night":"day";
+        localStorage.setItem("context-reader-home-ui-v1",JSON.stringify({theme:night?"night":"day"}));
+      },theme==="dark");
+      await page.getByRole("link",{name:/实验日志/}).click();
+      for (const label of ["1","2","打开"]) await page.getByRole("button",{name:label,exact:true}).click();
+      const search=page.getByRole("searchbox");
+      await search.fill("样品");
+      await page.getByText("1 / 3",{exact:true}).waitFor();
+      assert.equal(await page.locator("mark").count(),3);
+      await search.press("Enter");
+      await page.getByText("2 / 3",{exact:true}).waitFor();
+      await page.getByRole("button",{name:"编辑此处"}).click();
+      const selection=await page.evaluate(()=>[document.activeElement.selectionStart,document.activeElement.selectionEnd]);
+      assert.deepEqual(selection,[6,8]);
+      await page.getByLabel("实验日志正文").fill("网页修改");
+      await page.getByRole("button",{name:"保存",exact:true}).click();
+      await page.getByText("已保存",{exact:true}).waitFor();
+    }
     await context.close();
     console.log(width + "px passed: continuous paper and sidebar, latest date, history, draft, save, retry, date picker, relock.");
   }

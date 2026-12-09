@@ -16,3 +16,8 @@ export async function journalDay(owner:string,day:string) {
 export function recentJournals(owner:string) {
   return accountFetch<JournalDay[]>("personal_journal_days?select=day,revision,original,blocks,edits,note&owner_id=eq."+encodeURIComponent(owner)+"&order=day.desc&limit=7");
 }
+
+export async function experimentLog(owner:string):Promise<JournalDay> {
+  const [row]=await accountFetch<Omit<JournalDay,"day">[]>("personal_experiment_log?select=revision,original,blocks,edits,note&owner_id=eq."+encodeURIComponent(owner));
+  return row?{...row,day:"experiment"}:emptyDay("experiment");
+}

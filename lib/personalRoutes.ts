@@ -14,6 +14,6 @@ export function personalRoute(path: string, method: string) {
 export function safeReturnPath(value: string | null) {
   if (!value || !/^\/(?!\/)/.test(value) || /[\\\u0000-\u001f]/.test(value)) return "/";
   const url = new URL(value, "https://local.invalid");
-  return ["/", "/chat-connect/authorize", "/english", "/research", "/study", "/todo", "/health", "/connections", "/journal", "/browser-extension", "/admin"].includes(url.pathname)
+  return ["/", "/chat-connect/authorize", "/english", "/research", "/study", "/todo", "/health", "/connections", "/journal", "/experiment", "/browser-extension", "/admin"].includes(url.pathname)
     ? url.pathname + url.search : "/";
 }

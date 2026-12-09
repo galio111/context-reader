@@ -32,7 +32,10 @@ def exchange(raw):
     op = doc.get("op")
     if op not in (None, "pending", "pull", "ack", "push"):
         raise ValueError("operation")
-    if op != "pending":
+    experiment = doc.get("scope") == "experiment"
+    if experiment and (op is None or (op != "pending" and doc.get("day") != "experiment")):
+        raise ValueError("experiment operation")
+    if not experiment and op != "pending":
         day = doc["day"]
         if datetime.date.fromisoformat(day).isoformat() != day:
             raise ValueError("day")
@@ -45,7 +48,8 @@ def exchange(raw):
             raise ValueError("receipt")
 
     message = raw if op else json.dumps(dict(doc, op="legacy"), ensure_ascii=False).encode()
-    sql = (b"begin;\nset local role service_role;\nselect public.sync_personal_journal_word(" +
+    function = b"sync_personal_experiment_word" if experiment else b"sync_personal_journal_word"
+    sql = (b"begin;\nset local role service_role;\nselect public." + function + b"(" +
            b"convert_from(decode('" + base64.b64encode(message) + b"','base64'),'UTF8')::jsonb);\ncommit;\n")
     result = subprocess.run(["sudo","-n","docker","exec","-i","context-reader-postgres-1","psql",
                              "-XqAt","-v","ON_ERROR_STOP=1","-U","postgres","-d","postgres"],

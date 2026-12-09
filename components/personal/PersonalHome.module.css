@@ -6,7 +6,7 @@
 .bar { align-self: start; padding: 21px 0 16px; border-bottom: 1px solid var(--line); }
 .brand { font: 600 20px/1.2 Georgia, serif; letter-spacing: -.035em; }
 .pill { border-radius: 99px; padding: 9px 18px; background: #e6f0f2; color: #18566a; font-size: 13px; font-weight: 650; }
-.tiles { --gap: 15px; display: flex; flex-wrap: wrap; gap: var(--gap); }
+.tiles { justify-content:center; --gap: 15px; display: flex; flex-wrap: wrap; gap: var(--gap); }
 .tile {
   flex: 0 0 calc((100% - 2 * var(--gap)) / 3); height: clamp(166px, 23vh, 210px);
   position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end;
@@ -58,3 +58,5 @@
 
 .journal { --surface:#f0dfb8; --letter:#544329; --accent-art:#a67b37; --second:#cfac68; }
 .journal .motif i {height:87%;width:65%;border-radius:2px 9px 8px 2px;background:var(--accent-art);transform:rotate(10deg);right:8%}.journal .motif i:nth-child(2){height:63%;width:7%;top:6%;right:26%;background:var(--second)}.journal .motif i:nth-child(3){height:8%;width:28%;top:58%;right:38%;background:var(--surface)}
+
+.experiment {--surface:#e1e6de;--letter:#2d4136;--accent-art:#577563;--second:#8ea493}.experiment .motif {display:flex;gap:7%;align-items:center;justify-content:center;transform:rotate(12deg)}.experiment .motif i {position:static;width:17%;height:82%;border:3px solid var(--accent-art);border-top:0;border-radius:0 0 10px 10px;background:linear-gradient(to top,var(--second) 45%,transparent 45%)}
