@@ -10,10 +10,10 @@ function blank() {
   zip.file("word/document.xml",'<w:document xmlns:w="'+W+'"><w:body><w:sectPr/></w:body></w:document>');
   return zip;
 }
-export async function exportJournal(doc:JournalDay, request: (url: string, init?: RequestInit) => Promise<Response>) {
+export async function exportJournal(doc:JournalDay, request: (url: string, init?: RequestInit) => Promise<Response>, originalUrl?: string) {
   let zip=blank();
   if(doc.original) {
-    const res=await request("/api/personal/journal/file/"+doc.original,{cache:"no-store"});
+    const res=await request(originalUrl ?? "/api/personal/journal/file/"+doc.original,{cache:"no-store"});
     if(!res.ok) throw Error("original");
     zip=await JSZip.loadAsync(await res.arrayBuffer());
   }

@@ -426,4 +426,4 @@ DOCX 裁剪图使用固定尺寸且 overflow:hidden 的渲染容器，图片按 
 健康区通过现有 Intervals.icu 连接同步每日健康与运动，保存上游原始 JSON、可下载的运动文件及站主导出的华为原件。数据范围、回查周期和独立 Dot 授权见 docs/personal-workspace.md。
 
 
-实验日志位于 /experiment，沿用日记访问密码及 Word 修订交付协议，以单份文档保存。Dots 的 experiment 分组按顺序分页返回全文。Windows 独立计划任务每五分钟同步一次，ClawBot 本机插件负责 %%% 的两分钟照片归档。
+站主登录后直接打开 /experiment，进入或刷新时定位到日志末尾。实验日志以单份文档保存并沿用 Word 修订交付协议。Dots 的 experiment 分组按顺序分页返回全文。Windows 独立计划任务每五分钟同步一次，ClawBot 本机插件负责 %%% 的两分钟照片归档。

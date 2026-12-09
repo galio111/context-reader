@@ -55,3 +55,16 @@ export function allowsJournalMedia(owner: string, digest: string, proof: string)
   }
   return false;
 }
+
+// Only the experiment document API issues these proofs. Binding each proof to
+// the owner and file keeps daily journal attachments behind the visit check.
+export function experimentFileProof(owner: string, digest: string) {
+  const secret = process.env.ADMIN_SESSION_SECRET;
+  if (!secret) throw new Error("Experiment file signing secret unavailable");
+  return createHmac("sha256", secret).update("experiment-file-v1\0" + owner + "\0" + digest).digest("hex");
+}
+
+export function allowsExperimentFile(owner: string, digest: string, proof: string) {
+  if (!/^[a-f0-9]{64}$/.test(proof)) return false;
+  return timingSafeEqual(Buffer.from(proof, "hex"), Buffer.from(experimentFileProof(owner, digest), "hex"));
+}

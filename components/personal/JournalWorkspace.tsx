@@ -11,7 +11,7 @@ import s from "./Journal.module.css";
 type JournalData = {dates: string[]; doc: JournalDay; media: Record<string, string>};
 
 export function JournalWorkspace({today,experiment=false}: {today: string;experiment?:boolean}) {
-  const {request, generation} = useJournalAccess();
+  const {request, generation} = useJournalAccess(experiment);
   const dateParam = useSearchParams().get("day");
   const day = experiment?"experiment":validDay(dateParam)?dateParam:today;
   const endpoint=experiment?"/api/personal/journal?scope=experiment":"/api/personal/journal";
@@ -112,6 +112,33 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
       fields.removeEventListener("input", input);
     };
   }, [data?.doc,searching]);
+
+  const experimentLoaded = experiment && data !== null;
+  useLayoutEffect(() => {
+    const fields = paper.current;
+    if (!experimentLoaded || !fields) return;
+    const showEnd = () => window.scrollTo({top: document.documentElement.scrollHeight, behavior: "instant"});
+    const observer = new ResizeObserver(showEnd);
+    const stop = () => observer.disconnect();
+    const openAtEnd = () => {
+      showEnd();
+      // Images and video can still grow after the document first renders.
+      observer.observe(fields);
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) openAtEnd();
+    };
+    const interactions = ["pointerdown", "wheel", "keydown", "focusin"];
+    for (const event of interactions) window.addEventListener(event, stop, {capture: true, passive: true});
+    window.addEventListener("pageshow", restore);
+    openAtEnd();
+    return () => {
+      stop();
+      for (const event of interactions) window.removeEventListener(event, stop, true);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [experimentLoaded]);
+
   const dirty = draft !== null;
   useEffect(() => {
     if (!dirty) return;
@@ -163,7 +190,10 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
   }
   async function download() {
     if (!doc || switching) return;
-    try { const {exportJournal} = await import("@/lib/journalWord"); await exportJournal(doc, request); }
+    try {
+      const {exportJournal} = await import("@/lib/journalWord");
+      await exportJournal(doc, request, doc.original ? data?.media[doc.original] : undefined);
+    }
     catch { setMessage("Word 导出失败，请重试。"); }
   }
 

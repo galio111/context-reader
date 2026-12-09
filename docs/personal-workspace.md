@@ -80,6 +80,6 @@ Dots 的「其他健康数据」可选择不分享、仅近期趋势或趋势加
 
 ## 实验日志
 
-首页的实验日志使用日记密码，进入后打开同一份连续的 Word。输入关键词可高亮所有命中，按 Enter 或 Shift+Enter 切换，选择「编辑此处」修改命中段落。网页保存后，Windows 任务 ContextReader-ExperimentLog 每五分钟检查一次。Word 打开时等待关闭，若双方同时修改则在原件旁保留网站修订副本。Dots 使用现有只读授权按段读取全文。
+站主登录后可从首页直接打开实验日志。每次进入或刷新，页面自动定位到同一份连续 Word 日志的末尾。日记专区仍使用独立数字密码。输入关键词可高亮所有命中，按 Enter 或 Shift+Enter 切换，选择「编辑此处」修改命中段落。网页保存后，Windows 任务 ContextReader-ExperimentLog 每五分钟检查一次。Word 打开时等待关闭，若双方同时修改则在原件旁保留网站修订副本。Dots 使用现有只读授权按段读取全文。
 
 本机 ClawBot 使用 %%内容 追加实验文字。单独发送 %%% 会为该会话开启两分钟实验照片归档，再发一次可重新计时。Windows 重新安装同步任务时，在项目中运行 scripts/install-journal-sync.ps1 -ExperimentDocument 并提供本机实验日志的完整路径。

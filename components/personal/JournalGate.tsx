@@ -7,8 +7,13 @@ import s from "./Journal.module.css";
 
 type JournalRequest = (url: string, init?: RequestInit) => Promise<Response>;
 const Access = createContext<{request: JournalRequest; generation: number} | null>(null);
-export function useJournalAccess() {
+const ownerAccess = {
+  request: (url: string, init?: RequestInit) => fetch(url, {...init, cache: "no-store"}),
+  generation: 0,
+};
+export function useJournalAccess(experiment: boolean) {
   const access = useContext(Access);
+  if (experiment) return ownerAccess;
   if (!access) throw new Error("Journal gate required");
   return access;
 }
