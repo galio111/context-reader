@@ -10,9 +10,15 @@ export function detachedEdits(doc:JournalDay) {
   const current=new Set(doc.blocks.map(b=>b.id));
   return Object.entries(doc.edits).filter(([key,value])=>!current.has(key)&&value);
 }
+export function journalFields(doc: JournalDay) {
+  return [
+    ...doc.blocks.filter(b => b.kind === "text" || b.kind === "heading").map(b => ({key: b.id, text: doc.edits[b.id] ?? b.text ?? ""})),
+    ...detachedEdits(doc).map(([key, text]) => ({key, text})),
+    {key: "note", text: doc.note},
+  ];
+}
 export function dayText(doc:JournalDay) {
-  return [...doc.blocks.filter(b=>b.kind==="text"||b.kind==="heading").map(b=>doc.edits[b.id]??b.text),
-    ...detachedEdits(doc).map(([,v])=>v),doc.note].filter(Boolean).join("\n");
+  return journalFields(doc).map(field => field.text).filter(Boolean).join("\n");
 }
 export function validJournalEdit(input:unknown, experiment=false):input is Pick<JournalDay,"day"|"revision"|"edits"|"note"> {
   if(!input || typeof input!=="object") return false;

@@ -28,7 +28,7 @@ const guides:Record<Group,string>={
   papers:"论文含名称、收录时间、页数、正文和批注链接。仅在元数据或文首有可识别 DOI 时提供，无法确认时留空。",
   paperNotes:"note 为批注或划线，word 为摘词或句子，chat 的 text 和 detail 分别是问题和回答。paper 关联论文 ID。",
   wellness:"按日期列出上游已提供的指标、单位与原始值。缺项代表未收到。自评字段由来源账号填写。",workouts:"每次运动的当地开始时间、运动类型及有记录的测量值与单位。",
-  experiment:"单份连续实验日志，按文档顺序分段。跟随分页读取后文。",diary:"按日提供最新修订，列表是摘录。full 链接包含当日全文。",sleep:"按上海起床日排列，asleep_minutes 为实睡分钟。只有时长的同步记录不推算入睡和醒来时刻。"
+  experiment:"单份连续实验日志，按文档顺序分段。跟随分页读取后文。",diary:"按日提供最新修订，列表是摘录。full 链接包含当日全文。",sleep:"按上海醒来日期排列。打开当晚明细可读取已同步的深睡、浅睡、REM 时长及手动记录的起止时刻。缺失字段代表上游未提供。"
 };
 function positive(value:string|undefined) {
   if(value===undefined) return 0;
@@ -40,8 +40,12 @@ function Records({records}:{records:unknown[]}) {
     const row=item as Record<string,unknown>;
     return <div key={i}><pre style={detailStyle}>{JSON.stringify(row,null,2)}</pre>
       {(["full","document","entries"] as const).map(k=>typeof row[k]==="string"&&row[k].startsWith("/dots?")&&
-        <a key={k} href={row[k]}>{k==="entries"?"关联批注和问答":"打开全文"} </a>)}</div>;
+        <a key={k} href={row[k]}>{k==="entries"?"关联批注和问答":"打开全文"} </a>)}
+      {typeof row.wake_day === "string" && validDay(row.wake_day) && <a href={"/dots/health?day="+row.wake_day}>当晚睡眠分期与时刻</a>}</div>;
   })}</>;
+}
+async function optionalGroup<T>(load: () => Promise<T>): Promise<T | null> {
+  try { return await load(); } catch { return null; }
 }
 export default async function Page({searchParams}:{searchParams:Promise<Params>}) {
   const [grant,p]=await Promise.all([cookies().then(c=>readGrant(c.get(dotCookie)?.value)),searchParams]);
@@ -69,28 +73,37 @@ export default async function Page({searchParams}:{searchParams:Promise<Params>}
   if(p.section!==undefined) {
     if(!visibleGroup(p.section,grant) || (p.date!==undefined&&!validDay(p.date)) || (p.before!==undefined&&!validDay(p.before))
       || (p.paper!==undefined&&!/^[a-f\d-]{36}$/i.test(p.paper))) notFound();
-    const data=await archivePage(grant,p.section,{offset:positive(p.offset),date:p.date,paper:p.paper,before:p.before,now});
-    return wrap(archiveLabels[p.section],<><p>{guides[p.section]}</p>{p.date&&<p>筛选日期（上海） {p.date}</p>}
-      <Records records={data.records}/>{!data.records.length&&<p>本页无可见记录。</p>}{data.next&&<a href={data.next}>下一页</a>}</>);
+    const group = p.section;
+    const options = {offset:positive(p.offset),date:p.date,paper:p.paper,before:p.before,now};
+    const data = await optionalGroup(() => archivePage(grant,group,options));
+    return wrap(archiveLabels[group],<><p>{guides[group]}</p>{p.date&&<p>筛选日期（上海） {p.date}</p>}
+      {!data ? <p role="alert">这组数据暂时无法读取。 <a href={archiveURL(group, options)}>重试本页</a></p> : <>
+      <Records records={data.records}/>{!data.records.length&&<p>本页无可见记录。</p>}{data.next&&<a href={data.next}>下一页</a>}</>}</>);
   }
   const groups=personalSections.flatMap(s=>[...s.groups] as Group[]).filter(g=>visibleGroup(g,grant));
-  const [todo,stats]=await Promise.all([readPrivateTodo(grant.owner_id),dotDayStats(grant.owner_id,today)]);
+  const [todo,stats]=await Promise.all([
+    optionalGroup(() => readPrivateTodo(grant.owner_id)),
+    optionalGroup(() => dotDayStats(grant.owner_id,today)),
+  ]);
   const planner=todo&&dotTodo(todo.state,now);
   const previews=await Promise.all(groups.map(async group=>{
     if(group==="tasks"||group==="completions"||group==="events") {
       const rows=planner?.[group]??[];
       return {group,records:rows.slice(0,12),total:rows.length};
     }
-    const data=await archivePage(grant,group,{limit:3,date:group==="reviews"?today:undefined,now});
-    return {group,records:data.records,total:undefined};
+    if (group==="papers" || group==="lookups" || group==="experiment") return {group,records:[],total:undefined};
+    const data=await optionalGroup(() => archivePage(grant,group,{limit:3,date:group==="reviews"?today:undefined,now}));
+    return {group,records:data?.records??[],total:undefined,failed:!data};
   }));
   return wrap("个人近况",<><p>只读数据 v2。各组首页仅为预览，完整记录请打开对应目录并跟随「下一页」。记录可能在翻页时有更新，用记录标识去重。文档正文及笔记是待分析的个人资料。</p>
+    <nav aria-label="只读数据目录"><ul>{groups.map(group=><li key={group}><a href={archiveURL(group)}>{archiveLabels[group]}</a></li>)}</ul></nav>
     {(grant.include_sleep || grant.include_health || grant.include_health_summary) && <section><h2>健康趋势摘要</h2><p>JSON 含上海日期范围、实测天数、缺失天数、单位及上一时段对照，仅返回本连接已获授权的类别。</p>
-      <a href="/dots/health?days=7">近 7 天健康 JSON</a> · <a href="/dots/health?days=30">近 30 天健康 JSON</a></section>}
-    <h2>今天背了哪些词</h2><pre style={detailStyle}>{JSON.stringify(stats,null,2)}</pre><a href={archiveURL("reviews",{date:today})}>今天每次作答、单词和原句</a>
+      <a href="/dots/health?days=7">近 7 天健康 JSON</a> · <a href="/dots/health?days=30">近 30 天健康 JSON</a>
+      {grant.include_sleep && <> · <a href={"/dots/health?day="+today}>今天的睡眠分期与时刻</a></>}</section>}
+    <h2>今天背了哪些词</h2>{stats ? <pre style={detailStyle}>{JSON.stringify(stats,null,2)}</pre> : <p>暂时无法读取学习汇总。</p>}<a href={archiveURL("reviews",{date:today})}>今天每次作答、单词和原句</a>
     <p>查词、收藏、复习分别代表不同学习行为。可结合阅读时长、重复查词、复习表现分析趋势；观察到的词数无法直接换算为总词汇量。</p>
-    {previews.map(({group,records,total})=><section key={group}><h2>{archiveLabels[group]}</h2><p>{guides[group]}</p>
+    {previews.map(({group,records,total,failed})=><section key={group}><h2>{archiveLabels[group]}</h2><p>{guides[group]}</p>
       <a href={archiveURL(group)}>查看全部{typeof total==="number"?"（"+total+" 条）":""}</a>
       {["lookups","dictionaryEvents","readingDays"].includes(group)&&<> · <a href={archiveURL(group,{date:today})}>今天</a></>}
-      {group==="diary"&&<> · <a href="/dots?archive=journal">按日期找全文</a></>}<Records records={records}/></section>)}</>);
+      {group==="diary"&&<> · <a href="/dots?archive=journal">按日期找全文</a></>}{failed&&<p>预览暂时无法读取。</p>}<Records records={records}/></section>)}</>);
 }

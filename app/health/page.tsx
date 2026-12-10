@@ -5,7 +5,7 @@ import { recentSleep } from "@/lib/personalContext";
 import { watchRecords, type ActivitySummary } from "@/lib/personalWatch";
 import { shiftWatchDay, watchDay, type DailyWatch } from "@/lib/watchMetrics";
 import { readHealthSeries } from "@/lib/healthTrendServer";
-import { shanghaiDay } from "@/lib/healthTrends";
+import { hasSleepStages, shanghaiDay } from "@/lib/healthTrends";
 import { accountFetch } from "@/lib/accountStore";
 import type { WatchExport } from "@/lib/watchExport";
 import { HealthDay } from "@/components/personal/HealthDay";
@@ -37,7 +37,8 @@ export default async function Page({searchParams}: {searchParams: Promise<{day?:
   const daily = historical ? await readHealthSeries(owner.id,selected,1,{sleep:true,health:true},Promise.resolve(nights)) : series;
   const metrics = daily.days.find(row => row.day === selected)?.metrics ?? {};
   return <SleepLog recent={recent} connection={connection} overview={<>
-    <HealthDay day={selected} today={today} metrics={metrics} sleep={nights.find(n => n.wake_day === selected)} workouts={daily.workouts.filter(w => w.day === selected)}/>
+    <HealthDay day={selected} today={today} metrics={metrics} sleep={nights.find(n => n.wake_day === selected)}
+      latestStageDay={series.days.findLast(row => hasSleepStages(row.metrics))?.day} workouts={daily.workouts.filter(w => w.day === selected)}/>
     <details className={s.tools}><summary>查看跨日健康趋势</summary><HealthDashboard series={series}/></details>
   </>}>
     <WatchRecords days={days as DailyWatch[]} workouts={workouts as ActivitySummary[]} page={page} date={date}/>

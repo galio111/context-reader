@@ -9,6 +9,15 @@ export type HealthSeries = {days: DailyWatch[]; workouts: TrendWorkout[]};
 export const sportNames: Record<string, string> = {Run:"跑步", Ride:"骑行", Walk:"步行", Hike:"徒步", Swim:"游泳", Workout:"训练", WeightTraining:"力量训练", VirtualRide:"室内骑行", Yoga:"瑜伽"};
 const gradeKeys = new Set(["sleepQuality", "stress", "fatigue", "soreness", "mood"]);
 const minuteKeys: Record<string,string> = {sleepSecs:"sleepMinutes",LightSleep:"lightSleepMinutes",DeepSleep:"deepSleepMinutes",REMSleep:"remSleepMinutes"};
+export const sleepStageKeys = ["deepSleepMinutes", "lightSleepMinutes", "remSleepMinutes"] as const;
+export function hasSleepStages(metrics: Metrics) {
+  return sleepStageKeys.some(key => Number.isFinite(metrics[key]));
+}
+export function sleepMeasurements(metrics: Metrics) {
+  return ["sleepMinutes", "sleepScore", ...sleepStageKeys]
+    .filter(key => Number.isFinite(metrics[key]))
+    .map(key => ({...metricInfo(key), value: metrics[key]}));
+}
 const sourceFields = Object.fromEntries(Object.keys(wellnessFields).map(key => [minuteKeys[key] ?? key,key]));
 export function metricInfo(key: string) {
   const [label, originalUnit] = wellnessFields[sourceFields[key]];
@@ -20,14 +29,16 @@ export function shanghaiDay(now: Date) { return new Date(+now + 8 * 3600000).toI
 export function healthSeries(end: string, length: number, wellness: DailyWatch[], sleep: SleepRow[], workouts: TrendWorkout[], scope: HealthScope): HealthSeries {
   const days = Array.from({length}, (_, i) => ({day:shiftWatchDay(end, i + 1 - length), metrics:{} as Metrics}));
   const lookup = new Map(days.map(d => [d.day,d.metrics]));
-  if (scope.health) for (const row of wellness) {
+  if (scope.health || scope.sleep) for (const row of wellness) {
     const metrics = lookup.get(row.day);
     if (!metrics) continue;
     for (const [raw, value] of Object.entries(row.metrics)) {
       const key = raw === "FloorsClimbed" ? "floorsClimbed" : raw;
-      if (!Object.hasOwn(wellnessFields,key) || !Number.isFinite(value) || (!scope.sleep && /sleep/i.test(key))) continue;
+      if (!Object.hasOwn(wellnessFields,key) || !Number.isFinite(value)) continue;
+      if (/sleep/i.test(key) ? !scope.sleep || (key === "avgSleepingHR" && !scope.health) : !scope.health) continue;
       if (raw === "FloorsClimbed" && Object.hasOwn(row.metrics,"floorsClimbed")) continue;
       if (key === "sleepSecs" && (value < 30 || value > 86400)) continue;
+      if (key !== "sleepSecs" && Object.hasOwn(minuteKeys,key) && (value < 0 || value > 86400)) continue;
       metrics[minuteKeys[key] ?? key] = wellnessFields[key][1] === "秒" ? value / 60 : value;
     }
   }

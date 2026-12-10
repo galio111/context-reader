@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { displayValue, metricInfo, metricOrder, sportNames, type TrendWorkout } from "@/lib/healthTrends";
+import { displayValue, hasSleepStages, metricInfo, metricOrder, sportNames, type TrendWorkout } from "@/lib/healthTrends";
 import { sleepTime, type SleepRow } from "@/lib/personalSleep";
 import { shiftWatchDay, type Metrics } from "@/lib/watchMetrics";
 import s from "./HealthDay.module.css";
@@ -15,10 +15,10 @@ const href = (day:string) => "/health?day="+day+"#daily";
 const dateLabel = (day:string) => Number(day.slice(5,7))+"月"+Number(day.slice(8))+"日";
 
 interface Props {
-  day:string; today:string; metrics:Metrics; sleep?:SleepRow; workouts:TrendWorkout[];
+  day:string; today:string; metrics:Metrics; sleep?:SleepRow; workouts:TrendWorkout[]; latestStageDay?:string;
 }
 
-export function HealthDay({day,today,metrics,sleep,workouts}:Props) {
+export function HealthDay({day,today,metrics,sleep,workouts,latestStageDay}:Props) {
   const weekday = (new Date(day+"T12:00:00Z").getUTCDay()+6)%7;
   const monday = shiftWatchDay(day,-weekday);
   const allStages = stages.every(({key})=>metrics[key]!=null);
@@ -46,7 +46,10 @@ export function HealthDay({day,today,metrics,sleep,workouts}:Props) {
       {sleep?.started_at && sleep.ended_at && <p>入睡 {sleepTime(sleep.started_at)} · 醒来 {sleepTime(sleep.ended_at)}</p>}
       <h5>睡眠阶段</h5>
       {allStages && stageTotal>0 && <div className={s.bar} aria-hidden>{stages.map(({key,color})=><i key={key} data-stage={color} style={{flexGrow:metrics[key]}}/>)}</div>}
-      {stages.some(({key})=>metrics[key]!=null) ? <dl className={s.stageList}>{stages.map(({key,label,color})=><div key={key}><dt><i data-stage={color}/>{label}</dt><dd>{value(key)}</dd></div>)}</dl> : <p>这晚还没有同步到睡眠分期。</p>}
+      <dl className={s.stageList}>{stages.map(({key,label,color})=><div key={key}><dt><i data-stage={color}/>{label}</dt><dd>{value(key)}</dd></div>)}</dl>
+      {!hasSleepStages(metrics) && <p>Intervals.icu 暂未收到这晚的分期时长。
+        {latestStageDay && <> <Link href={href(latestStageDay)}>查看最近有分期的记录（{dateLabel(latestStageDay)}）</Link></>}
+      </p>}
       {metrics.sleepQuality!=null && <p>睡眠质量 · 来源等级 {metrics.sleepQuality}</p>}
     </section><section className={s.vitals} aria-label="当日身体数据"><h4>当日身体数据</h4>
       <dl className={s.readings}>{["restingHR","steps",...other].map(key=><div key={key}><dt>{metricInfo(key).label}</dt><dd>{value(key)}</dd></div>)}</dl>

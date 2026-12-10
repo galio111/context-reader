@@ -17,7 +17,7 @@ export async function readHealthSeries(owner: string, end: string, length: numbe
     }
   }
   const [days,sleep,workouts] = await Promise.all([
-    scope.health ? accountFetch<DailyWatch[]>("personal_watch_days?select=day,metrics&order=day.asc"+query+"&limit="+length) : [],
+    scope.health || scope.sleep ? accountFetch<DailyWatch[]>("personal_watch_days?select=day,metrics&order=day.asc"+query+"&limit="+length) : [],
     scope.sleep ? sleepRows ?? recentSleep(owner,length,shiftWatchDay(end,1),from) : [],
     scope.health ? activities() : [],
   ]);

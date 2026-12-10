@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { healthSeries, shanghaiDay, trendPeriod } from "../lib/healthTrends";
-import { dotHealthReport } from "../lib/dotHealth";
+import { dotHealthReport, dotSleepDay } from "../lib/dotHealth";
 import { visibleGroup } from "../lib/dotArchive";
 import { personalRoute } from "../lib/personalRoutes";
 
@@ -34,7 +34,7 @@ test("Dot summaries read only permitted sources, aggregate dates and retain sepa
     const url=new URL(String(input)),name=url.pathname.split("/").pop()!;seen.push(name);
     assert.equal(url.searchParams.get("owner_id"),"eq.fixture");
     assert.doesNotMatch(url.searchParams.get("select") || "",/raw|file_data|token|route/);
-    if(name==="personal_watch_days") return Response.json([{day:end,metrics:{steps:120,sleepSecs:3600,avgSleepingHR:55,DeepSleep:900,REMSleep:900,sleepScore:80,restingHR:60,unknown:123}}]);
+    if(name==="personal_watch_days") return Response.json([{day:end,metrics:{steps:120,sleepSecs:3600,avgSleepingHR:55,DeepSleep:900,LightSleep:0,REMSleep:900,sleepScore:80,restingHR:60,unknown:123}}]);
     if(name==="personal_sleep_totals")return Response.json([{wake_day:end,asleep_minutes:60}]);
     return Response.json([]);
   });
@@ -47,7 +47,14 @@ test("Dot summaries read only permitted sources, aggregate dates and retain sepa
   assert.ok(health && !("days" in health));assert.ok(!JSON.stringify(health).includes("unknown"));
   seen.length=0;
   const sleep=await dotHealthReport({...off,include_sleep:true},7,asOf);
-  assert.deepEqual(sleep?.metrics.map(m=>m.key),["sleepMinutes"]);assert.ok(sleep && !("workouts" in sleep));
-  assert.equal(seen.some(n=>n.startsWith("personal_watch")),false);
+  assert.deepEqual(new Set(sleep?.metrics.map(m=>m.key)),new Set(["sleepMinutes","sleepScore","deepSleepMinutes","lightSleepMinutes","remSleepMinutes"]));
+  assert.equal(sleep?.latestSleepStageDay,end);assert.ok(sleep && !("workouts" in sleep));
+  assert.equal(seen.includes("personal_watch_activities"),false);
+  const daily = await dotSleepDay({...off,include_sleep:true},end,asOf);
+  assert.equal(daily?.startedAt,null);
+  assert.deepEqual(daily?.measurements.map(m=>[m.key,m.value]),[
+    ["sleepMinutes",60],["sleepScore",80],["deepSleepMinutes",15],["lightSleepMinutes",0],["remSleepMinutes",15],
+  ]);
+  assert.equal(await dotSleepDay(summary,end,asOf),null);
   assert.equal(personalRoute("/dots/health","GET"),"self");
 });

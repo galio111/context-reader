@@ -115,7 +115,8 @@ export function identifyDOI(metadata:string|null, url:string|null, text:string) 
 
 export async function archivePage(grant:DotGrant,section:Group,options:Options={}):Promise<ArchivePage> {
   if(!visibleGroup(section,grant)) throw Error("未授权的数据组");
-  const owner=grant.owner_id, offset=options.offset??0,limit=options.limit??24;
+  const owner=grant.owner_id, offset=options.offset??0;
+  const limit = options.limit ?? ({papers: 8, lookups: 12, experiment: 3} as Partial<Record<Group, number>>)[section] ?? 24;
   const date=validDay(options.date)?options.date:undefined;
   const page="&limit="+(limit+1)+"&offset="+offset;
   const objects=(kind:string,select:string,extra="")=>"user_data_objects?"+activeObjects(owner,kind)+"&select="+select+extra+"&order=updated_at.desc,object_key.asc"+page;

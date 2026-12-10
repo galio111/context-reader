@@ -11,6 +11,8 @@ const require = createRequire(process.env.PLAYWRIGHT_PACKAGE || import.meta.url)
 const { chromium } = require("playwright");
 const JSZip = createRequire(import.meta.url)("jszip");
 const first = "2026-11-21", second = "2026-11-20", third = "2026-11-19";
+const olderNote = "找到跨日线索的日记段落";
+const dotHeaders = {cookie: "cr_dot_read=dot_" + "A".repeat(43)};
 const userId = "bfe3f945-e2b6-4104-9d47-20413df49a30";
 const photograph = "a".repeat(64), original = "b".repeat(64);
 const image = readFileSync(new URL("../public/lanyard/lanyard.png", import.meta.url));
@@ -28,6 +30,16 @@ const fixtures = createServer((req, res) => {
   res.setHeader("content-type", "application/json");
   if (path === "/auth/v1/user") return res.end(JSON.stringify({id: userId, aud: "authenticated"}));
   if (path === "/rest/v1/rpc/personal_todo_owner_active") return res.end("true");
+  if (path === "/rest/v1/personal_dot_grants") return res.end(JSON.stringify([{owner_id:userId, include_sleep:true, expires_at:"2099-01-01T00:00:00Z"}]));
+  if (path === "/rest/v1/personal_watch_days") return res.end(JSON.stringify([{day:second, metrics:{DeepSleep:5400,LightSleep:0,REMSleep:3600,steps:1234}}]));
+  if (path === "/rest/v1/research_nodes") return res.end(JSON.stringify([{id:userId,kind:"paper",name:"测试论文",text:"DOI: 10.1234/test"}]));
+  if (path === "/rest/v1/user_data_objects" && searchParams.get("object_key") === "like.reader-lookup:v1:*") {
+    return res.end(JSON.stringify([{id:"lookup",word:"fixture-word",sentence:"Fixture sentence."}]));
+  }
+  if (path === "/rest/v1/personal_journal_days") return res.end(JSON.stringify([
+    {day:first,blocks:[{id:"b1",kind:"text",text:"被覆盖的旧跨日线索"}],edits:{b1:"修订后的日记正文"},note:""},
+    {day:second,blocks:[],edits:{},note:olderNote},
+  ]));
   if (path === "/rest/v1/personal_experiment_log") return res.end(JSON.stringify([experimentDoc]));
   if (path === "/rest/v1/rpc/save_personal_experiment") {
     let body = "";
@@ -78,6 +90,21 @@ try {
   assert.deepEqual(Buffer.from(await ranged.arrayBuffer()), image.subarray(0, 8));
   const foreignSave = await fetch(base + experimentEndpoint, {method: "PUT", headers: {...ownerHeaders, origin: "https://example.com"}});
   assert.equal(foreignSave.status, 403);
+  const lockedSearch = {method:"POST", headers:{origin:base,"Content-Type":"application/json"}, body:JSON.stringify({query:"跨日线索"})};
+  assert.equal((await fetch(base + "/api/personal/journal/search",lockedSearch)).status,401);
+  assert.equal((await fetch(base + "/api/personal/journal/search",{...lockedSearch,headers:{...lockedSearch.headers,...ownerHeaders}})).status,423);
+  for (const [section, expected] of [["papers","测试论文"], ["lookups","fixture-word"], ["experiment","样品 C"]]) {
+    const url = base + "/dots?section=" + section;
+    assert.ok(!(await (await fetch(url)).text()).includes(expected));
+    const response = await fetch(url,{headers:dotHeaders});
+    assert.equal(response.status,200);
+    assert.ok((await response.text()).includes(expected));
+  }
+  const stageResponse = await fetch(base + "/dots/health?day=" + second,{headers:dotHeaders});
+  const stageDay = await stageResponse.json();
+  assert.equal(stageResponse.status,200);
+  assert.equal(stageDay.stagesReceived,true);
+  assert.deepEqual(stageDay.measurements.map(m=>[m.key,m.value]),[["deepSleepMinutes",90],["lightSleepMinutes",0],["remSleepMinutes",60]]);
   browser = await chromium.launch({executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
   for (const width of [1280, 390]) {
     const context = await browser.newContext({viewport: {width, height: 850}, serviceWorkers: "block"});
@@ -85,6 +112,7 @@ try {
     const page = await context.newPage();
     await page.route("**/api/auth/session",route=>route.fulfill({json:{account:{authenticated:false},savedAccounts:[]}}));
     const notes = new Map([first, second, third].map(day => [day, day + " 原文"]));
+    notes.set(second, olderNote);
     let holdDay, release, failDay, write;
     const reads = [];
     await page.route("**/api/personal/journal?day=*", async route => {
@@ -93,8 +121,9 @@ try {
       reads.push(day);
       if (day === holdDay) await new Promise(resolve => { release = resolve; });
       if (day === failDay) return route.fulfill({status: 503, body: "{}"});
+      const blocks = day === first ? experimentDoc.blocks.filter(block=>block.kind==="text") : [];
       await route.fulfill({json: {dates: [...notes.keys()], doc: {day, revision: notes.has(day) ? 1 : 0,
-        original: null, blocks: [], edits: {}, note: notes.get(day) || ""}, media: {}}});
+        original: null, blocks, edits: {}, note: notes.get(day) || ""}, media: {}}});
     });
     await page.route("**/api/personal/journal", async route => {
       assert.equal(route.request().method(), "PUT");
@@ -164,6 +193,24 @@ try {
     assert.equal(write.day, "2026-11-01");
     assert.equal(write.revision, 0);
     assert.equal(await page.evaluate(() => window.lostJournal), false);
+    await choose(first);
+    await expectDay(first);
+    await page.evaluate(() => window.scrollTo(0, 900));
+    const sticky = () => page.waitForFunction(() => {
+      const bar = document.querySelector("main > header");
+      const search = bar?.querySelector("input[type=search]");
+      const field = search?.getBoundingClientRect();
+      return scrollY > 100 && Math.abs(bar.getBoundingClientRect().top) <= 1 && field?.top >= 0 &&
+        document.elementFromPoint(field.left + field.width/2,field.top + field.height/2) === search;
+    });
+    await sticky();
+    const diarySearch = page.getByRole("searchbox",{name:"检索日记"});
+    await diarySearch.fill("跨日线索");
+    await page.getByRole("button",{name:new RegExp(second)}).click();
+    await page.locator("fieldset mark[data-current=true]").getByText("跨日线索",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"编辑此处"}).click();
+    await expectDay(second);
+    assert.deepEqual(await note.evaluate(el=>[el.selectionStart,el.selectionEnd]),[2,6]);
     await page.reload();
     await page.getByText("请输入日记密码").waitFor();
     assert.equal(await note.count(), 0);
@@ -193,6 +240,7 @@ try {
       await page.getByLabel("实验日志正文").waitFor();
       await atEnd();
       const search=page.getByRole("searchbox");
+      await sticky();
       await search.fill("样品");
       await page.getByText("1 / 3",{exact:true}).waitFor();
       assert.equal(await page.locator("mark").count(),3);

@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { detachedEdits, validDay, type JournalDay } from "@/lib/personalJournal";
+import { detachedEdits, journalFields, validDay, type JournalDay } from "@/lib/personalJournal";
 import { useJournalAccess } from "./JournalGate";
-import {experimentHits} from "@/lib/experimentSearch";
+import {experimentHits, type JournalSearchPage} from "@/lib/experimentSearch";
 import s from "./Journal.module.css";
 
 type JournalData = {dates: string[]; doc: JournalDay; media: Record<string, string>};
@@ -17,7 +17,14 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
   const endpoint=experiment?"/api/personal/journal?scope=experiment":"/api/personal/journal";
   const title=experiment?"实验日志":"日记专区";
   const [query,setQuery]=useState("");
+  const term = query.trim();
   const [position,setPosition]=useState(0);
+  const [resultsOpen, setResultsOpen] = useState(false);
+  const [results, setResults] = useState<JournalSearchPage | null>(null);
+  const [before, setBefore] = useState<string | null>(null);
+  const [searchStatus, setSearchStatus] = useState<"loading" | "failed" | "ready">("ready");
+  const [searchRetry, setSearchRetry] = useState(0);
+  const tools = useRef<HTMLElement>(null);
   const findInput=useRef<HTMLInputElement>(null);
   const editingHit=useRef<{key:string;start:number;end:number}|null>(null);
   const [data, setData] = useState<JournalData | null>(null);
@@ -52,14 +59,61 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
   }, [day, request, generation, attempt, endpoint, experiment]);
 
   const doc = draft ?? data?.doc;
-  const hits=useMemo(()=>{
-    if(!experiment||!doc||!query.trim())return [];
-    const fields=doc.blocks.filter(b=>b.kind==="heading"||b.kind==="text").map(b=>({key:b.id,text:doc.edits[b.id]??b.text??""}));
-    fields.push(...detachedEdits(doc).map(([key,text])=>({key,text})),{key:"note",text:doc.note});
-    return experimentHits(fields,query);
-  },[experiment,doc,query]);
+  const searching = !!term;
+  const hits = useMemo(() => doc && searching ? experimentHits(journalFields(doc), term) : [], [doc, searching, term]);
   const active=hits.length?Math.min(position,hits.length-1):0;
-  const searching=experiment&&!!query.trim();
+  const loaded = data !== null;
+  useLayoutEffect(() => {
+    const bar = tools.current;
+    const workspace = bar?.parentElement;
+    if (!loaded || !bar || !workspace) return;
+    const measure = () => workspace.style.setProperty("--journal-tools-height", bar.getBoundingClientRect().height + "px");
+    const observer = new ResizeObserver(measure);
+    measure();
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [loaded]);
+
+  useEffect(() => {
+    if (experiment || !term) return;
+    const controller = new AbortController();
+    setSearchStatus("loading");
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await request("/api/personal/journal/search", {
+          method: "POST", signal: controller.signal, headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({query: term, before}),
+        });
+        if (!response.ok) throw new Error();
+        const next: JournalSearchPage = await response.json();
+        if (controller.signal.aborted) return;
+        setResults(previous => {
+          if (!before || !previous) return next;
+          const days = new Set(previous.matches.map(result => result.day));
+          return {...next, matches: [...previous.matches, ...next.matches.filter(result => !days.has(result.day))]};
+        });
+        setSearchStatus("ready");
+      } catch {
+        if (!controller.signal.aborted) setSearchStatus("failed");
+      }
+    }, before ? 0 : 250);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [before, experiment, generation, request, searchRetry, term]);
+
+  function updateQuery(value: string) {
+    setQuery(value);
+    setPosition(0);
+    if (experiment) return;
+    const next = value.trim();
+    setResultsOpen(!!next);
+    if (next === term) return;
+    setBefore(null);
+    setResults(null);
+    setSearchStatus(next ? "loading" : "ready");
+  }
   const byField=useMemo(()=>{
     const map=new Map<string,{start:number;end:number;index:number}[]>();
     hits.forEach((h,index)=>{const list=map.get(h.key)??[];list.push({...h,index});map.set(h.key,list);});
@@ -76,12 +130,11 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
     let from=0;
     return <div key={key} className={style}>{matches.map(m=>{
       const fragment=text.slice(from,m.start);from=m.end;
-      return <span key={m.index}>{fragment}<mark data-current={m.index===active} onClick={()=>{editingHit.current=hits[m.index];setQuery("");}}>{text.slice(m.start,m.end)}</mark></span>;
+      return <span key={m.index}>{fragment}<mark data-current={m.index===active} onClick={()=>{editingHit.current=hits[m.index];updateQuery("");}}>{text.slice(m.start,m.end)}</mark></span>;
     })}{text.slice(from)}</div>;
   }
   function move(delta:number){if(hits.length)setPosition((active+delta+hits.length)%hits.length);}
   useEffect(() => {
-    if (!experiment) return;
     function focusSearch(event: KeyboardEvent) {
       const input=findInput.current;
       if (!input?.getClientRects().length || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase()!=="f") return;
@@ -91,7 +144,7 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
     }
     window.addEventListener("keydown",focusSearch);
     return () => window.removeEventListener("keydown",focusSearch);
-  },[experiment]);
+  },[]);
   const switching = doc?.day !== day;
   const readOnly = busy || switching;
   const failed = failedDay === day;
@@ -151,8 +204,11 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
     return !busy && (!dirty || window.confirm(experiment?"还有未保存的修改，离开实验日志？":"还有未保存的修改，离开这一天？"));
   }
   function selectDay(next: string) {
-    if (!validDay(next) || next === day || (next !== doc?.day && !leave())) return;
+    if (!validDay(next) || (next !== doc?.day && !leave())) return false;
+    if (next === day) return true;
     window.history.pushState(null, "", "/journal?day=" + next);
+    setPosition(0);
+    return true;
   }
   function dayClick(event: MouseEvent<HTMLAnchorElement>, next: string) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -206,13 +262,45 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
   return <main className={s.workspace} onKeyDown={e => {
     if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); void save(); }
   }}>
-    <header className={s.top}><Link href="/" prefetch onClick={e => { if (!leave()) e.preventDefault(); }}>← 返回首页</Link><h1>{title}</h1>
+    <header className={s.tools} ref={tools}><div className={s.top}><Link href="/" prefetch onClick={e => { if (!leave()) e.preventDefault(); }}>← 返回首页</Link><h1>{title}</h1>
       {!experiment&&<button className={s.archiveButton} aria-expanded={archiveOpen} onClick={() => setArchiveOpen(v => !v)}>日期目录</button>}
-      <div className={s.actions}><button disabled={switching} onClick={download}>导出 Word</button><button className={s.primary} disabled={!dirty || readOnly} onClick={save}>{busy ? "保存中…" : "保存"}</button></div></header>
-    {experiment&&<div className={s.findBar} role="search"><input ref={findInput} type="search" aria-label="检索实验日志" placeholder="检索关键词" value={query}
-      onChange={e=>{setPosition(0);setQuery(e.target.value);}} onKeyDown={e=>{if(e.nativeEvent.isComposing)return;if(e.key==="Enter"){e.preventDefault();move(e.shiftKey?-1:1);}if(e.key==="Escape")setQuery("");}}/>
-      {searching&&<><span role="status">{hits.length?(active+1)+" / "+hits.length:"无匹配"}</span><button disabled={!hits.length} onClick={()=>move(-1)}>上一个</button>
-        <button disabled={!hits.length} onClick={()=>move(1)}>下一个</button>{hits.length>0&&<button onClick={()=>{editingHit.current=hits[active];setQuery("");}}>编辑此处</button>}</>}</div>}
+      <div className={s.actions}><button disabled={switching} onClick={download}>导出 Word</button><button className={s.primary} disabled={!dirty || readOnly} onClick={save}>{busy ? "保存中…" : "保存"}</button></div></div>
+      <div className={s.findBar} role="search"><input ref={findInput} type="search" aria-label={experiment ? "检索实验日志" : "检索日记"}
+        placeholder={experiment ? "检索关键词" : "搜索所有日记"} value={query} maxLength={80}
+        onChange={e => updateQuery(e.target.value)} onKeyDown={e=>{
+          if(e.nativeEvent.isComposing)return;
+          if(e.key==="Enter" && searching) {
+            e.preventDefault();
+            if (!experiment && resultsOpen && results?.matches[0]) {
+              if (selectDay(results.matches[0].day)) setResultsOpen(false);
+            } else if (!experiment && !hits.length) setResultsOpen(true);
+            else move(e.shiftKey?-1:1);
+          }
+          if(e.key==="Escape") {
+            if (resultsOpen) setResultsOpen(false);
+            else updateQuery("");
+          }
+        }}/>
+        {!experiment && searching && <button aria-expanded={resultsOpen} aria-controls="journal-search-results"
+          onClick={() => setResultsOpen(open => !open)}>匹配日期</button>}
+        {searching && (experiment || hits.length > 0) && <><span role="status">{hits.length?(active+1)+" / "+hits.length:"无匹配"}</span>
+          <button disabled={!hits.length} onClick={()=>{move(-1);setResultsOpen(false);}}>上一个</button>
+          <button disabled={!hits.length} onClick={()=>{move(1);setResultsOpen(false);}}>下一个</button>
+          {hits.length>0&&<button disabled={readOnly} onClick={()=>{editingHit.current=hits[active];updateQuery("");}}>编辑此处</button>}</>}
+        {!experiment && searching && <div hidden={!resultsOpen} className={s.results} id="journal-search-results" aria-label="日记搜索结果">
+          {results?.matches.map(result => <button key={result.day} type="button" onClick={() => {
+            if (!selectDay(result.day)) return;
+            setResultsOpen(false);
+            setPosition(0);
+            if (result.day === doc.day) paper.current?.querySelector("mark")?.scrollIntoView({block:"center"});
+          }}><time dateTime={result.day}>{result.day}</time><span>{result.before}<mark>{result.match}</mark>{result.after}</span></button>)}
+          {searchStatus === "loading" && <p role="status">正在检索日记…</p>}
+          {searchStatus === "failed" && <p role="alert">检索失败。 <button onClick={() => setSearchRetry(n => n + 1)}>重试</button></p>}
+          {searchStatus === "ready" && results && !results.matches.length && !results.next && <p role="status">没有匹配的日记。</p>}
+          {searchStatus === "ready" && results?.next && <button onClick={() => setBefore(results.next)}>继续查找更早的日记</button>}
+        </div>}
+      </div>
+    </header>
     <div className={experiment?s.single:s.layout}>{!experiment&&<aside className={archiveOpen ? s.open : ""} aria-label="日期目录"><div className={s.sideTitle}>日记目录</div>
       <a className={s.today} href={"/journal?day=" + today} onClick={e => dayClick(e, today)}>写今天的日记 <span>＋</span></a>
       <label className={s.date}>选择日期<input type="date" aria-label="选择日记日期" value={day} onChange={e => selectDay(e.target.value)}/></label>
