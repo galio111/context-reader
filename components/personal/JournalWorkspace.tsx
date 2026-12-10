@@ -109,6 +109,7 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
     if (experiment) return;
     const next = value.trim();
     setResultsOpen(!!next);
+    if (next) setArchiveOpen(false);
     if (next === term) return;
     setBefore(null);
     setResults(null);
@@ -263,7 +264,10 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
     if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); void save(); }
   }}>
     <header className={s.tools} ref={tools}><div className={s.top}><Link href="/" prefetch onClick={e => { if (!leave()) e.preventDefault(); }}>← 返回首页</Link><h1>{title}</h1>
-      {!experiment&&<button className={s.archiveButton} aria-expanded={archiveOpen} onClick={() => setArchiveOpen(v => !v)}>日期目录</button>}
+      {!experiment&&<button className={s.archiveButton} aria-expanded={archiveOpen} onClick={() => {
+        setResultsOpen(false);
+        setArchiveOpen(v => !v);
+      }}>日期目录</button>}
       <div className={s.actions}><button disabled={switching} onClick={download}>导出 Word</button><button className={s.primary} disabled={!dirty || readOnly} onClick={save}>{busy ? "保存中…" : "保存"}</button></div></div>
       <div className={s.findBar} role="search"><input ref={findInput} type="search" aria-label={experiment ? "检索实验日志" : "检索日记"}
         placeholder={experiment ? "检索关键词" : "搜索所有日记"} value={query} maxLength={80}
@@ -282,7 +286,7 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
           }
         }}/>
         {!experiment && searching && <button aria-expanded={resultsOpen} aria-controls="journal-search-results"
-          onClick={() => setResultsOpen(open => !open)}>匹配日期</button>}
+          onClick={() => {setArchiveOpen(false);setResultsOpen(open => !open);}}>匹配日期</button>}
         {searching && (experiment || hits.length > 0) && <><span role="status">{hits.length?(active+1)+" / "+hits.length:"无匹配"}</span>
           <button disabled={!hits.length} onClick={()=>{move(-1);setResultsOpen(false);}}>上一个</button>
           <button disabled={!hits.length} onClick={()=>{move(1);setResultsOpen(false);}}>下一个</button>

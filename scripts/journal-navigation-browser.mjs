@@ -204,6 +204,14 @@ try {
         document.elementFromPoint(field.left + field.width/2,field.top + field.height/2) === search;
     });
     await sticky();
+    if (width === 390) {
+      const directory = page.getByRole("button",{name:"日期目录"});
+      await directory.click();
+      const dateField = await date.boundingBox();
+      assert.ok(dateField && dateField.y >= 0 && dateField.y + dateField.height <= 844);
+      assert.ok(await page.evaluate(() => scrollY > 100));
+      await directory.click();
+    }
     const diarySearch = page.getByRole("searchbox",{name:"检索日记"});
     await diarySearch.fill("跨日线索");
     await page.getByRole("button",{name:new RegExp(second)}).click();
