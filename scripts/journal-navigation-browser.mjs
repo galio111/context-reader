@@ -144,6 +144,7 @@ try {
       assert.equal(await note.inputValue(), notes.get(day) || "");
     }
     await page.goto(base + "/journal?day=" + first);
+    await page.waitForFunction(() => document.activeElement?.matches('section[tabindex="-1"]:has(#journal-title)'));
     for (const label of ["1", "2", "打开"]) await page.getByRole("button", {name: label, exact: true}).click();
     await expectDay(first);
     await page.evaluate(() => {
