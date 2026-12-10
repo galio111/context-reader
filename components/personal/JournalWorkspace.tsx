@@ -206,6 +206,7 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
   }
   function selectDay(next: string) {
     if (!validDay(next) || (next !== doc?.day && !leave())) return false;
+    setArchiveOpen(false);
     if (next === day) return true;
     window.history.pushState(null, "", "/journal?day=" + next);
     setPosition(0);
