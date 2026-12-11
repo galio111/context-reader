@@ -1,7 +1,7 @@
 // Run after npm run build. Only the local fixture service receives these test records.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHash, scryptSync } from "node:crypto";
+import { createHash, randomBytes, scryptSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -19,6 +19,10 @@ const image = readFileSync(new URL("../public/lanyard/lanyard.png", import.meta.
 const sharp = createRequire(import.meta.url)("sharp");
 const sample = readFileSync(new URL("../public/lanyard/card-atlas.webp", import.meta.url));
 const jpeg = await sharp(sample).jpeg({quality:96}).toBuffer();
+// Camera-sized input also exercises large streaming bodies and PNG downsizing.
+const camera = await sharp(randomBytes(4000*3000*3),{raw:{width:4000,height:3000,channels:3}})
+  .jpeg({quality:92}).toBuffer();
+assert.ok(camera.length > 10*1024*1024);
 const clipboardImage = await sharp(sample).resize({width:950}).png().toBuffer();
 assert.ok(jpeg.length > 473895 && clipboardImage.length > 473895);
 const word = await JSZip.loadAsync(readFileSync(new URL("../ops/mainland/journal-word-template.docx",import.meta.url)));
@@ -275,7 +279,7 @@ try {
     const selected=page.waitForResponse(r=>r.url().includes("/journal/image?"));
     const chooser=page.waitForEvent("filechooser");
     await menuAction("插入图片");
-    await (await chooser).setFiles({name:"选择的照片.jpg",mimeType:"image/jpeg",buffer:jpeg});
+    await (await chooser).setFiles({name:"选择的照片.jpg",mimeType:"image/jpeg",buffer:width===1280 ? camera : jpeg});
     const selectedResponse=await selected;
     assert.equal(selectedResponse.status(),200);
     assert.equal((await selectedResponse.json()).doc.blocks.filter(b=>b.kind==="image").length,2);

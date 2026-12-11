@@ -7,9 +7,11 @@ import {readRequestBytes, RequestBodyTooLargeError} from "@/lib/limitedBody";
 import {validDay} from "@/lib/personalJournal";
 import {journalDay,experimentLog} from "@/lib/personalJournalServer";
 import {privateTodoAccess,todoResponse,todoAccessFailure} from "@/lib/privateTodoAccess";
-import {requestExternalOrigin} from "@/lib/requestSecurity";
+import {protectApiRequest,requestExternalOrigin} from "@/lib/requestSecurity";
 
 export async function POST(req: Request) {
+  const blocked = protectApiRequest(req);
+  if (blocked) return blocked;
   if (req.headers.get("origin") !== requestExternalOrigin(req)) return todoResponse({},403);
   const owner = await privateTodoAccess();
   if (owner.kind !== "owner") return todoAccessFailure(owner.kind);
