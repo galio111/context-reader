@@ -15,6 +15,10 @@ export async function GET(req: Request) {
   if (!experiment && !hasJournalVisit(owner.id, key)) return todoResponse({error: "请先输入日记密码。"}, 423);
   const day = searchParams.get("day");
   if (!experiment && !validDay(day)) return todoResponse({error: "日期无效。"}, 400);
+  if (experiment && searchParams.has("since")) {
+    const [row] = await accountFetch<{revision:number}[]>("personal_experiment_log?select=revision&owner_id=eq."+owner.id);
+    if (String(row?.revision ?? 0) === searchParams.get("since")) return todoResponse({unchanged:true});
+  }
   const [dates, doc] = experiment ? [[], await experimentLog(owner.id)] as const : await Promise.all([journalDates(owner.id), journalDay(owner.id, day!)]);
   const fileUrl = (digest: string) => "/api/personal/journal/file/" + digest + (experiment
     ? "?experiment=" + experimentFileProof(owner.id, digest)

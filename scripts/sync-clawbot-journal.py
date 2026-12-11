@@ -223,6 +223,36 @@ def experiment_lock(path):
         lock.rmdir()
 
 
+def experiment_append_proposal(path, raw, change):
+    """Rebase only append-only changes with a byte-verified common Word document."""
+    if not change or not change["base"] or not change["note"]:
+        return None
+    local = snapshot(path, path.parent, raw, experiment=True)
+    blocks = local["blocks"]
+    tail_key = None
+    if change["base"] == change["original"] and not change["edits"]:
+        common = snapshot(path, path.parent, base64.b64decode(change["source"]), experiment=True)["blocks"]
+    else:
+        # The previous writer put the complete web continuation in one Word paragraph.
+        # Rebuild the receipt before incorporating either side's subsequent additions.
+        previous = ""
+        index = len(change["blocks"])
+        if index < len(blocks) and blocks[index]["kind"] == "text" and change["note"].startswith(blocks[index]["text"]):
+            previous = blocks[index]["text"]
+        for prefix in dict.fromkeys((previous, "")):
+            base = render_word(dict(change, note=prefix))
+            if digest(base) == change["base"]:
+                common = snapshot(path, path.parent, base, experiment=True)["blocks"]
+                if prefix:
+                    tail_key = common[-1]["id"]
+                break
+        else:
+            return None
+    if len(blocks) <= len(common) or blocks[:len(common)] != common:
+        return None
+    return dict(local, op="push", appendRevision=change["revision"], base=change["base"], tailKey=tail_key)
+
+
 def sync(root, state_path, exchange, experiment=None):
     def locate(key):
         if experiment is None:
@@ -244,12 +274,7 @@ def sync(root, state_path, exchange, experiment=None):
         if word_open(path):
             return
         stage = path.with_suffix(".context-reader-tmp")
-        if receipt_path.exists():
-            receipt = json.loads(receipt_path.read_text("utf8"))
-        else:
-            change = exchange({"op": "pull", "day": day})
-            if change is None:
-                return
+        def stage_change(change):
             if change["day"] != day:
                 raise ValueError("wrong delivery date")
             data = render_word(change)
@@ -257,6 +282,28 @@ def sync(root, state_path, exchange, experiment=None):
                        "base": change["base"], "digest": digest(data)}
             atomic_write(stage, data)
             atomic_write(receipt_path, json.dumps(receipt).encode())
+            return receipt
+
+        if receipt_path.exists():
+            receipt = json.loads(receipt_path.read_text("utf8"))
+        else:
+            change = exchange({"op": "pull", "day": day})
+            if change is None:
+                return
+            receipt = stage_change(change)
+
+        if experiment and stage.exists() and path.exists():
+            raw = path.read_bytes()
+            local_hash = digest(raw)
+            if local_hash not in (receipt["base"], receipt["digest"]):
+                latest = exchange({"op": "pull", "day": day})
+                if latest and latest["base"] != local_hash:
+                    proposal = experiment_append_proposal(path, raw, latest)
+                    if proposal and exchange(proposal) == "rebased":
+                        latest = exchange({"op": "pull", "day": day})
+                # Also recovers a successful rebase whose network reply was lost.
+                if latest and latest["base"] == local_hash:
+                    receipt = stage_change(latest)
 
         # Moving the staged file also records that installation happened, even if power
         # fails before the acknowledgement. A later Word edit must still be uploaded.

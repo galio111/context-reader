@@ -115,6 +115,38 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
     return () => controller.abort();
   }, [day, request, generation, attempt, endpoint, experiment, save]);
 
+  useEffect(() => {
+    if (!experiment) return;
+    const controller = new AbortController();
+    let checking = false;
+    const editing = () => currentDraft.current || writing.current || upload.current;
+    async function refresh() {
+      const before = savedDoc.current;
+      if (checking || !before || editing() || document.hidden) return;
+      checking = true;
+      try {
+        const response = await request(endpoint+"&since="+before.revision,{signal:controller.signal});
+        if (!response.ok) return;
+        const next: JournalData | {unchanged:true} = await response.json();
+        if ("unchanged" in next || next.doc.revision <= before.revision || controller.signal.aborted ||
+          savedDoc.current !== before || editing()) return;
+        savedDoc.current = next.doc;
+        setData(next);
+        insertion.current = {field:"note",offset:next.doc.note.length};
+      } catch { /* A later foreground check retries reading the server copy. */ }
+      finally { checking = false; }
+    }
+    const timer = window.setInterval(refresh,30000);
+    window.addEventListener("focus",refresh);
+    document.addEventListener("visibilitychange",refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus",refresh);
+      document.removeEventListener("visibilitychange",refresh);
+    };
+  },[endpoint,experiment,request]);
+
   const doc = draft ?? data?.doc;
   const searching = !!term;
   const hits = useMemo(() => doc && searching ? experimentHits(journalFields(doc), term) : [], [doc, searching, term]);
@@ -310,7 +342,7 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
         const response = await request("/api/personal/journal/image?"+q,{method:"POST",body:file});
         if (!response.ok) {
           setMessage(response.status === 409 ? "已有新版本，重新打开后再粘贴图片。" : response.status === 413
-            ? "图片过大，请选择较小的图片。" : response.status === 415 ? "无法读取这张图片，请使用 PNG 或 JPEG。" : "图片未确认保存，请刷新核对。");
+            ? "这张图片超过 32 MB，请缩小后重试。" : response.status === 415 ? "无法读取这张图片，请使用 PNG 或 JPEG。" : "图片未确认保存，请刷新核对。");
           return;
         }
         const next: Pick<JournalData,"doc"|"media"> = await response.json();

@@ -1,0 +1,1 @@
+export const MAX_JOURNAL_IMAGE_BYTES = 32 * 1024 * 1024;

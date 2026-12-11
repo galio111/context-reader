@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import {MAX_JOURNAL_IMAGE_BYTES} from "@/lib/journalImageLimits";
 import {accountFetch} from "@/lib/accountStore";
 import {insertJournalPicture,digestOf} from "@/lib/journalPicture";
 import {hasJournalVisit, experimentFileProof, journalMediaProof} from "@/lib/journalVisits";
@@ -23,12 +24,19 @@ export async function POST(req: Request) {
   if (doc.revision !== revision) return todoResponse({},409);
   let photo;
   try {
-    const bytes = await readRequestBytes(req,12*1024*1024);
-    const decoder = sharp(bytes,{limitInputPixels:32000000});
+    const bytes = await readRequestBytes(req,MAX_JOURNAL_IMAGE_BYTES);
+    const decoder = sharp(bytes,{limitInputPixels:128000000});
     const meta = await decoder.metadata();
     if (!["png","jpeg","webp","gif","heif","tiff","avif"].includes(meta.format ?? "")) return todoResponse({},415);
-    photo = await decoder.rotate().png().toBuffer({resolveWithObject:true});
-    if (photo.data.length > 16*1024*1024) return todoResponse({},413);
+    const oriented = decoder.rotate();
+    if (meta.width * meta.height > 24000000) oriented.resize({width:5200,height:5200,fit:"inside",withoutEnlargement:true});
+    photo = await oriented.clone().png().toBuffer({resolveWithObject:true});
+    // A small camera JPEG can expand far beyond its upload size when embedded as PNG.
+    if (photo.data.length > 16*1024*1024) {
+      const scale = Math.min(1,Math.sqrt(3800000 / (photo.info.width*photo.info.height)));
+      photo = await sharp(photo.data).resize(Math.max(1, Math.floor(photo.info.width*scale)),Math.max(1, Math.floor(photo.info.height*scale)))
+        .png().toBuffer({resolveWithObject:true});
+    }
   } catch (e) { return todoResponse({}, e instanceof RequestBodyTooLargeError ? 413 : 415); }
   let original: Buffer | null = null;
   if (doc.original) {

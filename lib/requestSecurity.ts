@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import extensionIdentity from "@/chrome-extension/identity.json";
 import { ipAddress } from "@vercel/functions/headers";
 import { staticAssetParts } from "./staticEncoding";
+import { MAX_JOURNAL_IMAGE_BYTES } from "./journalImageLimits";
 import { MAX_DOCUMENT_BYTES } from "./documentSource";
 
 interface RateWindow {
@@ -140,6 +141,7 @@ function routeRules(pathname: string, method: string): RateRule[] {
 }
 
 function maxRequestBytes(pathname: string): number {
+  if (pathname === "/api/personal/journal/image") return MAX_JOURNAL_IMAGE_BYTES;
   if (pathname === "/api/personal/watch/export") return 2 * 1024 * 1024;
   if (pathname === "/api/todo") return 4 * 1024 * 1024;
   if (pathname === "/api/research") return 8 * 1024 * 1024;

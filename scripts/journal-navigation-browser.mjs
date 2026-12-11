@@ -16,6 +16,11 @@ const dotHeaders = {cookie: "cr_dot_read=dot_" + "A".repeat(43)};
 const userId = "bfe3f945-e2b6-4104-9d47-20413df49a30";
 const photograph = "a".repeat(64), original = "b".repeat(64);
 const image = readFileSync(new URL("../public/lanyard/lanyard.png", import.meta.url));
+const sharp = createRequire(import.meta.url)("sharp");
+const sample = readFileSync(new URL("../public/lanyard/card-atlas.webp", import.meta.url));
+const jpeg = await sharp(sample).jpeg({quality:96}).toBuffer();
+const clipboardImage = await sharp(sample).resize({width:950}).png().toBuffer();
+assert.ok(jpeg.length > 473895 && clipboardImage.length > 473895);
 const word = await JSZip.loadAsync(readFileSync(new URL("../ops/mainland/journal-word-template.docx",import.meta.url)));
 word.file("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + "<w:p/>".repeat(67) + '<w:sectPr/></w:body></w:document>');
 const wordBytes = await word.generateAsync({type: "nodebuffer"});
@@ -145,11 +150,10 @@ try {
     async function pasteImage(target) {
       await context.grantPermissions(["clipboard-read","clipboard-write"]);
       await target.focus();
-      await page.evaluate(async () => {
-        const canvas=document.createElement("canvas");canvas.width=3;canvas.height=2;
-        const blob=await new Promise(r=>canvas.toBlob(r,"image/png"));
+      await page.evaluate(async png => {
+        const blob=new Blob([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],{type:"image/png"});
         await navigator.clipboard.write([new ClipboardItem({"image/png":blob})]);
-      });
+      },clipboardImage.toString("base64"));
       const response=page.waitForResponse(r=>r.url().includes("/journal/image?"));
       await target.press(process.platform==="darwin"?"Meta+v":"Control+v");
       const result=await response;
@@ -271,7 +275,7 @@ try {
     const selected=page.waitForResponse(r=>r.url().includes("/journal/image?"));
     const chooser=page.waitForEvent("filechooser");
     await menuAction("插入图片");
-    await (await chooser).setFiles({name:"选择的图片.png",mimeType:"image/png",buffer:image});
+    await (await chooser).setFiles({name:"选择的照片.jpg",mimeType:"image/jpeg",buffer:jpeg});
     const selectedResponse=await selected;
     assert.equal(selectedResponse.status(),200);
     assert.equal((await selectedResponse.json()).doc.blocks.filter(b=>b.kind==="image").length,2);
@@ -342,6 +346,10 @@ try {
       await page.getByRole("button",{name:"编辑此处"}).click();
       const selection=await page.evaluate(()=>[document.activeElement.selectionStart,document.activeElement.selectionEnd]);
       assert.deepEqual(selection,[6,8]);
+      experimentDoc.revision++;
+      experimentDoc.note="来自 Windows 的更新";
+      await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+      await page.waitForFunction(()=>document.querySelector('textarea[data-field="note"]').value==="来自 Windows 的更新");
       await page.getByLabel("实验日志正文").fill("网页修改");
 
       await page.getByText("已保存",{exact:true}).waitFor();

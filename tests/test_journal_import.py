@@ -38,6 +38,38 @@ class JournalImportTests(unittest.TestCase):
             self.assertNotEqual(first["original"],second["original"])
 
 class ExperimentDeliveryTests(unittest.TestCase):
+    def test_experiment_concurrent_appends_require_a_verified_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "experiment.docx"
+            blank = dict(day="experiment",revision=1,source=None,original=None,base=None,edits={},blocks=[],note="original")
+            source = sync.render_word(blank)
+            snapshot = sync.snapshot(path, root, source, experiment=True)
+            first_web = dict(snapshot,revision=2,source=base64.b64encode(source).decode(),base=snapshot["original"],edits={},note="web first")
+            common = sync.render_word(first_web)
+            previous = sync.snapshot(path, root, common, experiment=True)
+            local = sync.render_word(dict(previous,source=base64.b64encode(common).decode(),edits={},note="Windows addition"))
+            path.write_bytes(local)
+            latest = dict(first_web,revision=3,base=sync.digest(common),note="web first then a second line")
+            self.assertIsNone(sync.experiment_append_proposal(path,local,dict(latest,base="f"*64)))
+            self.assertIsNone(sync.experiment_append_proposal(path,local,dict(latest,note="overwritten")))
+            pending = [latest]
+            def exchange(msg):
+                if msg["op"] == "pending": return ["experiment"] if pending else []
+                if msg["op"] == "pull": return pending[0]
+                if msg["op"] == "ack":
+                    self.assertEqual(msg["base"],sync.digest(local))
+                    pending.clear()
+                    return "ok"
+                self.assertEqual(msg["appendRevision"],3)
+                self.assertEqual(msg["base"],sync.digest(common))
+                pending[0] = dict(msg,revision=4,base=msg["original"],source=base64.b64encode(local).decode(),
+                                  edits={msg["tailKey"]:latest["note"]},note="")
+                return "rebased"
+            self.assertEqual(sync.sync(root,root/"state.json",exchange,path),0)
+            self.assertEqual([b.get("text") for b in sync.snapshot(path,root,path.read_bytes(),experiment=True)["blocks"]],
+                             ["original",latest["note"],"Windows addition"])
+
     def test_local_table_to_site_and_web_edit_back_to_same_file(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

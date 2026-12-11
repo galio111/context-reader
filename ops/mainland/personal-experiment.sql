@@ -43,14 +43,25 @@ begin
    if d.owner_id is null or (msg->>'revision')::integer>d.revision or (expected is distinct from (msg->>'base') and expected is distinct from (msg->>'digest')) then return '"conflict"'; end if;
    update public.personal_experiment_log set word_digest=msg->>'digest',word_pending=word_pending and revision<>(msg->>'revision')::integer where owner_id=owner;
  when 'push' then
-   if d.word_pending then return '"pending"'; end if;
-   if d.original=msg->>'original' and d.edits='{}' and d.note='' then return '"ok"'; end if;
+   if msg ? 'appendRevision' then
+     if not d.word_pending or d.revision is distinct from (msg->>'appendRevision')::integer
+        or expected is distinct from (msg->>'base') or expected is null or d.note='' then return '"conflict"'; end if;
+     if msg->>'tailKey' is not null and not exists (
+       select from jsonb_array_elements(msg->'blocks') b where b->>'id'=msg->>'tailKey' and b->>'kind'='text'
+       and length(b->>'text')>0 and starts_with(d.note,b->>'text')
+     ) then return '"conflict"'; end if;
+   elsif d.word_pending then return '"pending"'; end if;
+   if not (msg ? 'appendRevision') and d.original=msg->>'original' and d.edits='{}' and d.note='' then return '"ok"'; end if;
    for item in select * from jsonb_array_elements(msg->'files') loop
      bytes:=decode(item->>'data','base64');
      if encode(sha256(bytes),'hex') is distinct from item->>'digest' then raise exception 'invalid file digest'; end if;
      insert into public.personal_journal_files values(owner,item->>'digest',item->>'mime',bytes) on conflict do nothing;
    end loop;
-   update public.personal_experiment_log set original=msg->>'original',word_digest=msg->>'original',blocks=msg->'blocks',edits='{}',note='',revision=revision+1 where owner_id=owner;
+   update public.personal_experiment_log set original=msg->>'original',word_digest=msg->>'original',blocks=msg->'blocks',
+     edits=case when msg ? 'appendRevision' and msg->>'tailKey' is not null then jsonb_build_object(msg->>'tailKey',d.note) else '{}'::jsonb end,
+     note=case when msg ? 'appendRevision' and msg->>'tailKey' is null then d.note else '' end,
+     word_pending=msg ? 'appendRevision', web_original=false,revision=revision+1 where owner_id=owner;
+   if msg ? 'appendRevision' then return '"rebased"'; end if;
  else raise exception 'unknown operation'; end case;
  return '"ok"';
 end; $$;
