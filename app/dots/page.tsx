@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { dotCookie, readGrant } from "@/lib/personalContext";
 import { archiveLabels, archivePage, archiveURL, dotDocument, dotDayStats, visibleGroup, type Group } from "@/lib/dotArchive";
-import { journalDates,journalDay } from "@/lib/personalJournalServer";
+import { journalDates,journalDay,experimentLog } from "@/lib/personalJournalServer";
 import { dayText,validDay } from "@/lib/personalJournal";
 import { personalSections } from "@/lib/personalSections";
 import { isoDay } from "@/components/todo/planner-model";
@@ -11,7 +11,7 @@ import { dotTodo } from "@/lib/dotTodo";
 import s from "@/components/personal/Personal.module.css";
 
 export const dynamic="force-dynamic";
-type Params = Partial<Record<"invalid"|"day"|"archive"|"section"|"offset"|"part"|"date"|"article"|"document"|"paper"|"before",string>>;
+type Params = Partial<Record<"invalid"|"day"|"archive"|"section"|"offset"|"part"|"date"|"article"|"document"|"paper"|"before"|"photos",string>>;
 const detailStyle={whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:14} as const;
 const guides:Record<Group,string>={
   tasks:"status 表示本次读取时的状态。每日任务按上海今天判断，oldestPendingOccurrence 是仍待完成的最早一期。leadDays 表示提前开工天数。",
@@ -55,10 +55,20 @@ export default async function Page({searchParams}:{searchParams:Promise<Params>}
   const now=Date.now(),today=isoDay(now),stamp=new Date(now).toISOString();
   const wrap=(title:string,children:React.ReactNode)=><main className={s.page}><article className={s.sheet}>
     <a href="/dots">个人近况</a><h1>{title}</h1><p>读取时间 <time>{stamp}</time> · 上海日期 {today}</p>{children}</article></main>;
+  if(p.photos!==undefined) {
+    if(p.photos!=="experiment" && !validDay(p.photos)) notFound();
+    const doc=p.photos==="experiment"?await experimentLog(grant.owner_id):await journalDay(grant.owner_id,p.photos);
+    const images=doc.blocks.filter(b=>b.kind==="image" && b.file);
+    const start=positive(p.offset);
+    return wrap((p.photos==="experiment"?"实验日志":p.photos+" 日记")+"图片",<>
+      {images.slice(start,start+12).map((b,i)=><p key={b.id}><a href={"/dots/journal-image?day="+p.photos+"&file="+b.file}>图片 {start+i+1}</a></p>)}
+      {start+12<images.length && <a href={"/dots?photos="+p.photos+"&offset="+(start+12)}>下一页图片</a>}
+      {!images.length && <p>没有图片。</p>}</>);
+  }
   if(p.day!==undefined) {
     if(!validDay(p.day)) notFound();
     const doc=await journalDay(grant.owner_id,p.day);
-    return wrap(doc.day+" 日记",<><a href="/dots?archive=journal">日记目录</a><div style={detailStyle}>{doc.revision?dayText(doc):"这一天还没有记录。"}</div></>);
+    return wrap(doc.day+" 日记",<><a href="/dots?archive=journal">日记目录</a> · <a href={"/dots?photos="+p.day}>日记图片</a><div style={detailStyle}>{doc.revision?dayText(doc):"这一天还没有记录。"}</div></>);
   }
   if(p.archive==="journal") return wrap("日记目录",(await journalDates(grant.owner_id)).map(d=><p key={d}><a href={"/dots?day="+d}>{d}</a></p>));
   if(p.document!==undefined||p.article!==undefined) {
@@ -76,7 +86,7 @@ export default async function Page({searchParams}:{searchParams:Promise<Params>}
     const group = p.section;
     const options = {offset:positive(p.offset),date:p.date,paper:p.paper,before:p.before,now};
     const data = await optionalGroup(() => archivePage(grant,group,options));
-    return wrap(archiveLabels[group],<><p>{guides[group]}</p>{p.date&&<p>筛选日期（上海） {p.date}</p>}
+    return wrap(archiveLabels[group],<><p>{guides[group]}</p>{group==="experiment"&&<a href="/dots?photos=experiment">实验日志图片</a>}{p.date&&<p>筛选日期（上海） {p.date}</p>}
       {!data ? <p role="alert">这组数据暂时无法读取。 <a href={archiveURL(group, options)}>重试本页</a></p> : <>
       <Records records={data.records}/>{!data.records.length&&<p>本页无可见记录。</p>}{data.next&&<a href={data.next}>下一页</a>}</>}</>);
   }

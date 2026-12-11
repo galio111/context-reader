@@ -45,11 +45,11 @@ Host context-reader-prod
 
 站主每次进入网页日记专区都要手动输入独立的数字密码。切回后台标签页、刷新、从首页返回、浏览器后退恢复或新开标签页都会重新上锁，同一次访问内可连续切换日期。服务端配置 JOURNAL_PASSWORD_VERIFIER（随机 16 字节盐和 scrypt 32 字节摘要的十六进制，用冒号分隔）。页面、目录、写入、附件和 Word 原件受保护。已授权 Dot 和配对的 Windows 日记任务各自使用独立授权。
 
-/journal 按月收纳每日文档。目录、日期选择器和「写今天的日记」都在当前纸面切换日期。顶部工具与搜索框随滚动固定。输入关键词可跨日期检索已保存的正文，结果按日期倒序并显示命中片段。点选日期跳到正文命中处，或用上一个、下一个浏览当天其他命中。点保存或 Ctrl/Cmd+S 会更新网站，并把该日期加入 Word 回写队列。「导出 Word」仍可下载当前草稿。
+/journal 按月收纳每日文档。目录、日期选择器和「写今天的日记」都在当前纸面切换日期。日记与实验日志只固定一行搜索栏。更多菜单可返回首页、插入图片或导出 Word，手机日记的日期目录也在这里。输入关键词可跨日期检索已保存的正文，结果按日期倒序并显示命中片段。点选日期跳到正文命中处，或用上一个、下一个浏览当天其他命中。停笔约 0.75 秒自动保存并加入 Word 回写队列。切换日期或从菜单返回首页时会先保存，保存失败保留当前草稿。两处正文均可直接粘贴剪贴板图片。续写区按光标位置分开图前、图后文字，既有 Word 段落的图片插在该段之后。图片嵌入 Word 原件，获授权的 Dot 可从相应文档的图片目录分页读取。「导出 Word」仍可下载当前草稿。
 
 Windows 后台任务 ContextReader-PrivateJournal 每五分钟核对一次。在 Windows 登录、联网且当天 Word 已关闭时，任务会在原日记根目录的 年/月/YYYY-MM-DD.docx 创建或更新当天文档。它沿用原件里的照片、视频链接和嵌入对象。直接修改并保存 Word，或由 ClawBot 更新该文件后，下一轮会上传到网站。睡眠和离线期间的网页修改由服务器保留；本地修改保存在 Word。接收回执只更新同步进度，网页打开的同一天可继续编辑。月度和年度汇总由 ClawBot 管理。
 
-初次配置先应用 ops/mainland/personal-journal.sql，再应用 ops/mainland/personal-journal-word-sync.sql。把 ops/mainland/receive-journal.py 安装为 root 所有的 /usr/local/bin/context-reader-journal-receive，同目录安装只读的 journal-word-template.docx 和 journal-word-template.LICENSE。网页先写的每日 Word 使用带内置标题样式、页面尺寸和图片关系的空白模板，供 ClawBot 继续追加。配对的 Windows 公钥沿用 restrict 和这个固定命令，可上传每日快照、读取待回写的日记并确认送达。Windows 需要 Python 3.9 或以上和 OpenSSH。首次安装运行 scripts/install-journal-sync.ps1 -DiaryRoot 本机日记根目录。升级已安装的任务时，在 Windows 执行 scripts/install-journal-sync.ps1 即可沿用原目录、密钥和五分钟计划，并立即触发一轮同步。旧任务升级前仍然只上传。
+初次配置先应用 ops/mainland/personal-journal.sql，再应用 ops/mainland/personal-journal-word-sync.sql，安装实验日志表后应用 ops/mainland/journal-picture.sql。把 ops/mainland/receive-journal.py 安装为 root 所有的 /usr/local/bin/context-reader-journal-receive，同目录安装只读的 journal-word-template.docx 和 journal-word-template.LICENSE。网页先写的每日 Word 使用带内置标题样式、页面尺寸和图片关系的空白模板，供 ClawBot 继续追加。配对的 Windows 公钥沿用 restrict 和这个固定命令，可上传每日快照、读取待回写的日记并确认送达。Windows 需要 Python 3.9 或以上和 OpenSSH。首次安装运行 scripts/install-journal-sync.ps1 -DiaryRoot 本机日记根目录。升级已安装的任务时，在 Windows 执行 scripts/install-journal-sync.ps1 即可沿用原目录、密钥和五分钟计划，并立即触发一轮同步。旧任务升级前仍然只上传。
 
 同步状态保存在 LOCALAPPDATA 下的 ContextReaderJournal。若 Word 和网页在同一轮同步前各自改了同一天，任务会保留本机原件，并在旁边写出带「网站修订」和摘要的 .docx 供核对。需要合并时先另存本地原件，把网站修订副本复制为当天文件，待下一轮确认后再在当天 Word 中合入所需本地内容。Word 正在编辑或文件锁定时，任务等待下一轮。
 
@@ -80,6 +80,6 @@ Dots 的「其他健康数据」可选择不分享、仅近期趋势或趋势加
 
 ## 实验日志
 
-站主登录后可从首页直接打开实验日志。每次进入或刷新，页面自动定位到同一份连续 Word 日志的末尾。日记专区仍使用独立数字密码。顶部工具栏与关键词搜索框随滚动固定。输入关键词可高亮所有命中，按 Enter 或 Shift+Enter 切换，选择「编辑此处」修改命中段落。网页保存后，Windows 任务 ContextReader-ExperimentLog 每五分钟检查一次。Word 打开时等待关闭，若双方同时修改则在原件旁保留网站修订副本。已授权 Dot 从 `/dots?section=experiment` 按段读取全文；论文目录和划词明细可分别直接打开 `/dots?section=papers`、`/dots?section=lookups`。
+站主登录后可从首页直接打开实验日志。每次进入或刷新，页面自动定位到同一份连续 Word 日志的末尾。日记专区仍使用独立数字密码。页面顶部只固定关键词搜索栏和更多菜单。输入关键词可高亮所有命中，按 Enter 或 Shift+Enter 切换，选择「编辑此处」修改命中段落。网页停笔后自动保存，正文可粘贴图片。Windows 任务 ContextReader-ExperimentLog 每五分钟检查一次。Word 打开时等待关闭，若双方同时修改则在原件旁保留网站修订副本。已授权 Dot 从 `/dots?section=experiment` 按段读取全文；论文目录和划词明细可分别直接打开 `/dots?section=papers`、`/dots?section=lookups`。
 
 本机 ClawBot 使用 %%内容 追加实验文字。单独发送 %%% 会为该会话开启两分钟实验照片归档，再发一次可重新计时。Windows 重新安装同步任务时，在项目中运行 scripts/install-journal-sync.ps1 -ExperimentDocument 并提供本机实验日志的完整路径。

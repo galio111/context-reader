@@ -35,7 +35,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  outputFileTracingIncludes: { "/api/cet": ["./data/cet/*.json", "./data/cet/listening/*.json"], "/api/admin/cet-paper": ["./data/cet/*.json", "./data/cet/listening/*.json"] },
+  outputFileTracingIncludes: { "/api/personal/journal/image": ["./ops/mainland/journal-word-template.docx"], "/api/cet": ["./data/cet/*.json", "./data/cet/listening/*.json"], "/api/admin/cet-paper": ["./data/cet/*.json", "./data/cet/listening/*.json"] },
   output: "standalone",
   images: {
     remotePatterns: [{ protocol: "https", hostname: "context-reader.com", pathname: "/storage/v1/object/public/public-article-covers/**" }],

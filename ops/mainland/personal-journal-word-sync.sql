@@ -3,6 +3,7 @@ begin;
 
 alter table public.personal_journal_days
  add column if not exists word_pending boolean,
+ add column if not exists web_original boolean not null default false,
  add column if not exists word_digest text check (word_digest ~ '^[0-9a-f]{64}$');
 -- NULL only exists during first installation. Reapplying must not requeue acknowledged days.
 update public.personal_journal_days set word_pending = original is null or edits <> '{}'::jsonb or note <> ''
@@ -44,7 +45,7 @@ begin
  end if;
  target := (msg->>'day')::date;
  if msg->>'op'='pull' then
-   select jsonb_build_object('day',j.day,'revision',j.revision,'base',coalesce(j.word_digest,j.original),
+   select jsonb_build_object('day',j.day,'revision',j.revision,'base',coalesce(j.word_digest,case when not j.web_original then j.original end),
       'original',j.original,'source',encode(f.content,'base64'),'blocks',j.blocks,'edits',j.edits,'note',j.note)
    into result from public.personal_journal_days j left join public.personal_journal_files f
    on f.owner_id=j.owner_id and f.digest=j.original where j.owner_id=owner and j.day=target and j.word_pending;
@@ -55,7 +56,7 @@ begin
    insert into public.personal_journal_days(owner_id,day,revision) values(owner,target,0) on conflict do nothing;
  end if;
  select * into strict d from public.personal_journal_days where owner_id=owner and day=target for update;
- expected := coalesce(d.word_digest,d.original);
+ expected := coalesce(d.word_digest,case when not d.web_original then d.original end);
  if msg->>'op'='ack' then
    if (msg->>'digest') !~ '^[0-9a-f]{64}$' or (msg->>'revision')::integer > d.revision then
      raise exception 'invalid receipt';
@@ -68,7 +69,7 @@ begin
    return '"ok"';
  elsif msg->>'op' in ('push','legacy') then
    if msg->>'op'='legacy' then
-     if d.word_digest is null then
+     if d.word_digest is null and not d.web_original then
        -- The old task may still upload until Windows installs the two-way client.
        perform public.ingest_personal_journal(msg);
        return '"ok"';

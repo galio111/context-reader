@@ -6,6 +6,7 @@ create table if not exists public.personal_experiment_log(
  word_digest text, word_pending boolean not null default false,
  foreign key(owner_id,original) references public.personal_journal_files(owner_id,digest)
 );
+alter table public.personal_experiment_log add column if not exists web_original boolean not null default false;
 alter table public.personal_experiment_log enable row level security;
 revoke all on public.personal_experiment_log from public,anon,authenticated;
 grant select,insert,update on public.personal_experiment_log to service_role;
@@ -31,7 +32,7 @@ begin
  if msg->>'day' is distinct from 'experiment' then raise exception 'invalid document'; end if;
  if msg->>'op'='push' then insert into public.personal_experiment_log(owner_id) values(owner) on conflict do nothing; end if;
  select * into d from public.personal_experiment_log where owner_id=owner for update;
- expected:=coalesce(d.word_digest,d.original);
+ expected:=coalesce(d.word_digest,case when not d.web_original then d.original end);
  case msg->>'op'
  when 'pull' then
    if not coalesce(d.word_pending,false) then return 'null'; end if;

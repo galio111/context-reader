@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { detachedEdits, journalFields, validDay, type JournalDay } from "@/lib/personalJournal";
 import { useJournalAccess } from "./JournalGate";
 import {experimentHits, type JournalSearchPage} from "@/lib/experimentSearch";
@@ -31,7 +31,51 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
   const [draft, setDraft] = useState<JournalDay | null>(null);
   const [failedDay, setFailedDay] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const currentDraft = useRef<JournalDay | null>(null);
+  const writing = useRef<Promise<boolean> | null>(null);
+  const savedDoc = useRef<JournalDay | null>(null);
+  const upload = useRef<Promise<void> | null>(null);
+  const menu = useRef<HTMLDetailsElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const insertion = useRef({field:"note",offset:0});
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  function changeDraft(value: JournalDay | null) {
+    currentDraft.current = value;
+    setDraft(value);
+  }
+  const save = useCallback((): Promise<boolean> => {
+    if (writing.current) return writing.current;
+    if (!currentDraft.current) return Promise.resolve(true);
+    setSaving(true);
+    setSaveError(false);
+    async function drain() {
+      while (currentDraft.current) {
+        const snapshot = currentDraft.current;
+        const r = await request(endpoint, {method:"PUT", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({day:snapshot.day,revision:snapshot.revision,edits:snapshot.edits,note:snapshot.note})});
+        if (r.status === 409) throw Error("已有新版本。请导出 Word 保留草稿，再重新打开核对。");
+        if (!r.ok) throw Error();
+        const {revision} = await r.json();
+        const stored = {...snapshot,revision};
+        savedDoc.current = stored;
+        setData(previous => previous?.doc.day === stored.day ? {...previous,doc:stored,
+          dates:previous.dates.includes(stored.day) ? previous.dates : [...previous.dates,stored.day].sort().reverse()} : previous);
+        const latest = currentDraft.current;
+        changeDraft(latest === snapshot ? null : {...latest,revision});
+      }
+      setMessage("已保存");
+      return true;
+    }
+    writing.current = drain().catch(error => {
+      setSaveError(true);
+      setMessage(error.message?.startsWith("已有新版本") ? error.message : "保存失败，草稿仍在这里。");
+      return false;
+    }).finally(() => {writing.current = null;setSaving(false);});
+    return writing.current;
+  }, [request,endpoint]);
   const [message, setMessage] = useState("");
   const [archiveOpen, setArchiveOpen] = useState(false);
   const paper = useRef<HTMLFieldSetElement>(null);
@@ -40,23 +84,36 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
     const controller = new AbortController();
     async function load() {
       setFailedDay("");
+      // Back/forward can change the URL without using the directory.
+      if (savedDoc.current && savedDoc.current.day !== day) {
+        if (upload.current) await upload.current;
+        if (controller.signal.aborted) return;
+        if (!await save()) {
+          if (!controller.signal.aborted) window.history.replaceState(null,"","/journal?day="+savedDoc.current.day);
+          return;
+        }
+      }
       try {
         const response = await request(experiment?endpoint:endpoint+"?day="+day, {signal: controller.signal});
         if (!response.ok) throw new Error();
         const result: JournalData = await response.json();
         if (controller.signal.aborted) return;
+        if (savedDoc.current?.day === day && savedDoc.current.revision > result.doc.revision) return;
+        savedDoc.current = result.doc;
         setData(result);
         // Unlocking again refreshes attachment links and keeps the draft's original revision.
-        setDraft(previous => previous?.day === day ? previous : null);
+        if (currentDraft.current?.day !== day) changeDraft(null);
         setArchiveOpen(false);
-        setMessage("");
+        insertion.current={field:"note",offset:result.doc.note.length};
+        if (!currentDraft.current) setMessage("");
+        else if (currentDraft.current.revision === result.doc.revision) setSaveError(false);
       } catch {
         if (!controller.signal.aborted) setFailedDay(day);
       }
     }
     void load();
     return () => controller.abort();
-  }, [day, request, generation, attempt, endpoint, experiment]);
+  }, [day, request, generation, attempt, endpoint, experiment, save]);
 
   const doc = draft ?? data?.doc;
   const searching = !!term;
@@ -147,7 +204,7 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
     return () => window.removeEventListener("keydown",focusSearch);
   },[]);
   const switching = doc?.day !== day;
-  const readOnly = busy || switching;
+  const readOnly = uploading || switching;
   const failed = failedDay === day;
   useLayoutEffect(() => {
     const fields = paper.current;
@@ -195,20 +252,34 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
 
   const dirty = draft !== null;
   useEffect(() => {
-    if (!dirty) return;
+    if (!draft || saveError) return;
+    const timer = window.setTimeout(() => void save(), 750);
+    return () => window.clearTimeout(timer);
+  }, [draft, save, saveError]);
+  useEffect(() => {
+    if (!dirty && !uploading) return;
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    const retry = () => { if (currentDraft.current) void save(); };
+    const hide = () => { if (document.visibilityState === "hidden") retry(); };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+    window.addEventListener("online",retry);
+    document.addEventListener("visibilitychange",hide,true);
+    return () => {
+      window.removeEventListener("beforeunload",warn);
+      window.removeEventListener("online",retry);
+      document.removeEventListener("visibilitychange",hide,true);
+    };
+  }, [dirty, uploading, save]);
 
-  function leave() {
-    return !busy && (!dirty || window.confirm(experiment?"还有未保存的修改，离开实验日志？":"还有未保存的修改，离开这一天？"));
+  async function leave(action: () => void) {
+    if (upload.current) await upload.current;
+    if (await save()) action();
   }
   function selectDay(next: string) {
-    if (!validDay(next) || (next !== doc?.day && !leave())) return false;
+    if (!validDay(next)) return false;
     setArchiveOpen(false);
     if (next === day) return true;
-    window.history.pushState(null, "", "/journal?day=" + next);
+    void leave(() => window.history.pushState(null, "", "/journal?day=" + next));
     setPosition(0);
     return true;
   }
@@ -219,32 +290,38 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
   }
   function edit(key: string, value: string) {
     if (!doc || readOnly) return;
-    setDraft({...doc, edits: {...doc.edits, [key]: value}});
+    const latest=currentDraft.current ?? savedDoc.current ?? doc;
+    changeDraft({...latest, edits: {...latest.edits, [key]: value}});
+    setSaveError(false);
     setMessage("");
   }
-  async function save() {
-    if (readOnly || !draft) return;
-    setBusy(true);
-    try {
-      const r = await request(endpoint, {method: "PUT", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({day: draft.day, revision: draft.revision, edits: draft.edits, note: draft.note})});
-      if (r.status === 409) {
-        setMessage("已有新版本。先用「导出 Word」保留当前草稿，再重新打开核对。");
-        return;
+  function addImages(files: File[], field: string, offset: number) {
+    if (!doc || readOnly || upload.current || !files.length) return;
+    const targetDay = doc.day;
+    setUploading(true);
+    upload.current = (async () => {
+      if (!await save()) return;
+      let position = offset;
+      let anchor = field;
+      for (const file of files) {
+        const base = savedDoc.current;
+        if (!base || base.day !== targetDay) return;
+        const q = new URLSearchParams({day:targetDay,revision:String(base.revision),field:anchor,offset:String(position)});
+        const response = await request("/api/personal/journal/image?"+q,{method:"POST",body:file});
+        if (!response.ok) {
+          setMessage(response.status === 409 ? "已有新版本，重新打开后再粘贴图片。" : response.status === 413
+            ? "图片过大，请选择较小的图片。" : response.status === 415 ? "无法读取这张图片，请使用 PNG 或 JPEG。" : "图片未确认保存，请刷新核对。");
+          return;
+        }
+        const next: Pick<JournalData,"doc"|"media"> = await response.json();
+        savedDoc.current = next.doc;
+        setData(previous => previous && {...previous,doc:next.doc,media:{...previous.media,...next.media},
+          dates:previous.dates.includes(targetDay) ? previous.dates : [...previous.dates,targetDay].sort().reverse()});
+        anchor = next.doc.blocks.find(b => b.kind === "image" && !base.blocks.some(old => old.id === b.id))?.id ?? "note";
+        position = 0;
       }
-      if (!r.ok) throw new Error();
-      const {revision} = await r.json();
-      setData(previous => previous?.doc.day === draft.day ? {
-        ...previous, doc: {...draft, revision},
-        dates: previous.dates.includes(draft.day) ? previous.dates : [...previous.dates, draft.day].sort().reverse(),
-      } : previous);
-      setDraft(current => current === draft ? null : current);
-      setMessage("已保存");
-    } catch {
-      setMessage("保存失败，草稿仍在这里。请重试。");
-    } finally {
-      setBusy(false);
-    }
+      setMessage("图片已保存");
+    })().catch(() => setMessage("图片未确认保存，请刷新核对。")).finally(() => {upload.current = null;setUploading(false);});
   }
   async function download() {
     if (!doc || switching) return;
@@ -264,13 +341,26 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
   return <main className={s.workspace} onKeyDown={e => {
     if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); void save(); }
   }}>
-    <header className={s.tools} ref={tools}><div className={s.top}><Link href="/" prefetch onClick={e => { if (!leave()) e.preventDefault(); }}>← 返回首页</Link><h1>{title}</h1>
-      {!experiment&&<button className={s.archiveButton} aria-expanded={archiveOpen} onClick={() => {
-        setResultsOpen(false);
-        setArchiveOpen(v => !v);
-      }}>日期目录</button>}
-      <div className={s.actions}><button disabled={switching} onClick={download}>导出 Word</button><button className={s.primary} disabled={!dirty || readOnly} onClick={save}>{busy ? "保存中…" : "保存"}</button></div></div>
-      <div className={s.findBar} role="search"><input ref={findInput} type="search" aria-label={experiment ? "检索实验日志" : "检索日记"}
+    <header className={s.tools} ref={tools} aria-label={title}>
+      <div className={s.findBar} role="search">
+        <details className={s.menu} ref={menu} onBlur={e=>{
+          if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false;
+        }} onKeyDown={e=>{if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus();}}}>
+          <summary aria-label="更多操作">更多</summary>
+          <div className={s.menuItems}>
+            <Link href="/" prefetch onClick={e=>{if ((dirty || uploading) && !e.metaKey && !e.ctrlKey) {e.preventDefault();void leave(()=>router.push("/"));}}}>返回首页</Link>
+            {!experiment&&<button className={s.archiveButton} aria-expanded={archiveOpen} onClick={()=>{
+              menu.current!.open=false;setResultsOpen(false);setArchiveOpen(v=>!v);
+            }}>日期目录</button>}
+            <button disabled={readOnly} onClick={()=>{menu.current!.open=false;picker.current?.click();}}>插入图片</button>
+            <button disabled={switching} onClick={()=>{menu.current!.open=false;void download();}}>导出 Word</button>
+          </div>
+        </details>
+        <input type="file" ref={picker} hidden multiple accept="image/*" onChange={e=>{
+          addImages(Array.from(e.target.files ?? []),insertion.current.field,insertion.current.offset);
+          e.target.value="";
+        }}/>
+        <input ref={findInput} type="search" aria-label={experiment ? "检索实验日志" : "检索日记"}
         placeholder={experiment ? "检索关键词" : "搜索所有日记"} value={query} maxLength={80}
         onChange={e => updateQuery(e.target.value)} onKeyDown={e=>{
           if(e.nativeEvent.isComposing)return;
@@ -314,13 +404,29 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
         {archive.filter(d => d.startsWith(month)).map(d => <a href={"/journal?day=" + d} onClick={e => dayClick(e, d)} key={d} aria-current={d === day ? "page" : undefined}>{d.slice(8)} 日</a>)}</details>)}
     </aside>}<section className={s.desk}>
       {failed && <p className={s.status} role="alert">无法读取 {day} 的日记。 {retry}</p>}
-      <div className={s.paper} aria-busy={switching && !failed}><header>{!experiment&&<time dateTime={doc.day}>{doc.day.replace("-", " 年 ").replace("-", " 月 ")} 日</time>}<h2>{experiment?"实验日志":"日记"}</h2></header>
-      <fieldset ref={paper} disabled={readOnly}>
+      <div className={s.paper} aria-busy={switching && !failed}><header>{!experiment&&<time dateTime={doc.day}>{doc.day.replace("-", " 年 ").replace("-", " 月 ")} 日</time>}<h1>{experiment?"实验日志":"日记"}</h1></header>
+      <fieldset ref={paper} disabled={readOnly} onSelect={e=>{
+        const area=e.target;
+        if (area instanceof HTMLTextAreaElement) insertion.current={field:area.dataset.field ?? "note",offset:area.selectionStart};
+      }} onPaste={e=>{
+        const clipboard=e.clipboardData;
+        const isImage=(file:File)=>file.type.startsWith("image/") || (!file.type && /\.(png|jpe?g|gif|webp|tiff?|heic|avif)$/i.test(file.name));
+        const files=Array.from(clipboard.files).filter(isImage);
+        if (!files.length) for (const item of Array.from(clipboard.items)) {
+          const file=item.kind==="file" && item.getAsFile();
+          if (file && isImage(file)) files.push(file);
+        }
+        if (!files.length) return;
+        e.preventDefault();
+        const area=e.target;
+        addImages(files,area instanceof HTMLTextAreaElement ? area.dataset.field ?? "note" : "note",
+          area instanceof HTMLTextAreaElement ? area.selectionStart : doc.note.length);
+      }}>
         {doc.blocks.map(b => b.kind === "image" ? <figure key={b.id}><img loading="lazy" alt={experiment?"实验照片":"日记照片"} src={b.file ? data.media[b.file] : undefined}/></figure> :
           b.kind === "video" ? <video key={b.id} controls preload="metadata" src={b.file ? data.media[b.file] : undefined}/> :
           searching?marked(b.id,doc.edits[b.id]??b.text??"",b.kind==="heading"?s.matchHeading:s.matchText):<textarea data-field={b.id} key={b.id} className={b.kind === "heading" ? s.heading : s.paragraph} aria-label={(experiment?"实验日志":"日记")+(b.kind==="heading"?"小标题":"段落")} rows={1} value={doc.edits[b.id] ?? b.text ?? ""} onChange={e => edit(b.id, e.target.value)}/>)}
         {detachedEdits(doc).map(([k, v]) => searching?marked(k,v,s.matchText):<textarea data-field={k} className={s.paragraph} key={k} aria-label="保留的网页修订" value={v} rows={1} onChange={e => edit(k, e.target.value)}/>)}
-        {searching?marked("note",doc.note,s.matchText):<textarea data-field="note" className={s.note} aria-label={experiment?"实验日志正文":"日记正文"} placeholder={doc.blocks.length ? "继续写……" : experiment?"写下实验记录……":"写下今天的事……"} rows={5} value={doc.note} onChange={e => { setDraft({...doc, note: e.target.value}); setMessage(""); }}/>}
-      </fieldset></div><p role="status" className={s.status}>{switching ? (failed ? "" : "正在读取 " + day + "…") : message || (dirty ? "有未保存的修改" : "")}</p></section></div>
+        {searching?marked("note",doc.note,s.matchText):<textarea data-field="note" className={s.note} aria-label={experiment?"实验日志正文":"日记正文"} placeholder={doc.blocks.length ? "继续写……" : experiment?"写下实验记录……":"写下今天的事……"} rows={5} value={doc.note} onChange={e => { changeDraft({...currentDraft.current ?? savedDoc.current ?? doc, note: e.target.value}); setSaveError(false); setMessage(""); }}/>}
+      </fieldset></div><p role="status" className={s.status}>{switching ? (failed ? "" : "正在读取 " + day + "…") : uploading ? "正在保存图片…" : saving ? "正在自动保存…" : message || (dirty ? "等待自动保存…" : "")}{saveError && <button type="button" onClick={()=>void save()}>重试</button>}</p></section></div>
   </main>;
 }

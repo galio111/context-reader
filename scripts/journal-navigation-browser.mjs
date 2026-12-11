@@ -1,7 +1,7 @@
 // Run after npm run build. Only the local fixture service receives these test records.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { scryptSync } from "node:crypto";
+import { createHash, scryptSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -16,7 +16,7 @@ const dotHeaders = {cookie: "cr_dot_read=dot_" + "A".repeat(43)};
 const userId = "bfe3f945-e2b6-4104-9d47-20413df49a30";
 const photograph = "a".repeat(64), original = "b".repeat(64);
 const image = readFileSync(new URL("../public/lanyard/lanyard.png", import.meta.url));
-const word = new JSZip();
+const word = await JSZip.loadAsync(readFileSync(new URL("../ops/mainland/journal-word-template.docx",import.meta.url)));
 word.file("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p/><w:sectPr/></w:body></w:document>');
 const wordBytes = await word.generateAsync({type: "nodebuffer"});
 const experimentDoc = {revision: 1, original, edits: {}, note: "样品 C", blocks: [
@@ -25,6 +25,8 @@ const experimentDoc = {revision: 1, original, edits: {}, note: "样品 C", block
   {id: "photo", kind: "image", file: photograph, p: 66},
 ]};
 let experimentWrite;
+const pastedFiles=new Map(), pictureDays=new Map();
+const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
 const fixtures = createServer((req, res) => {
   const {pathname: path, searchParams} = new URL(req.url, "http://localhost");
   res.setHeader("content-type", "application/json");
@@ -36,6 +38,10 @@ const fixtures = createServer((req, res) => {
   if (path === "/rest/v1/user_data_objects" && searchParams.get("object_key") === "like.reader-lookup:v1:*") {
     return res.end(JSON.stringify([{id:"lookup",word:"fixture-word",sentence:"Fixture sentence."}]));
   }
+  if (path === "/rest/v1/personal_journal_days" && searchParams.has("day")) {
+    const day=searchParams.get("day").slice(3);
+    return res.end(JSON.stringify(pictureDays.has(day)?[pictureDays.get(day)]:[]));
+  }
   if (path === "/rest/v1/personal_journal_days") return res.end(JSON.stringify([
     {day:first,blocks:[{id:"b1",kind:"text",text:"被覆盖的旧跨日线索"}],edits:{b1:"修订后的日记正文"},note:""},
     {day:second,blocks:[],edits:{},note:olderNote},
@@ -45,15 +51,30 @@ const fixtures = createServer((req, res) => {
     let body = "";
     req.setEncoding("utf8").on("data", chunk => { body += chunk; }).on("end", () => {
       experimentWrite = JSON.parse(body);
-      res.end("2");
+      experimentDoc.revision++; experimentDoc.note=experimentWrite.p_note;
+      res.end(String(experimentDoc.revision));
+    });
+    return;
+  }
+  if (path === "/rest/v1/rpc/insert_journal_picture") {
+    let raw="";
+    req.setEncoding("utf8").on("data",chunk=>raw+=chunk).on("end",()=>{
+      const v=JSON.parse(raw), day=v.p_day;
+      for (const [value,mime] of [[v.p_picture,"image/png"],[v.p_word,"application/vnd.openxmlformats-officedocument.wordprocessingml.document"]]) {
+        const bytes=Buffer.from(value,"base64");pastedFiles.set(hash(bytes),{mime,content:"\\x"+bytes.toString("hex")});
+      }
+      const doc={day,note:v.p_note,edits:{},original:hash(Buffer.from(v.p_word,"base64")),blocks:v.p_blocks,revision:v.p_revision+1};
+      if(day==="experiment") Object.assign(experimentDoc,doc);
+      else pictureDays.set(day,doc);
+      res.end(String(doc.revision));
     });
     return;
   }
   if (path === "/rest/v1/personal_journal_files") {
     const digest = searchParams.get("digest");
-    const file = digest === "eq." + photograph ? {mime: "image/png", content: "\\x" + image.toString("hex")}
+    const file = pastedFiles.get(digest?.slice(3)) ?? (digest === "eq." + photograph ? {mime: "image/png", content: "\\x" + image.toString("hex")}
       : digest === "eq." + original ? {mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", content: "\\x" + wordBytes.toString("hex")}
-      : null;
+      : null);
     return res.end(JSON.stringify(file ? [file] : []));
   }
   res.end("[]");
@@ -111,9 +132,29 @@ try {
     await context.addCookies([{name: "context_reader_access", value: "local-test", url: base}]);
     const page = await context.newPage();
     await page.route("**/api/auth/session",route=>route.fulfill({json:{account:{authenticated:false},savedAccounts:[]}}));
+    async function menuAction(name) {
+      await page.getByLabel("更多操作").click();
+      await page.getByRole("button",{name,exact:true}).click();
+    }
+    async function pasteImage(target) {
+      await context.grantPermissions(["clipboard-read","clipboard-write"]);
+      await target.focus();
+      await page.evaluate(async () => {
+        const canvas=document.createElement("canvas");canvas.width=3;canvas.height=2;
+        const blob=await new Promise(r=>canvas.toBlob(r,"image/png"));
+        await navigator.clipboard.write([new ClipboardItem({"image/png":blob})]);
+      });
+      const response=page.waitForResponse(r=>r.url().includes("/journal/image?"));
+      await target.press(process.platform==="darwin"?"Meta+v":"Control+v");
+      const result=await response;
+      assert.equal(result.status(),200,await result.text());
+      await page.getByText("图片已保存",{exact:true}).waitFor();
+      return (await result.json()).doc;
+    }
+    pictureDays.clear();
     const notes = new Map([first, second, third].map(day => [day, day + " 原文"]));
     notes.set(second, olderNote);
-    let holdDay, release, failDay, write;
+    let holdDay, release, failDay, write, holdWrite, failWrite=false;
     const reads = [];
     await page.route("**/api/personal/journal?day=*", async route => {
       const day = new URL(route.request().url()).searchParams.get("day");
@@ -122,19 +163,22 @@ try {
       if (day === holdDay) await new Promise(resolve => { release = resolve; });
       if (day === failDay) return route.fulfill({status: 503, body: "{}"});
       const blocks = day === first ? experimentDoc.blocks.filter(block=>block.kind==="text") : [];
-      await route.fulfill({json: {dates: [...notes.keys()], doc: {day, revision: notes.has(day) ? 1 : 0,
+      await route.fulfill({json: {dates: [...notes.keys()], doc: pictureDays.get(day) ?? {day, revision: notes.has(day) ? 1 : 0,
         original: null, blocks, edits: {}, note: notes.get(day) || ""}, media: {}}});
     });
     await page.route("**/api/personal/journal", async route => {
       assert.equal(route.request().method(), "PUT");
       write = route.request().postDataJSON();
+      if (failWrite) {failWrite=false;return route.fulfill({status:503,body:"{}"});}
+      if (holdWrite) await holdWrite;
       notes.set(write.day, write.note);
+      pictureDays.set(write.day,{day:write.day,revision:write.revision+1,note:write.note,blocks:[],edits:write.edits,original:null});
       await route.fulfill({json: {revision: write.revision + 1}});
     });
     const note = page.getByRole("textbox", {name: "日记正文"});
     const date = page.getByLabel("选择日记日期");
     async function choose(day) {
-      if (width === 390 && !await date.isVisible()) await page.getByRole("button", {name: "日期目录"}).click();
+      if (width === 390 && !await date.isVisible()) await menuAction("日期目录");
       await page.locator('aside a[href="/journal?day=' + day + '"]').click();
     }
     async function expectDay(day) {
@@ -143,8 +187,12 @@ try {
       });
       assert.equal(await note.inputValue(), notes.get(day) || "");
     }
+    page.on("pageerror",error=>console.error("browser error",error.message));
+    page.on("requestfailed",req=>{if(req.resourceType()==="script")console.error("script failed",req.url(),req.failure());});
     await page.goto(base + "/journal?day=" + first);
-    await page.waitForFunction(() => document.activeElement?.matches('section[tabindex="-1"]:has(#journal-title)'));
+    await page.waitForFunction(() => document.activeElement?.matches('section[tabindex="-1"]:has(#journal-title)')).catch(async e=>{
+      console.error("Keypad mount",page.url(),(await page.locator("main").innerText()).slice(0,300));throw e;
+    });
     for (const label of ["1", "2", "打开"]) await page.getByRole("button", {name: label, exact: true}).click();
     await expectDay(first);
     await page.evaluate(() => {
@@ -170,14 +218,12 @@ try {
     await page.goForward();
     await expectDay(third);
     await note.fill("待保存的草稿");
-    page.once("dialog", dialog => dialog.dismiss());
     await choose(first);
-    assert.equal(await note.inputValue(), "待保存的草稿");
-    assert.equal(new URL(page.url()).searchParams.get("day"), third);
-    await note.press("Control+s");
-    await page.getByText("已保存", {exact: true}).waitFor();
+    await expectDay(first);
     assert.equal(write.day, third);
-    assert.equal(write.note, "待保存的草稿");
+    assert.equal(write.note,"待保存的草稿");
+    await choose(third);
+    await expectDay(third);
     failDay = first;
     await choose(first);
     await page.getByRole("alert").filter({hasText: "无法读取"}).waitFor();
@@ -185,14 +231,37 @@ try {
     failDay = null;
     await page.getByRole("alert").filter({hasText: "无法读取"}).getByRole("button", {name: "重试"}).click();
     await expectDay(first);
-    if (width === 390) await page.getByRole("button", {name: "日期目录"}).click();
+    if (width === 390) await menuAction("日期目录");
     await date.fill("2026-11-01");
     await expectDay("2026-11-01");
     await note.fill("补写");
-    await page.getByRole("button", {name: "保存", exact: true}).click();
+    assert.equal(await page.getByRole("button",{name:"保存",exact:true}).count(),0);
     await page.getByText("已保存", {exact: true}).waitFor();
     assert.equal(write.day, "2026-11-01");
     assert.equal(write.revision, 0);
+    let finishWrite;
+    holdWrite = new Promise(resolve=>{finishWrite=resolve;});
+    const firstSave=page.waitForRequest(r=>r.method()==="PUT"&&r.url().endsWith("/journal"));
+    await note.fill("第一次输入");
+    await firstSave;
+    assert.equal(await note.isEnabled(),true);
+    await note.fill("连续输入保留");
+    holdWrite=null;finishWrite();
+    await page.getByText("已保存",{exact:true}).waitFor();
+    assert.equal(write.note,"连续输入保留");
+    assert.equal(write.revision,2);
+    failWrite=true;
+    await note.fill("保留草稿");
+    await page.getByText("保存失败，草稿仍在这里。",{exact:false}).waitFor();
+    assert.equal(await note.inputValue(),"保留草稿");
+    await page.getByRole("button",{name:"重试",exact:true}).click();
+    await page.getByText("已保存",{exact:true}).waitFor();
+    const pasted=await pasteImage(note);
+    const pic=pasted.blocks.find(b=>b.kind==="image");
+    const dotURL=base+"/dots/journal-image?day="+pasted.day+"&file="+pic.file;
+    assert.equal((await fetch(dotURL)).status,401);
+    assert.equal((await fetch(dotURL,{headers:dotHeaders})).status,200);
+    assert.ok((await (await fetch(base+"/dots?photos="+pasted.day,{headers:dotHeaders})).text()).includes(pic.file));
     assert.equal(await page.evaluate(() => window.lostJournal), false);
     await choose(first);
     await expectDay(first);
@@ -206,12 +275,12 @@ try {
     });
     await sticky();
     if (width === 390) {
-      const directory = page.getByRole("button",{name:"日期目录"});
-      await directory.click();
+
+      await menuAction("日期目录");
       const dateField = await date.boundingBox();
       assert.ok(dateField && dateField.y >= 0 && dateField.y + dateField.height <= 844);
       assert.ok(await page.evaluate(() => scrollY > 100));
-      await directory.click();
+      await menuAction("日期目录");
     }
     const diarySearch = page.getByRole("searchbox",{name:"检索日记"});
     await diarySearch.fill("跨日线索");
@@ -230,6 +299,7 @@ try {
     const atEnd = () => page.waitForFunction(() =>
       scrollY > 0 && document.documentElement.scrollHeight - innerHeight - scrollY <= 2);
     for(const theme of ["light","dark"]){
+      experimentDoc.note="样品 C"; experimentDoc.original=original; experimentDoc.blocks=experimentDoc.blocks.filter(b=>!b.id.startsWith("cr") && b.text!=="网页修改");
       await page.emulateMedia({colorScheme:theme});
       await page.goto(base + "/");
       await page.getByRole("link",{name:/实验日志/}).waitFor();
@@ -259,12 +329,22 @@ try {
       const selection=await page.evaluate(()=>[document.activeElement.selectionStart,document.activeElement.selectionEnd]);
       assert.deepEqual(selection,[6,8]);
       await page.getByLabel("实验日志正文").fill("网页修改");
-      await page.getByRole("button",{name:"保存",exact:true}).click();
+
       await page.getByText("已保存",{exact:true}).waitFor();
       assert.equal(experimentWrite.p_note, "网页修改");
+      const added=await pasteImage(page.getByLabel("实验日志正文"));
+      await page.reload();
+      await page.getByLabel("实验日志正文").waitFor();
+      const latest=added.blocks.findLast(b=>b.kind==="image"&&b.file!==photograph);
+      await page.waitForFunction(hash=>Array.from(document.images).some(im=>im.src.includes(hash)&&im.naturalWidth>0),latest.file);
+      assert.equal((await fetch(base+"/dots/journal-image?day=experiment&file="+latest.file,{headers:dotHeaders})).status,200);
       const download = page.waitForEvent("download");
-      await page.getByRole("button", {name: "导出 Word"}).click();
-      assert.equal((await download).suggestedFilename(), "实验日志.docx");
+      await menuAction("导出 Word");
+      const exported=await download;
+      assert.equal(exported.suggestedFilename(), "实验日志.docx");
+      const zip=await JSZip.loadAsync(readFileSync(await exported.path()));
+      assert.ok(zip.file("word/media/cr-"+latest.file+".png"));
+      assert.match(await zip.file("word/document.xml").async("string"),/drawing/);
     }
     await context.close();
     console.log(width + "px passed: continuous paper and sidebar, latest date, history, draft, save, retry, date picker, relock.");

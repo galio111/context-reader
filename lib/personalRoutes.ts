@@ -1,4 +1,4 @@
-const publicFiles = new Set(["/login", "/dots", "/dots/session", "/dots/health", "/api/connectivity", "/api/auth/phone-login",
+const publicFiles = new Set(["/login", "/dots", "/dots/session", "/dots/health", "/dots/journal-image", "/api/connectivity", "/api/auth/phone-login",
   "/api/personal/access", "/sw.js", "/icon.svg", "/favicon.ico", "/manifest.webmanifest", "/offline.html"]);
 const chatEndpoints = new Set(["/mcp", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server", "/chat-connect/register", "/chat-connect/token"]);
 const machineRoutes = new Set(["/api/cron/recommendations", "/api/cron/todo-reminders", "/api/cron/sleep-sync"]);
