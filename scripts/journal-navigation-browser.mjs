@@ -17,7 +17,7 @@ const userId = "bfe3f945-e2b6-4104-9d47-20413df49a30";
 const photograph = "a".repeat(64), original = "b".repeat(64);
 const image = readFileSync(new URL("../public/lanyard/lanyard.png", import.meta.url));
 const word = await JSZip.loadAsync(readFileSync(new URL("../ops/mainland/journal-word-template.docx",import.meta.url)));
-word.file("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p/><w:sectPr/></w:body></w:document>');
+word.file("word/document.xml", '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' + "<w:p/>".repeat(67) + '<w:sectPr/></w:body></w:document>');
 const wordBytes = await word.generateAsync({type: "nodebuffer"});
 const experimentDoc = {revision: 1, original, edits: {}, note: "样品 C", blocks: [
   {id: "fixture", kind: "text", text: "样品 A 和样品 B", p: 0},
@@ -136,6 +136,12 @@ try {
       await page.getByLabel("更多操作").click();
       await page.getByRole("button",{name,exact:true}).click();
     }
+    async function checkCompactHeader() {
+      const header=page.locator("main > header");
+      const height=await header.evaluate(h=>h.getBoundingClientRect().height);
+      assert.ok(height<=64,"Normal search toolbar height "+height);
+      assert.equal(await header.getByRole("button",{name:"保存",exact:true}).count(),0);
+    }
     async function pasteImage(target) {
       await context.grantPermissions(["clipboard-read","clipboard-write"]);
       await target.focus();
@@ -188,13 +194,13 @@ try {
       assert.equal(await note.inputValue(), notes.get(day) || "");
     }
     page.on("pageerror",error=>console.error("browser error",error.message));
-    page.on("requestfailed",req=>{if(req.resourceType()==="script")console.error("script failed",req.url(),req.failure());});
     await page.goto(base + "/journal?day=" + first);
     await page.waitForFunction(() => document.activeElement?.matches('section[tabindex="-1"]:has(#journal-title)')).catch(async e=>{
       console.error("Keypad mount",page.url(),(await page.locator("main").innerText()).slice(0,300));throw e;
     });
     for (const label of ["1", "2", "打开"]) await page.getByRole("button", {name: label, exact: true}).click();
     await expectDay(first);
+    await checkCompactHeader();
     await page.evaluate(() => {
       const paper = document.querySelector("fieldset"), sidebar = document.querySelector("aside");
       window.lostJournal = false;
@@ -262,6 +268,13 @@ try {
     assert.equal((await fetch(dotURL)).status,401);
     assert.equal((await fetch(dotURL,{headers:dotHeaders})).status,200);
     assert.ok((await (await fetch(base+"/dots?photos="+pasted.day,{headers:dotHeaders})).text()).includes(pic.file));
+    const selected=page.waitForResponse(r=>r.url().includes("/journal/image?"));
+    const chooser=page.waitForEvent("filechooser");
+    await menuAction("插入图片");
+    await (await chooser).setFiles({name:"选择的图片.png",mimeType:"image/png",buffer:image});
+    const selectedResponse=await selected;
+    assert.equal(selectedResponse.status(),200);
+    assert.equal((await selectedResponse.json()).doc.blocks.filter(b=>b.kind==="image").length,2);
     assert.equal(await page.evaluate(() => window.lostJournal), false);
     await choose(first);
     await expectDay(first);
@@ -310,6 +323,7 @@ try {
       await page.getByRole("link",{name:/实验日志/}).click();
       await page.getByLabel("实验日志正文").waitFor();
       await atEnd();
+      await checkCompactHeader();
       assert.equal(await page.getByText("请输入日记密码").count(), 0);
       await page.waitForFunction(() => document.querySelector('img[alt="实验照片"]')?.naturalHeight > 0);
       await atEnd();
@@ -336,6 +350,7 @@ try {
       await page.reload();
       await page.getByLabel("实验日志正文").waitFor();
       const latest=added.blocks.findLast(b=>b.kind==="image"&&b.file!==photograph);
+      await page.locator('fieldset img[src*="'+latest.file+'"]').last().scrollIntoViewIfNeeded();
       await page.waitForFunction(hash=>Array.from(document.images).some(im=>im.src.includes(hash)&&im.naturalWidth>0),latest.file);
       assert.equal((await fetch(base+"/dots/journal-image?day=experiment&file="+latest.file,{headers:dotHeaders})).status,200);
       const download = page.waitForEvent("download");
