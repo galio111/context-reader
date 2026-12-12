@@ -535,3 +535,5 @@ Edge 验证 320、390、700、768、1280 像素宽度的等大布局、水平垂
 2026-12-09 实验日志上线。正式版本 `20261209T180836`，父版本 `20261208T164042`，源码 `4092b2153d67bbdda1264d82d13e155297aaaf5c`。公网版本与 mainland_internal 核对一致。访客打开实验日志转入登录，匿名文档接口返回 401。生产机健康检查通过。首次同步只读入现有 Word，原件校验值与服务器一致。Windows 同步任务返回 0。
 
 1280px 与 390px 的样本文档在昼夜主题均通过定位、选中编辑和保存。Word 打开了含表格和图片的往返样本。ClawBot 在临时文档中通过 120 秒边界、多图、重复投递和失败补写测试，正式网关已就绪。未发送真实微信测试消息。网站源代码的 [GitHub 回归](https://github.com/galio111/context-reader/actions/runs/48277925487) 通过。
+
+Accepted `20261212T102547`, parent `20261211T222309`, source `7807c03d0e504e5ce2cb71a905c05303bc2c7c80`. Public release identity and mainland_internal verified. Signed-in production checklist loaded, guest reads and writes returned 401, foreign-origin writes returned 403. An isolated production build saved a completion on one click with a large fixture, recovered from an unreadable first request, and restored it on undo. Critical, architecture, provider fallback/billing, release safety and todo tests passed. Live signed-in contextual explanation, dictionary and two-paragraph translation completed with deepseek-flash.
