@@ -64,5 +64,5 @@ export async function middleware(request: NextRequest) {
   return response;
 }
 
-// The image handler applies the API and owner guards before consuming its upload stream.
-export const config = { matcher: ["/((?!api/personal/journal/image/?$).*)"], runtime: "nodejs" };
+// These handlers apply the API and owner guards before reading the original request stream.
+export const config = { matcher: ["/((?!(?:api/personal/journal/image|api/todo)/?$).*)"], runtime: "nodejs" };

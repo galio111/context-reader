@@ -4,16 +4,21 @@ import { privateTodoAccess, todoAccessFailure, todoPrivateHeaders, todoResponse 
 import { readPrivateTodo, updatePrivateTodo } from "@/lib/privateTodoStore";
 import { isPrivateTodoState } from "@/lib/privateTodoState";
 import { readJsonBody, RequestBodyTooLargeError } from "@/lib/limitedBody";
+import { protectApiRequest } from "@/lib/requestSecurity";
 
 export const dynamic = "force-dynamic";
 
-export async function HEAD() {
+export async function HEAD(request: Request) {
+  const blocked = protectApiRequest(request);
+  if (blocked) return blocked;
   const access = await privateTodoAccess();
   const status = access.kind === "owner" ? 204 : todoAccessFailure(access.kind).status;
   return new NextResponse(null, { status, headers: todoPrivateHeaders });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const blocked = protectApiRequest(request);
+  if (blocked) return blocked;
   const access = await privateTodoAccess();
   if (access.kind !== "owner") return todoAccessFailure(access.kind);
   try {
@@ -25,6 +30,8 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
+  const blocked = protectApiRequest(request);
+  if (blocked) return blocked;
   const access = await privateTodoAccess();
   if (access.kind !== "owner") return todoAccessFailure(access.kind);
   let input: unknown;
@@ -33,7 +40,7 @@ export async function PUT(request: Request) {
   } catch (error) {
     return error instanceof RequestBodyTooLargeError
       ? todoResponse({ error: "待办记录超出单次保存上限。" }, 413)
-      : todoResponse({ error: "待办格式无效。" }, 400);
+      : todoResponse({ code: "invalid_todo_body", error: "未能读取本次待办修改，请重试。" }, 400);
   }
   if (!input || typeof input !== "object" || !("revision" in input) || !("state" in input)
     || typeof input.revision !== "number" || !Number.isSafeInteger(input.revision) || input.revision < 0

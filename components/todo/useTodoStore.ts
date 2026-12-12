@@ -49,6 +49,7 @@ export function useTodoStore() {
   const mutate = useCallback((change: Change) => {
     const run = async () => {
       if (!current.current || expiry.current) throw Error("请重新打开私人待办。");
+      let retriedBody = false;
       for (let attempt = 0; attempt < 3; attempt++) {
         const before = current.current;
         if (!before) throw Error("请重新打开私人待办。");
@@ -56,7 +57,15 @@ export function useTodoStore() {
         if (state === before.state) return;
         const response = await fetch("/api/todo", {method:"PUT", cache:"no-store", headers:{"Content-Type":"application/json"}, body:JSON.stringify({revision:before.revision,state})});
         if (response.status === 409) { await read(); continue }
-        if (response.status === 400 || response.status === 413) throw Error("保存失败，请检查任务内容、收件邮箱和设置值。");
+        if (response.status === 413) throw Error("待办清单超出单次保存上限。");
+        if (response.status === 400) {
+          const detail = await response.json().catch(() => null);
+          if (detail?.code === "invalid_todo_body" && !retriedBody && attempt < 2) {
+            retriedBody = true;
+            continue;
+          }
+          throw Error(detail?.error || "本次待办修改未能保存。");
+        }
         check(response);
         accept(await response.json());
         setError("");
