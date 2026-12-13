@@ -54,7 +54,7 @@ export function Projects({state:s,today,row,run}:Tools){
  const done=new Set(s.history.map(h=>h.key));
  function render(p:Project){
    const info=projectProgress(p,s,today,done);
-   const tasks=s.tasks.filter(t=>t.projectId===p.id&&!t.daily&&t.disposition!=="cancelled");
+   const tasks=s.tasks.filter(t=>t.projectId===p.id&&!t.daily&&t.disposition!=="cancelled"&&!done.has(t.id+"@once"));
    return <details className="td-collection" key={p.id}><summary>{p.title}<small>{info.completed} / {info.total}</small></summary>
     <p className="td-caption">{p.progressDay?"最近推进 "+p.progressDay:"创建于 "+p.created}{p.end&&" · 目标 "+p.end}</p>
     <Materials text={p.notes}/><Materials text={p.source}/>

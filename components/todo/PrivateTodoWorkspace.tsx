@@ -3,7 +3,7 @@ import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from "
 import Link from "next/link";
 import {calendarDays,defaultUrgentColor,updateCategories,dateLabel,relativeDayLabel,upcomingAgenda,calendarItems,firstEventDate,eventsOnDay,eventTime,eventRepeatLabel,plusDays,isoDay,learnedCategory,nextMonth,occurrenceKey,taskGroups,priorityChoice,priorityFields,type priorityLabels,type Completed,type Entry,type Settings,type Task,type View} from "./planner-model";
 import {TodayPlan,WeekPlan} from "./PlanViews";
-import {categoryColor,dailyPlan,deadlineLabel,duration,focusReason,movePlan,priorityCode,weekDay} from "./daily-plan";
+import {categoryColor,dailyPlan,deadlineLabel,duration,focusReason,movePlan,priorityCode,planningDays,weekDay} from "./daily-plan";
 import {SortableTasks} from "./SortableTasks";
 import {reorderCategory,type TaskMove} from "./planner-model";
 import {traditionalFestival} from "./lunar-calendar";
@@ -42,7 +42,7 @@ function captureScript(src:string) {
   }
   return result;
 }
-const nav: [View,string][]=[["today","今天"],["week","未来七天"],["calendar","日历"],["inbox","收集箱"],["all","全部待办"],["habits","习惯"],["projects","项目"],["ideas","灵感池"],["stats","周回顾"],["waiting","等待中"],["history","已完成"],["journal","每日日志"],["upcoming","未来 24 小时"],["cancelled","已取消"]];
+const nav: [View,string][]=[["today","今天"],["week","未来30天"],["calendar","日历"],["inbox","收集箱"],["all","全部待办"],["habits","习惯"],["projects","项目"],["ideas","灵感池"],["stats","周回顾"],["waiting","等待中"],["history","已完成"],["journal","每日日志"],["upcoming","未来 24 小时"],["cancelled","已取消"]];
 const labels = Object.fromEntries(nav);
 const clock = new Intl.DateTimeFormat("zh-CN",{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"Asia/Shanghai"});
 type Notice={text:string; undo?:string};
@@ -113,14 +113,13 @@ export default function PrivateTodoWorkspace() {
     })();
     return ()=>{active=false;if(window.todoApp===api){window.PrivateTodoCapture?.destroy();delete window.todoApp}};
   },[ready,current,mutate]);
-  const displayState=useMemo(()=>state && (settling.length?{...state,history:state.history.filter(h=>!settling.includes(h.key))}:state),[state,settling]);
   const groups=useMemo(()=>{
-    if(!displayState || !["all","day","upcoming"].includes(view))return [];
+    if(!state || !["all","day","upcoming"].includes(view))return [];
     const filtering=view==="all"&&Object.values(filter).some(Boolean);
-    const grouped=taskGroups(displayState,view,today,selected,now).map(g=>filtering?{...g,rows:g.rows.filter(e=>matches(e.task,filter))}:g).filter(g=>!filtering||g.rows.length);
+    const grouped=taskGroups(state,view,today,selected,now).map(g=>filtering?{...g,rows:g.rows.filter(e=>matches(e.task,filter))}:g).filter(g=>!filtering||g.rows.length);
     return view==="all" && categoryFilter ? grouped.filter(group=>group.category===categoryFilter) : grouped;
-  },[displayState,view,today,selected,now,categoryFilter,filter]);
-  const history=useMemo(()=>[...(displayState?.history||[])].sort((a,b)=>b.finished-a.finished),[displayState]);
+  },[state,view,today,selected,now,categoryFilter,filter]);
+  const history=useMemo(()=>[...(state?.history||[])].sort((a,b)=>b.finished-a.finished),[state]);
   const historyDates=useMemo(()=>{const days=new Map<string,Completed[]>();for(const h of history){const d=h.importedWithoutCompletionDate?"完成日期未记录":h.creditedDay || isoDay(h.finished);if(!days.has(d))days.set(d,[]);days.get(d)!.push(h)}return days},[history]);
   const doneKeys=useMemo(()=>new Set(history.map(h=>h.key)),[history]);
   const [railClosed,setRailClosed]=useState(false),[ordering,setOrdering]=useState(false),[navOrder,setNavOrder]=useState<View[]>(nav.map(([v])=>v));
@@ -148,7 +147,7 @@ export default function PrivateTodoWorkspace() {
   const overview=useMemo(()=>state?dailyPlan(state,today,now):null,[state,today,now]);
   const pending=overview?.pending||[];
   const inbox=pending.filter(inboxItem);
-  const weekCount=useMemo(()=>state?new Set(Array.from({length:7},(_,i)=>weekDay(state,plusDays(today,i),doneKeys).rows.filter(r=>!r.complete).map(r=>r.task.id)).flat()).size:0,[state,today,doneKeys]);
+  const upcomingCount=useMemo(()=>state?new Set(Array.from({length:planningDays},(_,i)=>weekDay(state,plusDays(today,i),doneKeys).rows.map(r=>r.task.id)).flat()).size:0,[state,today,doneKeys]);
   const cells=useMemo(()=>view==="day" || view==="calendar"?calendarDays(month):[],[month,view]);
   const contents=useMemo(()=>new Map(cells.map(day=>[day,calendarItems(state?.tasks.filter(t=>liveTask(state,t))||[],state?.events||[],day,doneKeys)])),[state,cells,doneKeys]);
   const previewDay=contents.has(hoverDay) ? hoverDay : selected.startsWith(month) ? selected : "";
@@ -156,14 +155,17 @@ export default function PrivateTodoWorkspace() {
   const upcoming=view==="upcoming" ? upcomingAgenda(state?.events||[],groups,now) : [];
   const shownDay=view==="day" ? selected : today;
   const shownEvents=view==="day" || view==="today" ? eventsOnDay(state?.events||[],shownDay) : [];
-  const counts:Partial<Record<View,number>>={today:overview?.remaining.length,week:weekCount,inbox:inbox.length,all:pending.length,history:history.length,
+  const counts:Partial<Record<View,number>>={today:overview?.remaining.length,week:upcomingCount,inbox:inbox.length,all:pending.length,history:history.length,
     ideas:state?.ideas?.length,projects:state?.projects?.filter(p=>p.status==="active").length,habits:overview?.habits.length,waiting:state?.tasks.filter(t=>t.disposition==="waiting").length,cancelled:state?.tasks.filter(t=>t.disposition==="cancelled").length};
   async function saveFocus(ids:string[],locked:boolean,automatic=false){
     const expected=JSON.stringify(state?.focusPlan);
     await mutate(s=>{
       if(isoDay()!==today || JSON.stringify(s.focusPlan)!==expected)throw Error("当天的重点计划已更新，请重新确认。");
-      if(s.focusPlan?.day===today && s.focusPlan.locked && JSON.stringify(ids)!==JSON.stringify(s.focusPlan.ids))throw Error("当天计划已锁定，请先解锁。");
-      if(ids.some(id=>!s.tasks.some(t=>t.id===id && !t.daily && !t.disposition)))throw Error("部分任务已变动，请重新选择。");
+      if(s.focusPlan?.day===today && s.focusPlan.locked){
+        if(locked||automatic)throw Error("当天计划已锁定，请先解锁。");
+        return {...s,focusPlan:{...s.focusPlan,locked:false}};
+      }
+      if(ids.some(id=>!s.tasks.some(t=>t.id===id && !t.daily && !t.disposition) && !(s.focusPlan?.day===today && s.focusPlan.ids.includes(id) && s.history.some(h=>h.key===id+"@once"))))throw Error("部分任务已变动，请重新选择。");
       return {...s,focusPlan:automatic?undefined:{day:today,ids,locked}};
     });
   }
@@ -205,7 +207,7 @@ export default function PrivateTodoWorkspace() {
     let reassigned=false;
     const record:Completed={choice:selectedChoice,...(backdated?{creditedDay:forDay}:{}),key,taskId:task.id,occ:occ||isoDay(finished),title:task.title,category:task.category,daily:task.daily,finished,ruleAtCompletion:{priority:task.priority,priorityLevel:task.priorityLevel,date:task.date,time:task.time}};
     try {
-      await Promise.all([mutate(s=>{
+      await mutate(s=>{
         const prior=s.history.find(h=>h.key===key);
         if(prior){
           if(!backdated || prior.importedWithoutCompletionDate || (prior.creditedDay||isoDay(prior.finished))<=forDay)return s;
@@ -220,7 +222,7 @@ export default function PrivateTodoWorkspace() {
           if(ids.includes(task.id))focusPlan={day:forDay,ids,locked:false};
         }
         return {...s,focusPlan,history:[{...record,title:backdated?task.title:authoritative!.title,category:backdated?task.category:authoritative!.category},...s.history]};
-      }),new Promise(resolve=>setTimeout(resolve,matchMedia("(prefers-reduced-motion: reduce)").matches?0:420))]);
+      });
       setNotice({text:backdated?"已记入 "+forDay+" 的完成记录":"已完成「"+task.title+"」",undo:reassigned?undefined:key});
     }catch(e){setNotice({text:(e as Error).message})}
     finally{busy.current.delete(key);setSettling(old=>old.filter(k=>k!==key))}
@@ -315,8 +317,8 @@ export default function PrivateTodoWorkspace() {
           {view==="journal" && <div className="td-journal-tools"><label>日志日期 <input type="date" max={today} value={journalDate||today} onChange={e=>{if(e.target.value && e.target.validity.valid)setJournalDate(e.target.value)}}/></label><JournalExport state={state!} today={today}/></div>}
           <DailyJournal day={reviewing?reviewDate:journalDate||today} today={today} state={state!} complete={complete} restore={restore}/>
         </> : <>
-        {view==="today" ? <TodayPlan light={state!.settings.sleepHint&&signals?.light} key={today} state={displayState!} today={today} now={now} row={renderRow} event={renderEvent} save={saveFocus} report={text=>setNotice({text})} history={renderHistory}/> :
-        view==="week"?<WeekPlan state={displayState!} today={today} row={renderRow} event={renderEvent} move={reschedule}/> :
+        {view==="today" ? <TodayPlan light={state!.settings.sleepHint&&signals?.light} key={today} state={state!} today={today} now={now} row={renderRow} event={renderEvent} save={saveFocus} report={text=>setNotice({text})}/> :
+        view==="week"?<WeekPlan state={state!} today={today} row={renderRow} event={renderEvent} move={reschedule}/> :
         view==="calendar"?null :
         view==="ideas"?<Ideas {...tools}/>:
         view==="projects"?<Projects {...tools}/>:

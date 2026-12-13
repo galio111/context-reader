@@ -60,7 +60,8 @@ export function dailyPlan(state:TodoData,day:string,now:number) {
     (a.date||"9999").localeCompare(b.date||"9999") || (a.time||"24").localeCompare(b.time||"24") ||
     score(b)-score(a) || (workLeft(b)||0)-(workLeft(a)||0) || a.id.localeCompare(b.id));
   const ids=saved?.ids ?? ranked.slice(0,3).map(t=>t.id);
-  const byId=new Map(state.tasks.filter(t=>liveTask(state,t) && !t.daily && !t.disposition).map(t=>[t.id,t]));
+  // Keep the saved slots intact for undo, even when all of them are complete.
+  const byId=new Map(pending.map(t=>[t.id,t]));
   const focus=ids.flatMap(id=>byId.get(id) || []);
   const focused=new Set(focus.map(t=>t.id));
   const other=candidates.filter(t=>!focused.has(t.id)).sort((a,b)=>lane(a,day)-lane(b,day) ||
@@ -74,17 +75,17 @@ export function dailyPlan(state:TodoData,day:string,now:number) {
     unknown:remaining.filter(t=>workLeft(t)===undefined).length};
 }
 
+export const planningDays=30;
 export function weekDay(state:TodoData,day:string,done:Set<string>) {
   const rows=state.tasks.filter(t=>liveTask(state,t) && !t.daily && !t.disposition).flatMap(task=>{
     const start=suggested(task);
     const labels=[task.planDate===day?"计划执行":"",start===day && !task.planDate?"建议开工":"",task.date===day?"截止":""].filter(Boolean);
-    if(!labels.length)return [];
-    const complete=done.has(occurrenceKey(task,day));
-    return [{task,labels,complete,work:(task.planDate || start || task.date)===day}];
-  }).sort((a,b)=>Number(a.complete)-Number(b.complete) || (a.task.time||"24").localeCompare(b.task.time||"24") || a.task.title.localeCompare(b.task.title,"zh-CN"));
-  const work=rows.filter(r=>r.work && !r.complete);
+    if(!labels.length || done.has(occurrenceKey(task,day)))return [];
+    return [{task,labels,work:(task.planDate || start || task.date)===day}];
+  }).sort((a,b)=>(a.task.time||"24").localeCompare(b.task.time||"24") || a.task.title.localeCompare(b.task.title,"zh-CN"));
+  const work=rows.filter(r=>r.work);
   const minutes=work.reduce((sum,r)=>sum+(workLeft(r.task)||0),0);
-  return {rows,minutes,unknown:work.filter(r=>workLeft(r.task)===undefined).length,completed:rows.filter(r=>r.complete).length};
+  return {rows,minutes,unknown:work.filter(r=>workLeft(r.task)===undefined).length};
 }
 
 export function movePlan(state:TodoData,id:string,from:string,day:string) {
