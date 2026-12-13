@@ -62,6 +62,9 @@ export async function getStudyReminder(userId: string): Promise<{ settings: Stud
   return { settings, today: days[0] ?? null };
 }
 /** Idle polls transfer no dictionaries, FSRS memories, or review history. */
+export function studyEntriesRevision(entries: VocabularyEntry[]): string {
+  return createHash("sha256").update(JSON.stringify(entries)).digest("hex");
+}
 export async function getStudyRevision(userId: string): Promise<string> {
   const day=shanghaiDay(new Date());
   const state=await Promise.all([

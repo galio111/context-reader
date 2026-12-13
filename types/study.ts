@@ -15,6 +15,8 @@ export interface StudyCard {
   suspended: boolean; anki_pending: boolean; created_at: string;
 }
 export interface StudySettings {
+  displayOrder?: "ordered" | "random";
+  motion?: boolean;
   reviewBudgetVersion?: number;
   reviewExtraDay?: string; reviewExtraCount?: number;
   learningOrder?: "review_first" | "mixed"; reviewsPerNew?: number;

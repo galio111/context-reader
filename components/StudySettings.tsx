@@ -1,18 +1,19 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { StudySettings as Settings, StudySnapshot } from "@/types/study";
 import {shanghaiDay} from "@/lib/studyScheduler";
 import "./cet/cet.css";
 import { CetSelect } from "./cet/CetSelect";
 import styles from "./StudyPanel.module.css";
 
-export function StudySettings({value, save, onSaved, order, motion, onDisplay, paused, onPause, onProfile}: {
-  value:Settings;save:(settings:Settings)=>Promise<StudySnapshot>;onSaved:(snapshot:StudySnapshot)=>void;
-  order:"ordered"|"random";motion:boolean;onDisplay:(order:"ordered"|"random",motion:boolean)=>void;
+export function StudySettings({value, save, onSaved, order, motion, paused, onPause, onProfile}: {
+  value:Settings;save:(settings:Partial<Settings>)=>Promise<StudySnapshot>;onSaved:(snapshot:StudySnapshot)=>void;
+  order:"ordered"|"random";motion:boolean;
   paused:boolean;onPause:()=>void;onProfile:()=>void;
 }) {
-  const [draft,setDraft]=useState(value),[status,setStatus]=useState("");
-  const pending=useRef<Settings|null>(null),saving=useRef(false),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const [edits,setEdits]=useState<Partial<Settings>>({}),[status,setStatus]=useState("");
+  const draft={...value,...edits};
+  const pending=useRef<Partial<Settings>|null>(null),saving=useRef(false);
   const callbacks=useRef({save,onSaved});callbacks.current={save,onSaved};
   const flush=useRef<()=>Promise<void>>(async()=>{});
   flush.current=async()=>{
@@ -21,15 +22,13 @@ export function StudySettings({value, save, onSaved, order, motion, onDisplay, p
     while(pending.current){
       const next=pending.current;pending.current=null;
       try { const snapshot=await callbacks.current.save(next);callbacks.current.onSaved(snapshot); }
-      catch { pending.current ??=next;setStatus("未保存");saving.current=false;return; }
+      catch { pending.current={...next,...(pending.current as Partial<Settings>|null)};setStatus("未保存");saving.current=false;return; }
     }
-    saving.current=false;setStatus("");
+    saving.current=false;setEdits({});setStatus("");
   };
-  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);void flush.current();},[]);
   function change(patch:Partial<Settings>){
-    const next={...draft,...patch};setDraft(next);pending.current=next;
-    if(timer.current)clearTimeout(timer.current);
-    timer.current=setTimeout(()=>void flush.current(),450);
+    setEdits(current=>({...current,...patch}));pending.current={...pending.current,...patch};
+    void flush.current();
   }
   type Quantity = "reviewsPerDay"|"newPerDay"|"naturalBelow"|"blockNewAt"|"oldestPercent"|"forgotMinutes"|"unsureMinutes"|"reviewsPerNew";
   function number(key:Quantity,label:string,max:number,unit:string,min=1){
@@ -45,7 +44,7 @@ export function StudySettings({value, save, onSaved, order, motion, onDisplay, p
   return <section className={styles.surface}>
     <h2>复习安排</h2>
     {number("reviewsPerDay","清积压时每日复习",300,"个旧词",30)}
-    <div className={styles.settingRow}><label htmlFor="study-extra">今天额外复习</label><div className={styles.fieldUnit}><input id="study-extra" type="number" min="0" max="300" defaultValue={draft.reviewExtraDay===shanghaiDay(new Date())?draft.reviewExtraCount??0:0}
+    <div className={styles.settingRow}><label htmlFor="study-extra">今天额外复习</label><div className={styles.fieldUnit}><input id="study-extra" key={String(draft.reviewExtraDay)+":"+String(draft.reviewExtraCount)} type="number" min="0" max="300" defaultValue={draft.reviewExtraDay===shanghaiDay(new Date())?draft.reviewExtraCount??0:0}
       onBlur={e=>{const n=Math.max(0,Math.min(300,Math.round(e.target.valueAsNumber||0)));e.target.value=String(n);change({reviewExtraDay:shanghaiDay(new Date()),reviewExtraCount:n});}} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}/><span>个旧词</span></div></div>
     {number("oldestPercent","优先给最早到期词的名额",100,"%",0)}
     <p className={styles.caption}>其余名额优先给遗忘风险最高的旧词。清积压期间，完成设定的复习量才能打卡。</p>
@@ -60,8 +59,8 @@ export function StudySettings({value, save, onSaved, order, motion, onDisplay, p
     <div className={styles.settingRow}><div><span>目标记住率</span><p>越高，复习越频繁</p></div><CetSelect label="目标记住率" value={String(draft.retention)} options={[.85,.9,.95].map(n=>({key:String(n),text:Math.round(n*100)+"%"}))} onChange={n=>change({retention:Number(n)})}/></div>
     {number("forgotMinutes","不记得后，再次出现",120,"分钟")}
     {number("unsureMinutes","模糊但正确，再次出现",120,"分钟")}
-    <div className={styles.settingRow}><span>出词顺序</span><div className={styles.segmented}><button aria-pressed={order==="ordered"} data-ui-target="study.order" onClick={()=>onDisplay("ordered",motion)}>顺序</button><button aria-pressed={order==="random"} data-ui-target="study.order" onClick={()=>onDisplay("random",motion)}>乱序</button></div></div>
-    <div className={styles.settingRow}><span>切词动效</span><div className={styles.segmented}><button aria-pressed={motion} onClick={()=>onDisplay(order,true)}>轻柔</button><button aria-pressed={!motion} onClick={()=>onDisplay(order,false)}>关闭</button></div></div>
+    <div className={styles.settingRow}><span>出词顺序</span><div className={styles.segmented}><button aria-pressed={(draft.displayOrder??order)==="ordered"} data-ui-target="study.order" onClick={()=>change({displayOrder:"ordered"})}>顺序</button><button aria-pressed={(draft.displayOrder??order)==="random"} data-ui-target="study.order" onClick={()=>change({displayOrder:"random"})}>乱序</button></div></div>
+    <div className={styles.settingRow}><span>切词动效</span><div className={styles.segmented}><button aria-pressed={draft.motion??motion} onClick={()=>change({motion:true})}>轻柔</button><button aria-pressed={!(draft.motion??motion)} onClick={()=>change({motion:false})}>关闭</button></div></div>
     <div className={styles.settingRow}><label htmlFor="study-remind">打开网站时提醒</label><input id="study-remind" className={styles.switch} type="checkbox" checked={draft.reminders} onChange={e=>change({reminders:e.target.checked})}/></div>
     <div className={styles.settingRow}><span>阅读画像</span><button onClick={onProfile}>查看</button></div>
     <div className={styles.settingRow}><span>{paused?"学习已暂停":"暂停学习"}</span><button data-ui-target="study.pause" onClick={onPause}>{paused?"恢复":"暂停"}</button></div>

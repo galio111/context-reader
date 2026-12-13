@@ -27,7 +27,7 @@ test('finished budget shows completion, hides backlog, and only explicit extra a
  const originalFetch=globalThis.fetch;let settingsCalls=0;
  globalThis.fetch=async(_url,init)=>{const body=init?.body?JSON.parse(String(init.body)):null;
   if(body?.op==='present')return Response.json({token:'00000000-0000-4000-8000-000000000099'});
-  if(body?.op==='settings'){settingsCalls++;seed={...seed,settings:body.settings,today:{...seed.today!,card_ids:ids,settings:body.settings}};}
+  if(body?.op==='settings'){settingsCalls++;seed={...seed,settings:{...seed.settings,...body.settings},today:{...seed.today!,card_ids:ids,settings:{...seed.settings,...body.settings}}};}
   return Response.json({...seed,serverNow:new Date().toISOString()});};
  try{
   const ui=render(<StudyPanel visible onClose={()=>{}} onSource={()=>{}} notice=""/>);

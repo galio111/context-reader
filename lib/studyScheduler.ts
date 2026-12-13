@@ -68,13 +68,14 @@ export function sanitizeStudySettings(input: unknown, current = DEFAULT_STUDY_SE
   };
   const retention = p.retention ?? current.retention;
   if (typeof retention !== "number" || !Number.isFinite(retention) || retention < .8 || retention > .95) throw new Error("目标记住概率应在 80%–95% 之间。");
-  for (const key of ["reminders", "includeAnki"] as const) if (p[key] !== undefined && typeof p[key] !== "boolean") throw new Error("学习设置无效。");
+  for (const key of ["reminders", "includeAnki", "motion"] as const) if (p[key] !== undefined && typeof p[key] !== "boolean") throw new Error("学习设置无效。");
+  if (p.displayOrder !== undefined && !["ordered","random"].includes(p.displayOrder)) throw new Error("出词顺序无效。");
   if (p.learningOrder !== undefined && !["review_first","mixed"].includes(p.learningOrder)) throw new Error("学习顺序无效。");
   if(p.reviewExtraDay!==undefined&&!/^\d{4}-\d{2}-\d{2}$/.test(p.reviewExtraDay))throw new Error("追加日期无效。");
   const naturalBelow=integer(p.naturalBelow,current.naturalBelow??50,300,1);
   const blockNewAt=integer(p.blockNewAt,current.blockNewAt??60,1000,50);
   if(naturalBelow>blockNewAt)throw new Error("正常复习门槛不能高于暂停新词门槛。");
-  return { ...current, reviewBudgetVersion:1, workloadVersion:1, naturalBelow, blockNewAt,
+  return { ...current, displayOrder:p.displayOrder??current.displayOrder, motion:p.motion??current.motion, reviewBudgetVersion:1, workloadVersion:1, naturalBelow, blockNewAt,
     oldestPercent:integer(p.oldestPercent,current.oldestPercent??40,100),
     newPerDay:integer(p.newPerDay,current.newPerDay??10,1000),
     reviewExtraDay:p.reviewExtraDay??current.reviewExtraDay,
@@ -149,16 +150,22 @@ export function buildStudyPlan(cards: StudyCard[], settings: StudySettings, now:
       if (selected.length < budget && card && isReviewCandidate(card) && Date.parse(card.memory.due)<end) selected.push(id);
     }
   }
-  const due = eligible.filter(c => isReviewCandidate(c) && Date.parse(c.memory.due) < end);
-  const oldest=[...due].sort((a,b)=>Date.parse(a.memory.due)-Date.parse(b.memory.due)||a.id.localeCompare(b.id));
   const slots=Math.max(0,budget-selected.length);
-  // Reserve the configured share for the longest-waiting words; fill the rest by FSRS risk.
-  // This is a workload policy, not a change to FSRS memory or due dates.
-  const fair=oldest.slice(0,Math.min(slots,Math.ceil(slots*(settings.oldestPercent??40)/100)));
-  const fairIds=new Set(fair.map(c=>c.id));
-  const risks=new Map(due.map(c=>[c.id,recallProbability(c.memory,now)??0]));
-  const ranked=due.filter(c=>!fairIds.has(c.id)).sort((a,b)=>(risks.get(a.id)!-risks.get(b.id)!)||Date.parse(a.memory.due)-Date.parse(b.memory.due)||a.id.localeCompare(b.id));
-  selected.push(...[...fair,...ranked].slice(0,slots).map(c=>c.id));
+  if(slots){
+    const oldest=eligible.filter(c=>isReviewCandidate(c)&&Date.parse(c.memory.due)<end)
+      .sort((a,b)=>Date.parse(a.memory.due)-Date.parse(b.memory.due)||a.id.localeCompare(b.id));
+    const fairCount=Math.min(oldest.length,Math.ceil(slots*(settings.oldestPercent??40)/100));
+    const fair=oldest.slice(0,fairCount);
+    selected.push(...fair.map(c=>c.id));
+    if(fairCount<slots&&fairCount<oldest.length){
+      const riskScheduler=scheduler();
+      const ranked=oldest.slice(fairCount).map(card=>({card,risk:card.memory.last_review
+        ?riskScheduler.get_retrievability(cardFromMemory(card.memory),now,false):0}));
+      // Stable sort retains oldest-due / ID ordering when risks are equal.
+      ranked.sort((a,b)=>a.risk-b.risk);
+      selected.push(...ranked.slice(0,slots-fairCount).map(row=>row.card.id));
+    }
+  }
   const introductions=new Set(reviews.filter(r=>!r.undone&&r.previous.state===0&&shanghaiDay(new Date(r.reviewed_at))===day).map(r=>r.card_id));
   let freshSlots=workload.newLocked?0:Math.max(0,(settings.newPerDay??10)-introductions.size);
   const other = eligible.filter(c => !reviewed.has(c.id)

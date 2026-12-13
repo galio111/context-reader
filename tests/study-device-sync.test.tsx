@@ -25,12 +25,13 @@ test('remote progress refreshes on focus and visible polling; unchanged polls st
  let revision='0',reads=0,probes=0,accepted:StudySnapshot|undefined,release:(()=>void)|undefined,hold=false;
  const network=async<T,>(body?:unknown):Promise<T>=>{
   const op=(body as {op:string}).op;
-  if(op==='local_revision'){probes++;return {revision} as T;}
   if(op==='local_event')throw new TypeError('offline upload');
-  assert.equal(op,'local_refresh');reads++;
+  assert.equal(op,'local_refresh');probes++;
+  if((body as {knownRevision:string}).knownRevision===revision)return {revision,unchanged:true} as T;
+  reads++;
   const response=structuredClone(server);response.serverNow=new Date(Date.now()+reads).toISOString();
   if(hold)await new Promise<void>(resolve=>{release=resolve;});
-  return response as T;
+  return {...response,revision} as T;
  };
  const advance=()=>{revision=String(Number(revision)+1);server={...server,cards:server.cards.map(c=>({...c,version:c.version+1}))};};
  try{

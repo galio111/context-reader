@@ -48,7 +48,7 @@ test("cached Study views never replace live data, authorize answers, duplicate a
     if (body?.op === "start") return new Promise(resolve => { starts.push(resolve); });
     if (body?.op === "present") { presents++; return Response.json({ token: "00000000-0000-4000-8000-000000000099" }); }
     if (body?.op === "review") return new Promise(resolve => { reviewResponses.push(resolve); });
-    if (body?.op === "settings") { savedSettings.push(body.settings); return Response.json({ ...snapshot(), settings: body.settings }); }
+    if (body?.op === "settings") { savedSettings.push(body.settings); return Response.json({ ...snapshot(), settings: { ...snapshot().settings, ...body.settings } }); }
     return Response.json(getResponse);
   };
   const props = { visible: true, onClose() {}, onSource() {}, notice: "" };
@@ -70,7 +70,7 @@ test("cached Study views never replace live data, authorize answers, duplicate a
     assert.equal((ui.getByLabelText("不记得后，再次出现") as HTMLInputElement).value, String(DEFAULT_STUDY_SETTINGS.forgotMinutes));
     fireEvent.click(ui.getByRole("checkbox", { name: "打开网站时提醒" }));
     await waitFor(() => assert.equal(savedSettings.length, 1));
-    assert.equal(savedSettings[0].reviewsPerDay, 200); assert.equal(savedSettings[0].retention, .95);
+    assert.deepEqual(Object.keys(savedSettings[0]), ["reminders"], "an edit preserves the other device's settings");
     assert.equal(savedSettings[0].reminders, !liveSettings.reminders);
     ui.unmount();
 

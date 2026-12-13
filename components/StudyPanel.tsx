@@ -64,7 +64,8 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
   const [menuOpen,setMenuOpen]=useState(false);
   useEffect(()=>{const f=(e:Event)=>setMenuOpen(Boolean((e as CustomEvent).detail));window.addEventListener("context-reader-main-menu-state",f);return()=>window.removeEventListener("context-reader-main-menu-state",f);},[]);
   const [pauseDays,setPauseDays]=useState(3),[pauseConfirm,setPauseConfirm]=useState(false);
-  const [order,setOrder]=useState<"ordered"|"random">("ordered"),[motion,setMotion]=useState(true);
+  const [legacyOrder,setOrder]=useState<"ordered"|"random">("ordered"),[legacyMotion,setMotion]=useState(true);
+  const order=snapshot?.settings.displayOrder??legacyOrder, motion=snapshot?.settings.motion??legacyMotion;
   const [confirm,setConfirm]=useState<"profile"|number|null>(null);
   const [wordDetailId,setWordDetailId]=useState<string|null>(null);
   const openVocabularyEntry=useCallback((entry:VocabularyEntry)=>setWordDetailId(entry.id),[]);
@@ -102,8 +103,8 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
   const requestRefresh=useCallback(()=>{refreshRequested.current=true;setRefreshTick(n=>n+1);},[]);
   useDocumentScrollLock(visible);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
-  const accept=useCallback((s:StudySnapshot)=>{
-    if(!alive.current||Date.parse(s.serverNow)<acceptedAt.current)return;
+  const accept=useCallback((s:StudySnapshot,committedLocal=false)=>{
+    if(!alive.current||(!committedLocal&&Date.parse(s.serverNow)<acceptedAt.current))return;
     if(s.offlinePermit)confirmedReviews.current.clear();
     for(const [id,receipt] of [...confirmedReviews.current].sort((a,b)=>Date.parse(a[1].serverNow)-Date.parse(b[1].serverNow))){
       if(Date.parse(s.serverNow)>Date.parse(receipt.serverNow)&&(s.cards.find(c=>c.id===receipt.card.id)?.version??Infinity)>=receipt.card.version)confirmedReviews.current.delete(id);
@@ -164,14 +165,18 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
       if(mutating){mutationEpoch.current++;mutations.current--;if(alive.current)setRefreshTick(n=>n+1);}
     }
   },[owner]);
-  const {api}=useStudyOffline(owner,networkApi,accept,visible);
+  // The transaction already checked base identity and pending events. A corrected
+  // server clock may precede the timestamp projected from yesterday's local clock.
+  const acceptLocal=useCallback((s:StudySnapshot)=>accept(s,true),[accept]);
+  const {api}=useStudyOffline(owner,networkApi,acceptLocal,visible);
   const receiptRefresh=useRef<ReturnType<typeof setTimeout>|null>(null);
   useEffect(()=>()=>{if(receiptRefresh.current)clearTimeout(receiptRefresh.current);},[]);
   const confirmReview=useCallback((receipt:StudyReviewReceipt)=>{
     if(!alive.current)return;
     mutationEpoch.current++;
-    confirmedReviews.current.set(receipt.card.id,receipt);
     const current=snapshotRef.current;
+    if(current?.offlinePermit&&current.reviews.some(row=>row.id===receipt.review.id))return;
+    confirmedReviews.current.set(receipt.card.id,receipt);
     if(current){
       // Merge only fields proved by the receipt; statistics and rewards remain
       // server-owned and arrive independently without blocking the next answer.
@@ -257,13 +262,23 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
   const learningSnapshot=useMemo(()=>snapshot?activeStudySnapshot({...snapshot,entries:liveEntries}):null,[snapshot,liveEntries]);
   const progress=useMemo(()=>planProgress(learningSnapshot?.cards??[],snapshot?.today?.card_ids??[],new Date(tick+offset.current),snapshot?.today?.new_ids,snapshot?.settings,snapshot?.reviews),[snapshot,learningSnapshot,tick]);
   const queuedIds=useMemo(()=>new Set(reviews.pending.map(item=>item.cardId)),[reviews.pending]);
-  const queueProgress=useMemo(()=>planProgress((learningSnapshot?.cards??[]).filter(card=>!queuedIds.has(card.id)),snapshot?.today?.card_ids??[],new Date(tick+offset.current),snapshot?.today?.new_ids,snapshot?.settings,snapshot?.reviews),[snapshot,learningSnapshot,tick,queuedIds]);
+  const queueProgress=useMemo(()=>!queuedIds.size?progress:planProgress((learningSnapshot?.cards??[]).filter(card=>!queuedIds.has(card.id)),snapshot?.today?.card_ids??[],new Date(tick+offset.current),snapshot?.today?.new_ids,snapshot?.settings,snapshot?.reviews),[snapshot,learningSnapshot,tick,queuedIds,progress]);
   for(const ready of queueProgress.ready)if(!randomRanks.current.has(ready.id))randomRanks.current.set(ready.id,Math.random());
   const awaitingLocal=Boolean(snapshot?.offlinePermit&&reviews.pending.some(item=>learningSnapshot?.cards.find(c=>c.id===item.cardId)?.version===item.version));
-  const {introduced,reviewed,continued}=studyDayCardHistory(snapshot?.reviews??[],now);
-  const plannedIds=new Set(snapshot?.today?.card_ids??[]);
-  const oldIds=(learningSnapshot?.cards??[]).filter(c=>plannedIds.has(c.id)&&(reviewed.has(c.id)||(c.memory.state===2&&!introduced.has(c.id)&&!continued.has(c.id)))).map(c=>c.id);
-  const oldProgress=planProgress(learningSnapshot?.cards??[],oldIds,now);
+  const {oldProgress,backlog,due,fresh,remaining}=useMemo(()=>{
+    const at=new Date(tick+offset.current);
+    const cards=learningSnapshot?.cards??[], plan=snapshot?.today?.card_ids??[];
+    const {introduced,reviewed,continued}=studyDayCardHistory(snapshot?.reviews??[],at);
+    const planned=new Set(plan);
+    const oldIds=new Set(cards.filter(c=>planned.has(c.id)&&(reviewed.has(c.id)||(c.memory.state===2&&!introduced.has(c.id)&&!continued.has(c.id)))).map(c=>c.id));
+    return {
+      oldProgress:planProgress(cards,[...oldIds],at),
+      backlog:cards.filter(c=>c.memory.state===2&&!introduced.has(c.id)&&!continued.has(c.id)&&!oldIds.has(c.id)&&studyReady(c.memory,at)).length,
+      due:cards.filter(c=>c.memory.state!==0&&studyReady(c.memory,at)).length,
+      fresh:cards.filter(c=>c.memory.state===0&&planned.has(c.id)).length,
+      remaining:remainingStudyCounts(cards,plan,at,snapshot?studyPaused(snapshot.settings,at):false),
+    };
+  },[snapshot,learningSnapshot,tick]);
   const hasLearningSteps=progress.ready.some(c=>isStudyLearning(c.memory))||progress.waiting.some(c=>isStudyLearning(c.memory));
   const reviewDone=oldProgress.total>0&&oldProgress.finished===oldProgress.total&&!pending&&!hasLearningSteps;
   const pinnedCard=learningSnapshot?.cards.find(c=>c.id===displayed.current&&!queuedIds.has(c.id)&&!c.suspended&&snapshot?.today?.card_ids.includes(c.id)&&studyReady(c.memory,now));
@@ -364,9 +379,6 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
   useEffect(()=>{if(visible){setTab(requestedTab);profileAutoLoad.current=false;}},[requestKey,requestedTab,visible]);
   useEffect(()=>{if(visible&&tab==="profile"&&snapshot&&!busy&&!profileAutoLoad.current){profileAutoLoad.current=true;void loadProfile();}});
   const paused=snapshot?studyPaused(snapshot.settings,now):false;
-  const remaining=remainingStudyCounts(learningSnapshot?.cards??[],snapshot?.today?.card_ids??[],now,paused);
-  const due=learningSnapshot?.cards.filter(c=>c.memory.state!==0&&studyReady(c.memory,now)).length??0;
-  const fresh=learningSnapshot?.cards.filter(c=>c.memory.state===0&&plannedIds.has(c.id)).length??0;
   const workload=snapshot?.today?.workload;
   const offlineWarmed=useRef("");
   useEffect(()=>{
@@ -392,12 +404,11 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
   },[visible,authoritative,paused,snapshot,currentDay,workload,owner,api,accept]);
   const completed=!pending&&progress.total>0&&progress.finished===progress.total;
   const budget=workload?.natural?workload.due:snapshot?studyReviewBudget(snapshot.settings,now):80;
-  const backlog=learningSnapshot?.cards.filter(c=>c.memory.state===2&&!introduced.has(c.id)&&!continued.has(c.id)&&studyReady(c.memory,now)&&!oldIds.includes(c.id)).length??0;
   useEffect(()=>setContinueNew(false),[currentDay,budget]);
   const addReviews=()=>run(async()=>{
     if(!snapshot)return;
     const extra=snapshot.settings.reviewExtraDay===currentDay?snapshot.settings.reviewExtraCount??0:0;
-    accept(await api<StudySnapshot>({op:"settings",settings:{...snapshot.settings,reviewExtraDay:currentDay,reviewExtraCount:Math.min(300,extra+10)}}));
+    accept(await api<StudySnapshot>({op:"settings",settings:{reviewExtraDay:currentDay,reviewExtraCount:Math.min(300,extra+10)}}));
     setContinueNew(false);
   });
 
@@ -410,10 +421,6 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
   const source=(word:VocabularyEntry)=>{
     if(word.id===entry?.id)setAssisted(true);
     setWordDetailId(null);onSource();setTimeout(()=>openStudySource(word),80);
-  };
-  const updateDisplay=(nextOrder=order,nextMotion=motion)=>{
-    setOrder(nextOrder);setMotion(nextMotion);
-    try{localStorage.setItem("context-reader-study-display:"+owner,JSON.stringify({order:nextOrder,motion:nextMotion}));}catch{}
   };
   const selectTab=(next:Tab)=>{setTab(next);if(next==="rewards")requestRefresh();if(next==="profile")void loadProfile();};
   const retryPrepare=()=>{if(!authoritative&&refreshInFlight.current)return;return run(async()=>{const s=await api<StudySnapshot>({op:paused?"resume":"start"});accept(!s.today&&!studyPaused(s.settings,new Date(s.serverNow))?await api<StudySnapshot>({op:"start"}):s);});};
@@ -477,7 +484,7 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
             setMessage("已记录兑换");
           })} onActivate={milestone=>setConfirm(milestone)} onClaim={id=>void claimRewards([id])}/>}
           {tab==="vocabulary"&&learningSnapshot&&<StudyVocabulary snapshot={{...learningSnapshot,entries:liveEntries.filter(e=>snapshot.settings.includeAnki||!e.anki.ankiNoteId)}} onOpen={openVocabularyEntry}/>}
-          {<div hidden={tab!=="settings"}>{!authoritative&&<LoadingStatus>正在确认学习设置…</LoadingStatus>}<fieldset className={styles.settingsFields} disabled={!authoritative}><StudySettingsView key={authoritative?"ready":"cached"} value={snapshot.settings} save={settings=>api<StudySnapshot>({op:"settings",settings})} onSaved={acceptSettings} order={order} motion={motion} onDisplay={updateDisplay} paused={paused} onPause={()=>paused?void retryPrepare():setPauseConfirm(true)} onProfile={()=>selectTab("profile")}/></fieldset></div>}
+          {<div hidden={tab!=="settings"}>{!authoritative&&<LoadingStatus>正在确认学习设置…</LoadingStatus>}<fieldset className={styles.settingsFields} disabled={!authoritative}><StudySettingsView key={authoritative?"ready":"cached"} value={snapshot.settings} save={settings=>api<StudySnapshot>({op:"settings",settings})} onSaved={acceptSettings} order={order} motion={motion} paused={paused} onPause={()=>paused?void retryPrepare():setPauseConfirm(true)} onProfile={()=>selectTab("profile")}/></fieldset></div>}
           {tab==="profile"&&<section className={styles.surface}>{profile?<><div className={styles.sectionHead}><h2>从真实阅读开始</h2></div><dl className={styles.metrics}><div><dt>有效阅读</dt><dd>{Math.floor(profile.activeSeconds/60)}<small>分钟</small></dd></div><div><dt>不同查词</dt><dd>{profile.uniqueLookups}<small>个</small></dd></div></dl>{profile.result&&<div className={styles.profileResult}><h2>{profile.result.recommendedLevel}</h2><p>{profile.result.summary}</p><h3>接下来</h3><ul>{profile.result.focus.map((v,i)=><li key={i}>{v}</li>)}</ul><button onClick={()=>{const current=readRecommendationPreferences();writeRecommendationPreferences({...current,readingLevel:profile.result!.recommendedLevel as RecommendationReadingLevel},{authenticated:true});onClose();}}>按建议难度阅读<StudyIcon name="arrow"/></button></div>}<p className={styles.caption}>累计 {snapshot.policy.minimumReadingMinutes} 分钟有效阅读、{snapshot.policy.minimumLookups} 个不同查词后可生成。画像是阅读建议，不是词汇量测试。</p>{snapshot.policy.profileEnabled?<button className={styles.primary} disabled={!authoritative||!profile.eligible||busy||isOffline} onClick={()=>setConfirm("profile")}>生成画像 · {snapshot.policy.profileCost} 点</button>:<p className={styles.caption}>画像生成暂未开放。</p>}</>:<LoadingStatus >正在读取阅读记录…</LoadingStatus>}</section>}
         </>}
       </main>

@@ -5,9 +5,9 @@ import { PERSONAL_STUDY_REWARDS } from "./studyPolicy";
 
 export type StudyLocalEvent = {id:string; at:string; permit:string} & (
   {kind:"review";cardId:string;answer:StudyAnswer;activeMs:number} |
-  {kind:"visit"} | {kind:"undo";reviewId:string} | {kind:"settings";settings:StudySnapshot["settings"]}
+  {kind:"visit"} | {kind:"undo";reviewId:string} | {kind:"settings";settings:Partial<StudySettings>}
 );
-export interface StudyLocalRecord {owner:string;base:StudySnapshot;events:StudyLocalEvent[];clockOffset?:number}
+export interface StudyLocalRecord {owner:string;base:StudySnapshot;revision?:string;entryRevision?:string;events:StudyLocalEvent[];clockOffset?:number}
 export interface StudyLocalAck {checkinDays?:string[];streak?:StudySnapshot["streak"];vouchers?:StudySnapshot["vouchers"];id:string;serverNow:string;card?:StudyCard;review?:StudyReview;settings?:StudySettings;today?:StudyDay;removedCardId?:string;outcome:Record<string,boolean>}
 export function acknowledgeStudyEvent(record:StudyLocalRecord,ack:StudyLocalAck):StudyLocalRecord{
   if(!record.events.some(e=>e.id===ack.id))return record;

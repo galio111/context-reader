@@ -4,7 +4,7 @@ import { getAuthenticatedUser } from "@/lib/userAuth";
 import { requestExternalOrigin } from "@/lib/requestSecurity";
 import { readJsonBody, RequestBodyTooLargeError } from "@/lib/limitedBody";
 import { sanitizeStudySettings, scheduleStudy, shanghaiDay, STUDY_ALGORITHM, studyPaused, studyRating } from "@/lib/studyScheduler";
-import { getStudyEntry, getStudyReminder, getStudyRevision, getStudySettings, getStudySnapshot, reconcileStudyCards, saveStudySettings, studyRpc } from "@/lib/studyStore";
+import { getStudyEntry, studyEntriesRevision, getStudyReminder, getStudyRevision, getStudySettings, getStudySnapshot, reconcileStudyCards, saveStudySettings, studyRpc } from "@/lib/studyStore";
 import { isStudyAnswer } from "@/types/study";
 import type { StudyCard, StudyDay, StudyReview, StudySnapshot } from "@/types/study";
 import { recordServerError } from "@/lib/serverErrorReporting";
@@ -77,13 +77,23 @@ export async function POST(request: Request) {
     if(op==="local_event")return result(request,await saveStudyLocalEvent(userId,body.event));
     if (op === "prepare") {const entries=await reconcileStudyCards(userId);return result(request, await getStudySnapshot(userId,{entries}));}
     if (op === "start" || op === "local_refresh") {
+      // Hash the state before preparing the snapshot. A concurrent write will be
+      // picked up by the next check even if preparation spans that write.
+      const revision=op==="local_refresh"&&typeof body.knownRevision==="string"
+        ?await getStudyRevision(userId):undefined;
+      if(revision&&revision===body.knownRevision)return result(request,{unchanged:true,revision});
       const entries=await reconcileStudyCards(userId);
       // Background local refreshes retain the fifteen-minute undo window.
       // Explicit completion/claims remain server-only operations.
       const recent=op==="local_refresh"?await accountFetch<Array<{id:string}>>("study_reviews?user_id=eq."+userId+"&undone=eq.false&reviewed_at=gt."+encodeURIComponent(new Date(Date.now()-15*60000).toISOString())+"&select=id&limit=1"):[];
       if(!recent.length)await studyRpc("settle_rewards",{p_user:userId});
       await getStudySnapshot(userId,{entries,start:true});
-      return result(request,await getStudySnapshot(userId,{entries}));
+      const snapshot=await getStudySnapshot(userId,{entries});
+      if((revision||op==="start")&&request.headers.get("X-Study-Format")==="offline-v1"){
+        const entryRevision=studyEntriesRevision(snapshot.entries);
+        return result(request,{...snapshot,revision,entryRevision,entries:revision&&entryRevision===body.knownEntryRevision?null:snapshot.entries});
+      }
+      return result(request,snapshot);
     }
     if(op==="visit"){
       const day=shanghaiDay(new Date());

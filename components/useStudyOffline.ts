@@ -4,18 +4,22 @@ import type {StudyAnswer,StudySnapshot} from "@/types/study";
 import {updateStudyLocalRecord} from "@/lib/studyOfflineStore";
 import {acknowledgeStudyEvent,canUndoStudy,localReceipt,projectStudyRecord,type StudyLocalEvent,type StudyLocalRecord,type StudyLocalAck} from "@/lib/studyOffline";
 
+type RefreshResult = {unchanged:true;revision:string} | (Omit<StudySnapshot,"entries"> & {
+  entries:StudySnapshot["entries"]|null;revision?:string;entryRevision?:string;
+});
+
 export function useStudyOffline(owner:string,network:<T>(body?:unknown)=>Promise<T>,accept:(s:StudySnapshot)=>void,active=true){
-  const current=useRef<StudyLocalRecord|null>(null),alive=useRef(true),running=useRef(false);
-  const refreshing=useRef(false),refreshedAt=useRef(0),revision=useRef("");
+  const current=useRef<StudyLocalRecord|null>(null),alive=useRef(true),draining=useRef<Promise<void>|null>(null);
+  const refreshing=useRef(false),refreshedAt=useRef(0);
   const refreshAfter=useRef(0),refreshFailures=useRef(0),visible=useRef(active);
   visible.current=active;
   const callbacks=useRef({network,accept});callbacks.current={network,accept};
   const drainRef=useRef<()=>Promise<void>>(async()=>{});
   const publish=(r:StudyLocalRecord)=>{current.current=r;if(alive.current)callbacks.current.accept(projectStudyRecord(r));};
   const drain=useCallback(async()=>{
-    if(running.current||!alive.current||!current.current||typeof navigator!=="undefined"&&!navigator.onLine)return;
-    running.current=true;
-    try{
+    if(draining.current)return draining.current;
+    if(!alive.current||!current.current||!navigator.onLine)return;
+    const upload=async()=>{
       while(alive.current){
         const record=await updateStudyLocalRecord(owner,r=>r);if(!record)return;
         const event=record.events[0];if(!event)return;
@@ -24,33 +28,51 @@ export function useStudyOffline(owner:string,network:<T>(body?:unknown)=>Promise
         const merged=await updateStudyLocalRecord(owner,r=>r?acknowledgeStudyEvent(r,response.ack):null);
         if(merged)publish(merged);
       }
-    }catch{/* The durable journal retries on reconnection and while the app is open. */}
-    finally{running.current=false;}
+    };
+    draining.current=upload().catch(()=>{/* Pending answers retry on reconnection. */});
+    try{await draining.current;}finally{draining.current=null;}
   },[owner]);
   drainRef.current=drain;
-  const refresh=useCallback(async(force=false)=>{
+  const refresh=useCallback(async()=>{
     if(!owner||!alive.current||!visible.current||refreshing.current||Date.now()<refreshAfter.current||!navigator.onLine||typeof indexedDB==="undefined")return;
     refreshing.current=true;
-    // Focus/visibility/start events can arrive together or repeatedly. Force
-    // means recheck the base, not bypass single-flight or the polling cadence.
-    refreshAfter.current=Date.now()+10000;
     try{
-      await drainRef.current();
-      if(running.current)return;
-      const before=await updateStudyLocalRecord(owner,r=>r);
-      if(!before||before.events.length)return;
-      const probe=await callbacks.current.network<{revision:string}>({op:"local_revision"});
-      if(!force&&probe.revision&&probe.revision===revision.current){refreshedAt.current=Date.now();refreshFailures.current=0;return;}
-      const seed=await callbacks.current.network<StudySnapshot>({op:"local_refresh"});
+      const pendingUpload=draining.current;
+      let before=await updateStudyLocalRecord(owner,r=>r);
+      if(!before)return;
+      if(before.events.length){
+        current.current=before;
+        await (pendingUpload??drainRef.current());
+        before=await updateStudyLocalRecord(owner,r=>r);
+        if(!before||before.events.length)return;
+      }
+      // An empty cache or another uploader must not consume the first foreground check.
+      refreshAfter.current=Date.now()+10000;
+      const baseTime=before.base.serverNow;
+      const response=await callbacks.current.network<RefreshResult>({
+        op:"local_refresh", knownRevision:before.revision??"", knownEntryRevision:before.entryRevision,
+      });
+      if("unchanged" in response){
+        if(!before.revision||before.revision!==response.revision)throw new Error("学习版本不一致");
+        // Another tab may already have downloaded this revision into our shared database.
+        if(current.current?.base.serverNow!==before.base.serverNow){
+          const latest=await updateStudyLocalRecord(owner,r=>r);
+          if(latest)publish(latest);
+        }
+        refreshedAt.current=Date.now();refreshFailures.current=0;return;
+      }
+      const {revision,entryRevision,entries,...fields}=response;
+      if(entries===null&&(!before.entryRevision||before.entryRevision!==entryRevision))throw new Error("词库版本不一致");
+      const seed={...fields,entries:entries??before.base.entries};
       if(!alive.current)return;
       let applied=false;
       const merged=await updateStudyLocalRecord(owner,r=>{
         // Local answers and acknowledgements during this request win.
         // Retry later without replacing an unacknowledged answer.
-        if(!r||r.events.length||r.base.serverNow!==before.base.serverNow||Date.parse(seed.serverNow)<Date.parse(r.base.serverNow))return r;
-        applied=true;return {...r,base:seed,clockOffset:Date.parse(seed.serverNow)-Date.now()};
+        if(!r||r.events.length||r.base.serverNow!==baseTime||Date.parse(seed.serverNow)<Date.parse(r.base.serverNow))return r;
+        applied=true;return {...r,base:seed,revision,entryRevision,clockOffset:Date.parse(seed.serverNow)-Date.now()};
       });
-      if(applied&&merged){revision.current=probe.revision;refreshedAt.current=Date.now();publish(merged);}
+      if(applied&&merged){refreshedAt.current=Date.now();publish(merged);}
       refreshFailures.current=0;
     }catch(error){
       // A rejected revision probe must not become a tight background retry loop.
@@ -70,22 +92,23 @@ export function useStudyOffline(owner:string,network:<T>(body?:unknown)=>Promise
   useEffect(()=>{
     if(!active)return;
     const check=()=>{if(document.visibilityState==="visible")void refresh();};
-    const resume=()=>{if(document.visibilityState==="visible")void refresh(true);};
-    resume();
+    check();
     const timer=setInterval(check,10000);
-    window.addEventListener("focus",resume);window.addEventListener("online",resume);
-    document.addEventListener("visibilitychange",resume);
-    return()=>{clearInterval(timer);window.removeEventListener("focus",resume);window.removeEventListener("online",resume);document.removeEventListener("visibilitychange",resume);};
+    window.addEventListener("focus",check);window.addEventListener("online",check);
+    document.addEventListener("visibilitychange",check);
+    return()=>{clearInterval(timer);window.removeEventListener("focus",check);window.removeEventListener("online",check);document.removeEventListener("visibilitychange",check);};
   },[active,refresh]);
   const api=useCallback(async<T,>(body?:unknown):Promise<T>=>{
     const b=body as Record<string,unknown>|undefined,op=b?.op;
     if(typeof indexedDB==="undefined")return callbacks.current.network<T>(body);
-    let record=await updateStudyLocalRecord(owner,r=>r);
+    if(op==="present"&&current.current?.base.offlinePermit)return {token:crypto.randomUUID()} as T;
+    const mutation=op==="review"||op==="undo"||op==="settings"||op==="visit";
+    let record=mutation&&current.current?current.current:await updateStudyLocalRecord(owner,r=>r);
     if(!record){
       const response=await callbacks.current.network<T>(body);
-      const seed=response as StudySnapshot;
+      const seed=response as StudySnapshot & {entryRevision?:string};
       if(seed?.offlinePermit&&Array.isArray(seed.cards)){
-        record=await updateStudyLocalRecord(owner,r=>r??{owner,base:seed,events:[],clockOffset:Date.parse(seed.serverNow)-Date.now()});current.current=record;
+        record=await updateStudyLocalRecord(owner,r=>r??{owner,base:seed,entryRevision:seed.entryRevision,events:[],clockOffset:Date.parse(seed.serverNow)-Date.now()});current.current=record;
       }
       return response;
     }
@@ -93,14 +116,15 @@ export function useStudyOffline(owner:string,network:<T>(body?:unknown)=>Promise
     if(!op||op==="start"||op==="prepare"){
       // Return local state immediately. A background refresh may replace only
       // the base, never the unsent journal or the learner's displayed question.
-      if(Date.now()-refreshedAt.current>=1000)void refresh(true);
+      if(Date.now()-refreshedAt.current>=1000)void refresh();
       return projectStudyRecord(record) as T;
     }
     if(op==="present")return {token:crypto.randomUUID()} as T;
-    if(op==="review"||op==="undo"||op==="settings"||op==="visit"){
+    if(mutation){
+      let projected:StudySnapshot|undefined;
       const event:StudyLocalEvent={id:op==="review"?String(b!.id):crypto.randomUUID(),at:new Date(Date.now()+(record.clockOffset??0)).toISOString(),permit:record.base.offlinePermit!,
         ...(op==="review"?{kind:"review" as const,cardId:String(b!.cardId),answer:b!.answer as StudyAnswer,activeMs:Number(b!.activeMs)}:
-          op==="visit"?{kind:"visit" as const}:op==="undo"?{kind:"undo" as const,reviewId:String(b!.id)}:{kind:"settings" as const,settings:b!.settings as StudySnapshot["settings"]})};
+          op==="visit"?{kind:"visit" as const}:op==="undo"?{kind:"undo" as const,reviewId:String(b!.id)}:{kind:"settings" as const,settings:b!.settings as Partial<StudySnapshot["settings"]>})};
       record=await updateStudyLocalRecord(owner,r=>{
         if(!r)throw new Error("本机学习记录无法读取，请重新打开。");
         const view=projectStudyRecord(r);
@@ -108,10 +132,10 @@ export function useStudyOffline(owner:string,network:<T>(body?:unknown)=>Promise
         if(event.kind==="review"&&!view.cards.some(c=>c.id===event.cardId&&!c.suspended))throw new Error("这个词已移除。");
         if(event.kind==="review"&&!r.events.some(e=>e.id===event.id)&&!r.base.reviews.some(e=>e.id===event.id)&&!view.today?.card_ids.includes(event.cardId))throw new Error("这个词不在今天的学习安排里。");
         const next={...r,events:r.events.some(e=>e.id===event.id)||r.base.reviews.some(e=>e.id===event.id)?r.events:[...r.events,event]};
-        projectStudyRecord(next);return next;
+        projected=projectStudyRecord(next);return next;
       });
       current.current=record;
-      const snapshot=projectStudyRecord(record!);
+      const snapshot=projected!;
       if(alive.current)callbacks.current.accept(snapshot);
       // The local durable acknowledgement is distinct from server credit.
       void drainRef.current();
@@ -122,7 +146,7 @@ export function useStudyOffline(owner:string,network:<T>(body?:unknown)=>Promise
     const envelope=response as {snapshot?:StudySnapshot};
     const seed=envelope?.snapshot??response as StudySnapshot;
     if(seed?.offlinePermit&&Array.isArray(seed.cards)){
-      const merged=await updateStudyLocalRecord(owner,r=>r?{...r,base:seed}:null);
+      const merged=await updateStudyLocalRecord(owner,r=>r?{...r,base:seed,revision:undefined,entryRevision:undefined}:null);
       if(merged){current.current=merged;const projected=projectStudyRecord(merged);return (envelope.snapshot?{...envelope,snapshot:projected}:projected) as T;}
     }
     return response;

@@ -82,3 +82,18 @@ test('device revision is stable until a card changes and does not load dictionar
  const response=await h.route.POST(new Request('https://context-reader.com/api/study',{method:'POST',headers:{Origin:'https://context-reader.com','X-Context-Account':'owner'},body:JSON.stringify({op:'local_revision'})}));
  assert.equal(response.status,200);assert.ok((await response.text()).length<100);
 });
+
+test('conditional refresh returns changed card state without resending identical words',async()=>{
+ const h=harness(100);
+ const refresh=async(body:Record<string,unknown>)=>(await h.route.POST(new Request('https://context-reader.com/api/study',{method:'POST',
+   headers:{Origin:'https://context-reader.com','X-Context-Account':'owner','X-Study-Format':'offline-v1'},body:JSON.stringify({op:'local_refresh',...body})}))).json();
+ const first=await refresh({knownRevision:''});
+ assert.equal(first.entries.length,100);assert.ok(first.entryRevision);
+ const changed=await refresh({knownRevision:'older',knownEntryRevision:first.entryRevision});
+ assert.equal(changed.entries,null);assert.equal(changed.cards.length,100);
+ const same=await refresh({knownRevision:changed.revision,knownEntryRevision:first.entryRevision});
+ assert.deepEqual(same,{revision:changed.revision,unchanged:true});
+ h.entries[0].contextMeaning='updated';
+ const words=await refresh({knownRevision:'older',knownEntryRevision:first.entryRevision});
+ assert.notEqual(words.entryRevision,first.entryRevision);assert.equal(words.entries[0].contextMeaning,'updated');
+});
