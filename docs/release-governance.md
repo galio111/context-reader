@@ -537,3 +537,7 @@ Edge 验证 320、390、700、768、1280 像素宽度的等大布局、水平垂
 1280px 与 390px 的样本文档在昼夜主题均通过定位、选中编辑和保存。Word 打开了含表格和图片的往返样本。ClawBot 在临时文档中通过 120 秒边界、多图、重复投递和失败补写测试，正式网关已就绪。未发送真实微信测试消息。网站源代码的 [GitHub 回归](https://github.com/galio111/context-reader/actions/runs/48277925487) 通过。
 
 Accepted `20261212T102547`, parent `20261211T222309`, source `7807c03d0e504e5ce2cb71a905c05303bc2c7c80`. Public release identity and mainland_internal verified. Signed-in production checklist loaded, guest reads and writes returned 401, foreign-origin writes returned 403. An isolated production build saved a completion on one click with a large fixture, recovered from an unreadable first request, and restored it on undo. Critical, architecture, provider fallback/billing, release safety and todo tests passed. Live signed-in contextual explanation, dictionary and two-paragraph translation completed with deepseek-flash.
+
+### 2026-12-13 手机背词与跨端设置
+
+正式域名已确认版本 `20261213T114922`、父版本 `20261212T102547`、源码 `678f900716ba24eb09881975ed39c2b64a225f76` 和内部后端。已登录页面验证翻面，并通过正式设置页将电脑原有的两项显示偏好写入账号，服务器已核对。独立浏览器覆盖隔天打开、缓存词库复用和慢回执。93 项背词、186 项架构、90 项核心回归、提供方与计费、发布安全检查及构建通过。切换前验证三条线上阅读路由均由 deepseek-flash 成功执行。切换后匿名背词、同步、Admin 返回 401，七服务健康检查通过，当日备份隔离恢复记录及当前、父版镜像均已核对。
