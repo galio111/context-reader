@@ -1,7 +1,9 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from "react";
 import Link from "next/link";
-import {calendarDays,defaultUrgentColor,urgencyLabel,updateCategories,dateLabel,relativeDayLabel,upcomingAgenda,calendarItems,firstEventDate,eventsOnDay,eventTime,eventRepeatLabel,plusDays,isoDay,learnedCategory,nextMonth,occurrenceKey,priorityLabels,taskGroups,timing,type Completed,type Entry,type Settings,type Task,type View} from "./planner-model";
+import {calendarDays,defaultUrgentColor,updateCategories,dateLabel,relativeDayLabel,upcomingAgenda,calendarItems,firstEventDate,eventsOnDay,eventTime,eventRepeatLabel,plusDays,isoDay,learnedCategory,nextMonth,occurrenceKey,taskGroups,timing,priorityChoice,priorityFields,type priorityLabels,type Completed,type Entry,type Settings,type Task,type View} from "./planner-model";
+import {TodayPlan,WeekPlan} from "./PlanViews";
+import {categoryColor,dailyPlan,deadlineLabel,duration,focusReason,movePlan,priorityCode,weekDay} from "./daily-plan";
 import {SortableTasks} from "./SortableTasks";
 import {reorderCategory,type TaskMove} from "./planner-model";
 import {traditionalFestival} from "./lunar-calendar";
@@ -16,7 +18,7 @@ import "../../public/todo-ui/capture-v2.css";
 
 interface CaptureAPI {
   today:()=>string; dateLabel:(day:string)=>string; categories:()=>string[]; getSettings:()=>Settings|undefined;
-  addCategory:(name:string)=>Promise<void>; saveTasks:(items:Partial<Task>[])=>Promise<void>;
+  addCategory:(name:string)=>Promise<void>; saveTasks:(items:(Omit<Partial<Task>,"priority"> & {priority?:keyof typeof priorityLabels})[])=>Promise<void>;
   suggestCategory:(text:string)=>{category:string;reason:string}|null;
   parseCapture:(text:string)=>Promise<unknown>;
 }
@@ -33,7 +35,7 @@ function captureScript(src:string) {
   }
   return result;
 }
-const nav: [View,string][]=[["today","今天"],["upcoming","未来 24 小时"],["all","全部待办"],["history","完成历史"],["journal","每日日志"]];
+const nav: [View,string][]=[["today","今天"],["week","未来七天"],["calendar","日历"],["inbox","收集箱"],["all","全部待办"],["waiting","等待中"],["history","已完成"],["journal","每日日志"],["upcoming","未来 24 小时"],["cancelled","已取消"]];
 const labels = Object.fromEntries(nav);
 const clock = new Intl.DateTimeFormat("zh-CN",{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"Asia/Shanghai"});
 type Notice={text:string; undo?:string};
@@ -78,7 +80,7 @@ export default function PrivateTodoWorkspace() {
       suggestCategory:text=>current.current?learnedCategory(text,current.current.state):null,
       addCategory:async(name)=>{const c=name.trim();if(!c)return;await mutate(s=>s.categories.includes(c)?s:{...s,categories:[...s.categories,c]})},
       saveTasks:async(items)=>{
-        const added:Task[]=items.map(item=>({id:item.id || crypto.randomUUID(),title:(item.title||"").trim(),category:item.category||"",date:item.date||"",time:item.time||"",lead:item.lead||0,daily:!!item.daily,missed:item.missed||current.current?.state.settings.defaultMissed||"skip",priority:item.priority||"",color:item.color,created:isoDay()}));
+        const added:Task[]=items.map(item=>({id:item.id || crypto.randomUUID(),title:(item.title||"").trim(),category:item.category||"",date:item.date||"",time:item.time||"",lead:item.lead||0,daily:!!item.daily,missed:item.missed||current.current?.state.settings.defaultMissed||"skip",...priorityFields(item.priority||""),color:item.color,created:isoDay()}));
         await mutate(s=>{
           const fresh=added.filter(t=>!s.tasks.some(old=>old.id===t.id));
           return fresh.length?{...s,tasks:[...s.tasks,...fresh.map(t=>t.category && !s.categories.includes(t.category) ? {...t,category:""} : t)]}:s;
@@ -94,7 +96,7 @@ export default function PrivateTodoWorkspace() {
     window.todoApp=api;
     void (async()=>{
       try {
-        await captureScript("/todo-ui/capture-parser.js?v=1207a");await captureScript("/todo-ui/capture-v2.js?v=1207a");
+        await captureScript("/todo-ui/capture-parser.js?v=1207a");await captureScript("/todo-ui/capture-v2.js?v=1213b");
         if(active){if(!window.PrivateTodoCapture)throw Error();window.PrivateTodoCapture.mount();setCaptureReady(true)}
       }catch{if(active)setCaptureIssue("录入工具加载失败，请刷新后重试。")}
     })();
@@ -102,24 +104,60 @@ export default function PrivateTodoWorkspace() {
   },[ready,current,mutate]);
   const displayState=useMemo(()=>state && (settling.length?{...state,history:state.history.filter(h=>!settling.includes(h.key))}:state),[state,settling]);
   const groups=useMemo(()=>{
-    if(!displayState || view==="journal")return [];
+    if(!displayState || !["all","day","upcoming"].includes(view))return [];
     const grouped=taskGroups(displayState,view,today,selected,now);
     return view==="all" && categoryFilter ? grouped.filter(group=>group.category===categoryFilter) : grouped;
   },[displayState,view,today,selected,now,categoryFilter]);
   const history=useMemo(()=>[...(displayState?.history||[])].sort((a,b)=>b.finished-a.finished),[displayState]);
   const historyDates=useMemo(()=>{const days=new Map<string,Completed[]>();for(const h of history){const d=h.importedWithoutCompletionDate?"完成日期未记录":h.creditedDay || isoDay(h.finished);if(!days.has(d))days.set(d,[]);days.get(d)!.push(h)}return days},[history]);
   const doneKeys=useMemo(()=>new Set(history.map(h=>h.key)),[history]);
-  const undatedGroups=useMemo(()=>view==="today" && displayState
-    ? taskGroups(displayState,"undated",today,today,now) : [],[view,displayState,today,now]);
-  const cells=useMemo(()=>calendarDays(month),[month]);
+  const [railClosed,setRailClosed]=useState(false),[ordering,setOrdering]=useState(false),[navOrder,setNavOrder]=useState<View[]>(nav.map(([v])=>v));
+  useEffect(()=>{
+    try{
+      setRailClosed(localStorage.getItem("todo.nav.collapsed")==="true");
+      const order:unknown=JSON.parse(localStorage.getItem("todo.nav.order")||"[]");
+      if(Array.isArray(order))setNavOrder([...new Set([...order.filter(v=>nav.some(([key])=>key===v)),...nav.map(([v])=>v)])]);
+    }catch{}
+  },[]);
+  useEffect(()=>{
+    const capture=(e:KeyboardEvent)=>{
+      if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="k" && !document.querySelector("dialog[open]")){
+        e.preventDefault();setRailClosed(false);requestAnimationFrame(()=>input.current?.focus());
+      }
+    };
+    window.addEventListener("keydown",capture);
+    return ()=>window.removeEventListener("keydown",capture);
+  },[]);
+  function changeNav(index:number,delta:number){
+    const order=[...navOrder],other=index+delta;if(other<0||other>=order.length)return;
+    [order[index],order[other]]=[order[other],order[index]];setNavOrder(order);
+    try{localStorage.setItem("todo.nav.order",JSON.stringify(order))}catch{}
+  }
+  const overview=useMemo(()=>state?dailyPlan(state,today,now):null,[state,today,now]);
+  const pending=overview?.pending||[];
+  const inbox=pending.filter(t=>!t.date&&!t.planDate);
+  const weekCount=useMemo(()=>state?new Set(Array.from({length:7},(_,i)=>weekDay(state,plusDays(today,i),doneKeys).rows.filter(r=>!r.complete).map(r=>r.task.id)).flat()).size:0,[state,today,doneKeys]);
+  const cells=useMemo(()=>view==="day" || view==="calendar"?calendarDays(month):[],[month,view]);
   const contents=useMemo(()=>new Map(cells.map(day=>[day,calendarItems(state?.tasks||[],state?.events||[],day,doneKeys)])),[state?.tasks,state?.events,cells,doneKeys]);
   const previewDay=contents.has(hoverDay) ? hoverDay : selected.startsWith(month) ? selected : "";
   const monthHasHigh=[...contents.values()].some(rows=>rows.some(item=>item.high));
   const upcoming=view==="upcoming" ? upcomingAgenda(state?.events||[],groups,now) : [];
   const shownDay=view==="day" ? selected : today;
   const shownEvents=view==="day" || view==="today" ? eventsOnDay(state?.events||[],shownDay) : [];
-  const tomorrow=plusDays(today,1);
-  const tomorrowEvents=view==="today" ? eventsOnDay(state?.events||[],tomorrow).filter(event=>event.frequency!=="week" || event.startDate===tomorrow) : [];
+  const counts:Partial<Record<View,number>>={today:overview?.remaining.length,week:weekCount,inbox:inbox.length,all:pending.length,history:history.length,
+    waiting:state?.tasks.filter(t=>t.disposition==="waiting").length,cancelled:state?.tasks.filter(t=>t.disposition==="cancelled").length};
+  async function saveFocus(ids:string[],locked:boolean){
+    const expected=JSON.stringify(state?.focusPlan);
+    await mutate(s=>{
+      if(isoDay()!==today || JSON.stringify(s.focusPlan)!==expected)throw Error("当天的重点计划已更新，请重新确认。");
+      if(s.focusPlan?.day===today && s.focusPlan.locked && JSON.stringify(ids)!==JSON.stringify(s.focusPlan.ids))throw Error("当天计划已锁定，请先解锁。");
+      if(ids.some(id=>!s.tasks.some(t=>t.id===id && !t.daily && !t.disposition)))throw Error("部分任务已变动，请重新选择。");
+      return {...s,focusPlan:{day:today,ids,locked}};
+    });
+  }
+  function reschedule(id:string,from:string,day:string){
+    void mutate(s=>movePlan(s,id,from,day)).then(()=>setNotice({text:"计划日期已调整到 "+day})).catch(e=>setNotice({text:e.message}));
+  }
   const openEvent:OpenEvent=(title,day,onSaved)=>setEventEditor({original:null,day:day || today,title,onSaved});
   async function changeEvent(next:CalendarEvent|null) {
     if(!eventEditor)return;
@@ -152,7 +190,7 @@ export default function PrivateTodoWorkspace() {
     const finished=Date.now();
     const backdated=forDay<isoDay(finished);
     let reassigned=false;
-    const record:Completed={...(backdated?{creditedDay:forDay}:{}),key,taskId:task.id,occ:occ||isoDay(finished),title:task.title,category:task.category,daily:task.daily,finished,ruleAtCompletion:{priority:task.priority,date:task.date,time:task.time}};
+    const record:Completed={...(backdated?{creditedDay:forDay}:{}),key,taskId:task.id,occ:occ||isoDay(finished),title:task.title,category:task.category,daily:task.daily,finished,ruleAtCompletion:{priority:task.priority,priorityLevel:task.priorityLevel,date:task.date,time:task.time}};
     try {
       await Promise.all([mutate(s=>{
         const prior=s.history.find(h=>h.key===key);
@@ -162,8 +200,13 @@ export default function PrivateTodoWorkspace() {
           return {...s,history:s.history.map(h=>h.key===key?{...h,creditedDay:forDay}:h)};
         }
         const authoritative=s.tasks.find(t=>t.id===task.id);
-        if((!authoritative && !backdated) || (authoritative && authoritative.daily!==task.daily))throw Error("这项待办已在其他设备更新，请重新确认。");
-        return {...s,history:[{...record,title:backdated?task.title:authoritative!.title,category:backdated?task.category:authoritative!.category},...s.history]};
+        if((!backdated && (!authoritative || authoritative.disposition)) || (authoritative && authoritative.daily!==task.daily))throw Error("这项待办已在其他设备更新，请重新确认。");
+        let focusPlan=s.focusPlan;
+        if(!task.daily && !backdated && focusPlan?.day!==forDay) {
+          const ids=dailyPlan(s,forDay,finished).focus.map(t=>t.id);
+          if(ids.includes(task.id))focusPlan={day:forDay,ids,locked:false};
+        }
+        return {...s,focusPlan,history:[{...record,title:backdated?task.title:authoritative!.title,category:backdated?task.category:authoritative!.category},...s.history]};
       }),new Promise(resolve=>setTimeout(resolve,matchMedia("(prefers-reduced-motion: reduce)").matches?0:420))]);
       setNotice({text:backdated?"已记入 "+forDay+" 的完成记录":"已完成「"+task.title+"」",undo:reassigned?undefined:key});
     }catch(e){setNotice({text:(e as Error).message})}
@@ -183,16 +226,24 @@ export default function PrivateTodoWorkspace() {
       await mutate(s=>{
         const original=s.tasks.find(t=>t.id===task.id);
         if(!original||[...new Set([...Object.keys(editing.original),...Object.keys(original)])].some(k=>JSON.stringify(original[k as keyof Task])!==JSON.stringify(editing.original[k as keyof Task])))throw Error("这项待办在其他设备已修改，取消编辑后可查看最新内容。");
-        return {...s,tasks:s.tasks.map(t=>t.id===task.id?{...next,sortOrder:next.category===original.category && next.daily===original.daily?original.sortOrder:undefined,category:s.categories.includes(next.category)?next.category:""}:t)};
+        const deadlineHistory=!next.daily && !original.daily && (next.date!==original.date || next.time!==original.time)
+          ? [...(original.deadlineHistory||[]),{from:original.date,to:next.date,fromTime:original.time,toTime:next.time,changed:Date.now()}] : original.deadlineHistory;
+        return {...s,tasks:s.tasks.map(t=>t.id===task.id?{...next,deadlineHistory,sortOrder:next.category===original.category && next.daily===original.daily?original.sortOrder:undefined,category:s.categories.includes(next.category)?next.category:""}:t)};
       });setEditing(null);setNotice({text:"已保存修改"});
     }}/>;
-    const done=settling.includes(key);
-    const urgent=urgencyLabel(task,today,now);
-    const color=done ? undefined : task.color || (urgent ? state?.settings.urgentColor || defaultUrgentColor : undefined);
-    return <div key={key} data-order-id={view==="all" && !done ? task.id : undefined} tabIndex={view==="all" && !done ? 0 : undefined} aria-keyshortcuts={view==="all"?"Alt+ArrowUp Alt+ArrowDown":undefined} style={color ? {"--td-mark":color} as CSSProperties : undefined} className={"td-row"+(color?" td-marked":"")+(done?" td-checked":"")}>
-      <button type="button" className="td-tick" role="checkbox" aria-label={"完成「"+task.title+"」"} aria-checked={done} disabled={done||(task.daily&&occ>today)} onClick={()=>void complete(entry)}><svg viewBox="0 0 20 20" aria-hidden><path d="M4 10l4 4 8-9" pathLength="1"/></svg></button>
-      <div><strong>{task.title}</strong><small>{urgent && <b className="td-urgency">{urgent}</b>}{view!=="all" && task.category && <span>{task.category}</span>}{timing(entry,today)}{task.priority && urgent!=="高优先级" && " · "+priorityLabels[task.priority]+"优先级"}</small></div>
-      <button className="td-link" aria-label={"编辑「"+task.title+"」"} onClick={()=>setEditing({key:editKey,original:task})}>编辑</button></div>;
+    const recorded=doneKeys.has(key),done=settling.includes(key)||recorded;
+    const urgent=task.disposition?"":deadlineLabel(task,today,now);
+    const color=task.color || (task.category?categoryColor(task.category,state?.settings.categoryColors):undefined);
+    const priority=task.priority ? priorityCode[priorityChoice(task)] : "";
+    const deadline=view==="week"?"":urgent;
+    const meta=groupTitle==="今日重点"?focusReason(task,today):[view==="week"?task.time:task.daily?timing(entry,today):"",priority,task.estimateMinutes?duration(task.estimateMinutes):""].filter(Boolean).join(" · ");
+    return <div key={key} data-recorded={recorded} data-order-id={view==="all" && !done ? task.id : undefined} tabIndex={view==="all" && !done ? 0 : undefined} aria-keyshortcuts={view==="all"?"Alt+ArrowUp Alt+ArrowDown":undefined} style={color ? {"--td-mark":color} as CSSProperties : undefined} className={"td-row"+(task.color?" td-explicit-color":"")+(color?" td-marked":"")+(done?" td-checked":"")}>
+      <button type="button" className="td-tick" role="checkbox" aria-label={(recorded?"恢复「":"完成「")+task.title+"」"} aria-checked={done} disabled={settling.includes(key)||!!task.disposition||(task.daily&&occ>today)} onClick={()=>recorded?void restore(key):void complete(entry)}><svg viewBox="0 0 20 20" aria-hidden><path d="M4 10l4 4 8-9" pathLength="1"/></svg></button>
+      <div><strong>{task.title}</strong><small>{task.category && <span className="td-category-label"><i style={{backgroundColor:categoryColor(task.category,state?.settings.categoryColors)}}/>{task.category}</span>}
+        {deadline && <span className="td-meta" data-urgent={!done && task.date<=today}>{deadline}</span>}
+        {meta && <span className="td-meta">{meta}</span>}
+        {task.planDate && view!=="week" && <span className="td-plan-date">计划 {task.planDate.slice(5)}</span>}</small></div>
+      <button disabled={done} className="td-link" aria-label={"编辑「"+task.title+"」"} onClick={()=>setEditing({key:editKey,original:task})}>编辑</button></div>;
   }
   function renderEvent(event:CalendarEvent,day:string){
     return <div key={"event:"+event.id} className="td-row td-event-row" style={{"--td-mark":event.color} as CSSProperties}>
@@ -206,8 +257,9 @@ export default function PrivateTodoWorkspace() {
   return <main className="td-app" style={{"--td-urgent":state?.settings.urgentColor || defaultUrgentColor} as CSSProperties}>
     <header className="td-top"><div><span className="td-brand">Context Reader</span><span className="td-separator">/</span><b>私人待办</b></div><Link href="/" prefetch={true}>← 返回首页</Link></header>
     {error && <p role="alert" className="td-error">{error} <button onClick={()=>snapshot?void refresh():location.reload()}>重新连接</button></p>}
-    {!ready ? <p className="td-loading" role="status">{error?"暂时无法打开清单。":"正在打开你的清单…"}</p> : <div className="td-grid" data-view={view}>
+    {!ready ? <p className="td-loading" role="status">{error?"暂时无法打开清单。":"正在打开你的清单…"}</p> : <div className="td-grid" data-view={view} data-collapsed={railClosed}>
       <aside className="td-rail">
+        <button className="td-fold" aria-label={railClosed?"展开侧栏":"折叠侧栏"} aria-expanded={!railClosed} onClick={()=>{setRailClosed(!railClosed);try{localStorage.setItem("todo.nav.collapsed",String(!railClosed))}catch{}}}>{railClosed?"☰":"收起侧栏 ‹"}</button>
         <form id="quick-form" className="td-capture" onSubmit={e=>e.preventDefault()}>
           <label htmlFor="task-input">随手记</label><textarea ref={input} id="task-input" rows={1} maxLength={4000} placeholder="随手记…" disabled={!captureReady}/>
           <div className="td-capture-foot"><button type="submit" disabled={!captureReady} aria-label="整理待办">记下 ↵</button></div>
@@ -217,7 +269,10 @@ export default function PrivateTodoWorkspace() {
           }}>记事件</button>
           <div id="record-status" role="status"/>{captureIssue && <p role="alert">{captureIssue}</p>}
         </form>
-        <nav aria-label="清单范围">{nav.map(([value,title])=><button key={value} aria-current={view===value?"page":undefined} onClick={()=>{if(value==="today")selectReviewDay(today);else {if(value==="journal")setJournalDate("");setView(value);setEditing(null)}}}>{title}</button>)}</nav>
+        <nav aria-label="清单范围">{navOrder.map((value,i)=><div key={value}><button aria-current={view===value || (view==="day" && value==="calendar")?"page":undefined} onClick={()=>{if(value==="today")selectReviewDay(today);else {if(value==="journal")setJournalDate("");setView(value);setEditing(null)}}}>
+          {labels[value]}{counts[value]!==undefined && <small>{counts[value]}</small>}</button>
+          {ordering && <><button aria-label={"上移"+labels[value]} disabled={!i} onClick={()=>changeNav(i,-1)}>↑</button><button aria-label={"下移"+labels[value]} disabled={i===navOrder.length-1} onClick={()=>changeNav(i,1)}>↓</button></>}</div>)}</nav>
+        <button className="td-nav-order" aria-pressed={ordering} onClick={()=>setOrdering(!ordering)}>{ordering?"完成排序":"调整导航顺序"}</button>
         <button className="td-settings" onClick={()=>setSettingsBase(state!.settings)}>待办设置</button>
       </aside>
       <section className="td-agenda" ref={agenda}>
@@ -227,9 +282,16 @@ export default function PrivateTodoWorkspace() {
           {view==="journal" && <div className="td-journal-tools"><label>日志日期 <input type="date" max={today} value={journalDate||today} onChange={e=>{if(e.target.value && e.target.validity.valid)setJournalDate(e.target.value)}}/></label><JournalExport state={state!} today={today}/></div>}
           <DailyJournal day={reviewing?reviewDate:journalDate||today} today={today} state={state!} complete={complete} restore={restore}/>
         </> : <>
+        {view==="today" ? <TodayPlan key={today} state={displayState!} today={today} now={now} row={renderRow} event={renderEvent} save={saveFocus} report={text=>setNotice({text})} history={renderHistory}/> :
+        view==="week"?<WeekPlan state={displayState!} today={today} row={renderRow} event={renderEvent} move={reschedule}/> :
+        view==="calendar"?null :
+        ["waiting","cancelled","inbox"].includes(view)?(()=>{
+          const tasks=view==="inbox"?inbox:state!.tasks.filter(t=>t.disposition===view);
+          return tasks.length?tasks.map(task=>renderRow({task,occ:task.date},view)):<p className="td-empty">{labels[view]}暂无事项。</p>;
+        })():<>
         {view==="all" && <label className="td-filter">分类<select value={categoryFilter} onChange={e=>{setCategoryFilter(e.target.value);setEditing(null)}}><option value="">所有分类</option>{state!.categories.map(c=><option key={c}>{c}</option>)}</select></label>}
         {view==="upcoming" && <p className="td-caption">显示这段时间的日程和到期待办，全天待办按当天结束计算。</p>}
-        {(view==="today" || view==="day") && traditionalFestival(shownDay) && <p className="td-caption">{traditionalFestival(shownDay)}</p>}
+        {view==="day" && traditionalFestival(shownDay) && <p className="td-caption">{traditionalFestival(shownDay)}</p>}
         {renderEvents(shownEvents,shownDay,"当日日程")}
         {view==="upcoming" ? upcoming.length ? upcoming.map(({day,items})=>
           <section key={day} className="td-group"><h2>{day===today?"今天":"明天"}</h2>{items.map(item=>
@@ -238,21 +300,11 @@ export default function PrivateTodoWorkspace() {
           : view==="history"?historyDates.size?[...historyDates].map(([day,records])=><section key={day} className="td-group"><h2>{day}</h2>{renderHistory(records)}</section>):<p className="td-empty">勾选完成的待办会按日期留在这里。</p>:
           groups.length?groups.map(group=><section key={group.category===undefined ? group.title : "category:"+group.category} className="td-group"><div className="td-group-head"><h2>{group.title}</h2>{group.category!==undefined && <ScopedAdd openEvent={openEvent} key={group.category} category={group.category} ready={captureReady}/>}{group.category!==undefined && group.rows.some(e=>e.task.sortOrder!==undefined) && <button className="td-link td-reset-order" onClick={()=>void saveOrder(group.category!,null)}>按截止时间排序</button>}</div>
             {group.category!==undefined ? <SortableTasks onMove={move=>void saveOrder(group.category!,move)}>{group.rows.map(entry=>renderRow(entry,group.title))}</SortableTasks> : group.rows.map(entry=>renderRow(entry,group.title))}</section>):
-          shownEvents.length || (view==="today" && undatedGroups.length)?null:<p className="td-empty">{view==="today"?"今天还没有要开工、到期或例行的待办。":view==="day"?"这一天没有待完成的事项。":"这个范围内没有待完成的事项。"}</p>}
-        {view==="today" && <>
-          {!groups.some(group=>group.title==="明日待办") && <section className="td-group"><h2>明日待办</h2><p className="td-caption">明天没有待完成的事项。</p></section>}
-          {renderEvents(tomorrowEvents,tomorrow,"明日日程")}
-          <details className="td-done"><summary>今日已完成 · {historyDates.get(today)?.length||0}</summary>{renderHistory(historyDates.get(today)||[])}</details>
-          {undatedGroups.length>0 && <section className="td-group"><h2>未定日期</h2>
-            {undatedGroups.map(group=><section key={group.category} className="td-undated-category">
-              <h3>{group.title}</h3>
-              {group.rows.map(entry=>renderRow(entry,"未定日期"))}
-            </section>)}
-          </section>}</>}
+          shownEvents.length?null:<p className="td-empty">{view==="day"?"这一天没有待完成的事项。":"这个范围内没有待完成的事项。"}</p>}
         {view==="day" && <button className="td-link" onClick={()=>selectReviewDay(today)}>返回今天</button>}
-        </>}
+        </>}</>}
       </section>
-      <section className="td-calendar" aria-label="月历"><div className="td-calendar-head"><h2>{month.slice(0,4)} 年 {Number(month.slice(5))} 月</h2>
+      {(view==="calendar" || view==="day") && <section className="td-calendar" aria-label="月历"><div className="td-calendar-head"><h2>{month.slice(0,4)} 年 {Number(month.slice(5))} 月</h2>
         <div><button className="td-event-add" aria-label="添加日历事件" onClick={()=>setEventEditor({original:null,day:view==="day"?selected:month===today.slice(0,7)?today:month+"-01"})}>＋ 事件</button><button aria-label="上个月" onClick={()=>{setMonth(nextMonth(month,-1));setHoverDay("")}}>‹</button><button onClick={()=>selectReviewDay(today)}>今</button><button aria-label="下个月" onClick={()=>{setMonth(nextMonth(month,1));setHoverDay("")}}>›</button></div></div>
         <div className="td-month">{[..."一二三四五六日"].map(d=><span className="td-week" key={d}>{d}</span>)}{cells.map(d=>{
           const rows=contents.get(d)||[];
@@ -261,7 +313,7 @@ export default function PrivateTodoWorkspace() {
           return <button key={d} className={"td-cell "+(d===today?"td-cell-today ":"")+(d===selected&&(view==="day" || reviewing)?"td-selected ":"")+(d.slice(0,7)!==month?"td-other ":"")} onClick={()=>jump(d)} onFocus={()=>setHoverDay(d)} onMouseEnter={()=>setHoverDay(d)} aria-label={dateLabel(d,today)+(festival?"，"+festival:"")+"，"+rows.length+"项安排"+(highCount?"，其中"+highCount+"项高优先级":"")}>
             <span className="td-cell-date"><b>{Number(d.slice(-2))}</b>{(festival || relativeDayLabel(d,today)) && <span className="td-date-labels">{festival && <small className="td-holiday">{festival}</small>}{relativeDayLabel(d,today) && <small className="td-relative-day">{relativeDayLabel(d,today)}</small>}</span>}</span>
             {rows.map(item=>{
-              const mark=item.event?.color || item.task?.color || (item.task && urgencyLabel(item.task,today,now) ? "var(--td-urgent)" : undefined);
+              const mark=item.event?.color || item.task?.color || (item.task?.category ? categoryColor(item.task.category,state!.settings.categoryColors) : undefined);
               return <span key={item.key} style={mark ? {"--td-mark":mark} as CSSProperties : undefined} data-marked={mark ? true : undefined} className={"td-cell-item"+(item.high?" td-priority-high":"")} title={item.timeLabel+" · "+item.title}>
                 <span className="td-item-title">{item.event?.frequency==="week" && "周内·"}{item.title}</span>
                 {item.time && <time>{item.time}</time>}
@@ -271,13 +323,13 @@ export default function PrivateTodoWorkspace() {
         {monthHasHigh && <p className="td-legend"><span className="td-priority-high">高优先级</span></p>}
         {previewDay && <div className="td-day-preview"><b>{dateLabel(previewDay,today)}{traditionalFestival(previewDay) && " · "+traditionalFestival(previewDay)}</b>{(contents.get(previewDay)||[]).map(item=>
           <p key={item.key}>{item.high&&<span className="td-priority-high">高优先级</span>}{item.timeLabel}　{item.title}</p>)}{!contents.get(previewDay)?.length&&<p>这天暂时空着。</p>}</div>}
-      </section>
+      </section>}
       <button className="td-mobile-add" onClick={()=>{input.current?.scrollIntoView({block:"center"});input.current?.focus()}}>＋ 随手记</button>
       <dialog id="capture-dialog" aria-label="确认待办"/>
       {eventEditor && <CalendarEventEditor initialTitle={eventEditor.title} day={eventEditor.day} original={eventEditor.original} close={()=>setEventEditor(null)} save={changeEvent} remove={()=>changeEvent(null)}/>}
       {settingsBase && <SettingsEditor settings={settingsBase} categories={state!.categories} close={()=>setSettingsBase(null)} onSave={async(next,added,removed,renamed)=>{
         await mutate(s=>{
-          if([...new Set([...Object.keys(settingsBase),...Object.keys(s.settings)])].some(k=>s.settings[k as keyof Settings]!==settingsBase[k as keyof Settings]))throw Error("设置已在另一处更新，请重新打开设置确认。");
+          if([...new Set([...Object.keys(settingsBase),...Object.keys(s.settings)])].some(k=>JSON.stringify(s.settings[k as keyof Settings])!==JSON.stringify(settingsBase[k as keyof Settings])))throw Error("设置已在另一处更新，请重新打开设置确认。");
           return {...updateCategories(s,added,removed,renamed),settings:next};});
         const activeRename=renamed.find(item=>item.from===chosenCategory);
         if(activeRename)setCategoryFilter(activeRename.to);

@@ -1,5 +1,5 @@
 import type { PrivateTodoState, TodoTask } from "./privateTodoState";
-import { dailyStart, dueTime, eventRepeatLabel, eventsOnDay, isoDay, occurrenceKey, plusDays, priorityLabels, taskGroups } from "@/components/todo/planner-model";
+import { dailyStart, dueTime, eventRepeatLabel, eventsOnDay, isoDay, occurrenceKey, plusDays, priorityChoice, priorityLabels, taskGroups } from "@/components/todo/planner-model";
 
 export function dotTodo(state:PrivateTodoState, now:number) {
   const today = isoDay(now);
@@ -8,6 +8,7 @@ export function dotTodo(state:PrivateTodoState, now:number) {
   const pendingDaily = new Map(taskGroups(state,"today",today,today,now).flatMap(g=>g.rows)
     .filter(r=>r.task.daily).map(r=>[r.task.id,r.occ]));
   function status(t:TodoTask) {
+    if(t.disposition) return t.disposition==="waiting" ? "等待中" : "已取消";
     if (t.daily) {
       if (dailyStart(t)>today) return "尚未开始";
       if (done.has(occurrenceKey(t,today))) return "今日已完成";
@@ -20,7 +21,8 @@ export function dotTodo(state:PrivateTodoState, now:number) {
     return t.date===today ? "今日到期未完成" : "待办";
   }
   const tasks=state.tasks.map(t=>({id:t.id,title:t.title,category:t.category,createdDay:t.created,
-    status:status(t),priority:t.priority,priorityLabel:priorityLabels[t.priority],time:t.time||null,
+    status:status(t),priority:t.priority,priorityLabel:priorityLabels[priorityChoice(t)],time:t.time||null,
+    planDay:t.planDate??null,estimateMinutes:t.estimateMinutes??null,deadlineHistory:t.deadlineHistory??[],
     dueDay:t.daily?null:t.date||null,startWorkDay:!t.daily&&t.date?plusDays(t.date,-t.lead):null,leadDays:t.lead,
     recurrence:t.daily?"每日":"一次",dailyStart:t.daily?dailyStart(t):null,
     missedPolicy:t.daily?(t.missed==="carry"?"保留待补":"次日跳过"):null,oldestPendingOccurrence:pendingDaily.get(t.id)??null,
@@ -30,7 +32,7 @@ export function dotTodo(state:PrivateTodoState, now:number) {
     return {id:h.key,taskId:h.taskId,title:h.title,category:h.category,recurrence:h.daily?"每日":"一次",
       occurrenceDay:h.occ,completedAt:h.importedWithoutCompletionDate?null:new Date(h.finished).toISOString(),
       creditedDay:h.importedWithoutCompletionDate?null:h.creditedDay||isoDay(h.finished),unknownCompletionDate:!!h.importedWithoutCompletionDate,
-      priority:rule?priorityLabels[rule.priority]:null,dueDay:rule?(h.daily?h.occ:rule.date||null):null,time:rule?.time||null,
+      priority:rule?priorityLabels[priorityChoice(rule)]:null,dueDay:rule?(h.daily?h.occ:rule.date||null):null,time:rule?.time||null,
       ruleSource:h.ruleAtCompletion?"完成时快照":rule?"目前的任务设置":"历史记录未保留设置"};
   });
   const todaysEvents=new Set(eventsOnDay(state.events??[],today).map(e=>e.id));

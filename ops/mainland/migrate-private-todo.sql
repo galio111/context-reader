@@ -27,7 +27,7 @@ revoke all on function public.personal_todo_owner_active(uuid) from public, anon
 grant execute on function public.personal_todo_owner_active(uuid) to service_role;
 
 insert into public.personal_todo_workspace (owner_id, state) values (:'todo_owner_id'::uuid,
-'{"version":1,"categories":["学习","生活","班级事务","个人项目"],"tasks":[],"history":[],"settings":{"learnDefaults":true,"defaultMissed":"skip","emailEnabled":false,"emailAddress":"","remindMinutes":60,"allDayTime":"18:00"}}'::jsonb)
+'{"version":1,"categories":["课程学业","科研实验","英语学习","编程与AI","升学规划","班级事务","个人生活","兴趣探索"],"tasks":[],"history":[],"settings":{"learnDefaults":true,"defaultMissed":"skip","emailEnabled":false,"emailAddress":"","remindMinutes":60,"allDayTime":"18:00"}}'::jsonb)
 on conflict(singleton) do nothing;
 -- Abort atomically if the principal is ambiguous, inactive or would replace the bound owner.
 select 1 / (public.personal_todo_owner_active(:'todo_owner_id'::uuid))::integer as owner_verified;

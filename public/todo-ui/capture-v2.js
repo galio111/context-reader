@@ -244,7 +244,7 @@
       catGroup.append(labelled("分类", category), btn("tc-link", "新建分类", () => showCategoryAddition(catGroup, category)));
       if (item.categoryReason) catGroup.append(n("small", "tc-category-reason", item.categoryReason));
       options.append(catGroup);
-      const priorities = [["","不设置"],["high","高"],["normal","普通"],["low","低"]];
+      const priorities = [["","不设置"],["high","P1 非常重要"],["important","P2 重要"],["normal","P3 普通"],["low","P4 可选"]];
       const priorityField = labelled("优先级", listSelect(priorities, item.priority, (v) => {
         dirty(); item.priority = v; item.priorityReason = ""; priorityField.querySelector("small")?.remove();
       }));

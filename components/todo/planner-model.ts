@@ -5,7 +5,7 @@ export type TodoData=PrivateTodoState;
 export type Settings=TodoData["settings"];
 export type Snapshot=PrivateTodoSnapshot;
 export interface Entry {task: Task; occ: string}
-export type View = "today" | "upcoming" | "all" | "day" | "history" | "journal";
+export type View = "today" | "upcoming" | "all" | "day" | "history" | "journal" | "week" | "calendar" | "inbox" | "waiting" | "cancelled";
 import {lunarMonths,lunarDays,nextLunarOccurrence} from "./lunar-calendar";
 const dayMs = 86400000;
 export const isoDay = (now = Date.now()) => new Date(now + 8 * 3600000).toISOString().slice(0, 10);
@@ -31,7 +31,14 @@ export function urgencyLabel(task: Task, today: string, now: number) {
   }
   return task.priority === "high" ? "高优先级" : "";
 }
-export const priorityLabels = {"": "未指定", low: "低", normal: "普通", high: "高"};
+export const priorityLabels = {"": "未指定", low: "低", normal: "普通", important: "重要", high: "高"};
+// P2 uses the legacy high flag so older writers, journals and rollback builds can still save the snapshot.
+export function priorityChoice(task:Pick<Task,"priority"|"priorityLevel">) {
+  return task.priority==="high" && task.priorityLevel===2 ? "important" : task.priority;
+}
+export function priorityFields(choice:keyof typeof priorityLabels):Pick<Task,"priority"|"priorityLevel"> {
+  return choice==="important" ? {priority:"high",priorityLevel:2} : {priority:choice,priorityLevel:undefined};
+}
 export const dailyStart = (t: Task) => t.date || t.created;
 
 export type CategoryRename = {from:string; to:string};
@@ -65,7 +72,7 @@ export function nextMonth(month: string, step: number) {
   return start.toISOString().slice(0, 7);
 }
 export function dayEntries(tasks: Task[], day: string): Entry[] {
-  return tasks.filter(t => !t.daily && t.date === day).map(task => ({task, occ: day}));
+  return tasks.filter(t => !t.disposition && !t.daily && t.date === day).map(task => ({task, occ: day}));
 }
 export function weekStart(day:string) {
   return plusDays(day,-((new Date(day+"T12:00:00Z").getUTCDay()+6)%7));
@@ -154,20 +161,20 @@ export function reorderCategory(state:TodoData,category:string,move:TaskMove|nul
   const order=new Map(next.map((id,i)=>[id,i]));
   return {...state,tasks:state.tasks.map(t=>order.has(t.id)?{...t,sortOrder:order.get(t.id)}:t)};
 }
-const rank = {high: 0, normal: 1, "": 1, low: 2};
+const rank = {high: 0, important: 1, normal: 2, "": 2, low: 3};
 export function taskGroups(state: TodoData, view: View | "undated", today: string, selected: string, now: number) {
   const completed = new Set(state.history.map(h => h.key));
   const pending = (e: Entry) => !completed.has(occurrenceKey(e.task, e.occ));
   const groups: {title: string; category?: string; rows: Entry[]}[] = [];
   function add(title: string, entries: Entry[], prioritySort = false) {
-    const rows = entries.filter(pending).sort((a, b) => (prioritySort ? rank[a.task.priority] - rank[b.task.priority] : 0) || byDeadline(a, b));
+    const rows = entries.filter(pending).sort((a, b) => (prioritySort ? rank[priorityChoice(a.task)] - rank[priorityChoice(b.task)] : 0) || byDeadline(a, b));
     if (rows.length) groups.push({title, rows});
   }
   if (view === "all" || view === "undated") {
     const byCategory = new Map<string, Entry[]>(state.categories.map(category => [category, []]));
     for (const task of state.tasks) {
       const entry = {task, occ: task.date};
-      if (task.daily || (view === "undated" && task.date) || !pending(entry)) continue;
+      if (task.disposition || task.daily || (view === "undated" && task.date) || !pending(entry)) continue;
       if (!byCategory.has(task.category)) byCategory.set(task.category, []);
       byCategory.get(task.category)!.push(entry);
     }
@@ -193,6 +200,7 @@ export function taskGroups(state: TodoData, view: View | "undated", today: strin
   }
   const overdue: Entry[] = [], attention: Entry[] = [], daily: Entry[] = [];
   for (const task of state.tasks) {
+    if (task.disposition) continue;
     if (task.daily) {
       const start = dailyStart(task);
       if (start > today) continue;
@@ -202,9 +210,9 @@ export function taskGroups(state: TodoData, view: View | "undated", today: strin
       continue;
     }
     const row = {task, occ: task.date};
-    if (!task.date) continue;
-    else if (dueTime(task.date, task.time) < now) overdue.push(row);
-    else if (plusDays(task.date, -task.lead) <= today) attention.push(row);
+    if (task.date && dueTime(task.date, task.time) < now) overdue.push(row);
+    else if (task.date===today || (task.planDate ? task.planDate<=today : task.date && plusDays(task.date,-task.lead)<=today))
+      attention.push({...row,occ:task.planDate || task.date});
   }
   add("已过截止", overdue, true); add("该动手了", attention, true); add("每日任务", daily, true);
   add("明日待办",dayEntries(state.tasks,plusDays(today,1)),true);

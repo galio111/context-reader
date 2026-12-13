@@ -164,3 +164,93 @@
 @media(prefers-reduced-motion:reduce){.td-app *, .td-app *:before,.td-app *:after{animation-duration:.001ms!important;transition-duration:.001ms!important}}
 [data-context-theme=night] .td-app{--td-ink:#e4edf3;--td-sub:#b9c7d2;--td-line:#405261;--td-blue:#9ccbec;--td-fill:#30485a;--td-paper:#1c2832;--td-rail:#23333f;color-scheme:dark}
 [data-context-theme=night] .td-app :is(.td-primary,.td-mobile-add,.td-capture-foot button){color:#172937}
+
+/* Daily planner shares the calendar, capture and journal theme tokens. */
+.td-grid{max-width:1460px;grid-template-columns:210px minmax(0,1fr);column-gap:clamp(24px,4vw,68px)}
+.td-grid .td-agenda{max-width:960px;width:100%}
+.td-grid[data-view=week] .td-agenda{max-width:none}
+.td-grid .td-calendar{grid-column:2;max-width:1120px;width:100%}
+.td-grid[data-view=calendar] .td-agenda{align-self:start}
+.td-grid[data-view=calendar] .td-rail,.td-grid[data-view=day] .td-rail{grid-row:1 / span 2}
+.td-rail{padding-right:16px;border-right:1px solid var(--td-line);gap:14px}
+.td-rail nav>div{display:flex;align-items:center}
+.td-rail nav>div>button:first-child{display:flex;align-items:center;justify-content:space-between;flex:1;gap:10px}
+.td-rail nav small{font-size:12px;color:var(--td-sub);font-variant-numeric:tabular-nums}
+.td-fold,.td-nav-order{align-self:flex-start;font-size:12px;color:var(--td-sub);padding:6px 10px}
+.td-agenda h1{font-size:clamp(28px,3vw,38px)}
+.td-agenda h2{font-size:17px;letter-spacing:-.02em;color:var(--td-ink)}
+.td-agenda .td-group{padding-top:26px}
+.td-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:20px 0 14px}
+.td-metrics div{display:grid;align-content:start;gap:2px}
+.td-metrics small,.td-focus h2 small,.td-week-plan h2 small,.td-week-plan header p,.td-plan-tools>span{font-size:12px;font-weight:450;color:var(--td-sub)}
+.td-metrics b{font-size:clamp(18px,2vw,27px);line-height:1.4;font-weight:600;font-variant-numeric:tabular-nums}
+.td-metrics [data-alert=true] b,.td-row .td-meta[data-urgent=true],.td-load{color:var(--td-alert,#a23a26)}
+[data-context-theme=night] .td-app{--td-alert:#ffa995}
+.td-progress{display:block;width:100%;height:4px;padding:0;border:0;appearance:none;border-radius:4px;overflow:hidden;background:var(--td-fill);color:var(--td-blue)}
+.td-progress::-webkit-progress-bar{background:var(--td-fill)}.td-progress::-webkit-progress-value{background:var(--td-blue)}.td-progress::-moz-progress-bar{background:var(--td-blue)}
+.td-focus{margin-top:22px;border-left:3px solid var(--td-blue);background:var(--td-rail);padding:14px clamp(12px,2vw,24px);border-radius:0 8px 8px 0}
+.td-focus header,.td-focus header>div,.td-plan-tools,.td-plan-tools>div,.td-estimate>div{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.td-focus header{justify-content:space-between}.td-focus h2{font-size:20px;font-weight:650}.td-focus h2 small{margin-left:3px}
+.td-focus button:not(.td-tick,.td-link),.td-plan-tools button,.td-estimate button{font-size:13px;color:var(--td-blue);padding:5px 8px;border-radius:5px}
+.td-focus button[aria-pressed=true],.td-plan-tools button[aria-pressed=true],.td-estimate button[aria-pressed=true]{background:var(--td-fill);font-weight:650}
+.td-focus-line{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:center;border-bottom:1px solid var(--td-line)}
+.td-focus-line:last-child{border-bottom:0}.td-focus-line .td-row{border:0}
+.td-focus-index{color:var(--td-sub);font:italic 22px Georgia,serif;text-align:left}
+.td-row.td-marked,.td-event-row{background:transparent;padding-inline:0}
+.td-row small .td-category-label,.td-row small .td-meta,.td-row small .td-plan-date{display:inline;background:transparent;color:var(--td-sub);padding:0}
+.td-category-label i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+.td-marked strong{border-inline-start:2px solid var(--td-mark);padding-inline-start:7px}
+.td-row .td-meta[data-urgent=true]{font-weight:600}
+.td-event-row strong{border-left:2px solid var(--td-mark);padding-left:8px}
+.td-focus-options{max-height:50vh;overflow:auto}.td-focus-options label{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid var(--td-line);overflow-wrap:anywhere}
+.td-search,.td-plan-tools select{background:var(--td-paper);color:var(--td-ink);border:1px solid var(--td-line);padding:7px;border-radius:5px}.td-search{width:100%;margin:12px 0}
+.td-preview h3{font-size:13px;color:var(--td-sub);margin-top:12px}
+.td-plan-tools{margin:15px 0;gap:10px}.td-plan-tools>div{border:1px solid var(--td-line);border-radius:6px;padding:2px;gap:1px}
+.td-week-plan section{min-width:0;padding:12px 0;border-top:1px solid var(--td-line)}
+.td-week-plan section[data-today=true] header h2{color:var(--td-blue)}.td-week-plan section[data-today=true]{border-top:2px solid var(--td-blue)}
+.td-week-plan section[data-drop=true]{outline:2px dashed var(--td-blue);outline-offset:-2px;background:var(--td-fill)}
+.td-week-plan header h2{font-weight:650}.td-week-plan header p{margin-top:3px}
+.td-week-entry>small,.td-load{display:block;font-size:12px;margin-top:8px}
+.td-week-entry>small{color:var(--td-sub)}.td-week-entry .td-row{min-height:46px;padding-top:0}
+.td-board{display:grid;grid-auto-flow:column;grid-auto-columns:max(140px,calc((100% - 36px)/7));gap:6px;overflow-x:auto;padding-bottom:12px}
+.td-board section{padding:10px 8px;background:var(--td-rail);min-height:260px}
+.td-board .td-week-entry{background:var(--td-paper);padding:4px 7px;margin-top:8px;cursor:grab;border:1px solid var(--td-line);border-radius:5px}
+.td-board .td-row{grid-template-columns:27px minmax(0,1fr);gap:2px;border:0}
+.td-board .td-row .td-link{grid-column:2;justify-self:end}
+.td-board .td-fields{grid-template-columns:1fr}
+.td-category-row{grid-template-columns:auto minmax(0,1fr) auto auto}
+.td-app .td-category-row input[type=color]{width:32px}
+@media(min-width:761px){
+  .td-grid[data-collapsed=true]{grid-template-columns:44px minmax(0,1fr)}
+  .td-grid[data-collapsed=true] .td-rail>:not(.td-fold){display:none}
+  .td-grid[data-collapsed=true] .td-rail{padding:0;border:0}
+  .td-timeline section{display:grid;grid-template-columns:minmax(126px,22%) minmax(0,1fr);column-gap:20px}
+  .td-timeline header{grid-column:1;grid-row:1 / span 100}.td-timeline .td-week-entry,.td-timeline .td-event-row{grid-column:2}
+}
+@media(max-width:760px){
+  .td-grid{padding-top:10px;gap:14px}.td-rail{border:0;padding:0;gap:4px;grid-template-columns:minmax(0,1fr) auto}
+  .td-rail nav{grid-column:1;min-width:0}.td-rail .td-nav-order,.td-rail .td-fold{display:none}.td-rail .td-settings{grid-column:2}
+  .td-grid[data-view=today] .td-rail{order:0}
+  .td-metrics{gap:4px;padding:12px 0}.td-metrics small{font-size:11px}.td-metrics b{font-size:17px}
+  .td-focus{margin-top:16px;padding:10px}.td-focus-line{grid-template-columns:15px minmax(0,1fr)}.td-focus-index{font-size:18px}
+  .td-focus h2{font-size:18px}.td-heading h1{font-size:27px}.td-review-heading{gap:5px}
+  .td-plan-tools>span{width:100%}.td-board{grid-auto-columns:180px}
+}
+@media(pointer:coarse){
+  .td-app :is(button,summary,select,input:not([type=checkbox]),.td-row .td-link){min-height:44px}
+  .td-app button,.td-app .td-tick{min-width:44px}
+  .td-app .td-row:not(.td-event-row,.td-review-row){grid-template-columns:44px minmax(0,1fr) auto}
+  .td-board .td-row:not(.td-event-row,.td-review-row){grid-template-columns:44px minmax(0,1fr)}
+  .td-rail nav button{min-height:44px}
+}
+.td-row .td-meta[data-urgent=true]{color:color-mix(in srgb,var(--td-urgent) 70%,var(--td-ink))}
+.td-marked:not(.td-explicit-color) strong{border:0;padding:0}
+.td-board .td-week-entry .td-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name name" "check edit";align-items:center}
+.td-board .td-week-entry .td-row>div{grid-area:name}
+.td-board .td-week-entry .td-tick{grid-area:check;justify-self:start}
+.td-board .td-week-entry .td-link{grid-area:edit}
+.td-board .td-week-entry small{margin-top:3px}
+@media(max-width:760px){.td-metrics{grid-template-columns:.85fr .85fr 1.6fr .55fr}}
+.td-overdue-tools{margin-block:10px}.td-overdue-tools>strong{font-size:13px}
+.td-row[data-recorded=true] .td-tick svg{display:none}
+.td-row[data-recorded=true] .td-tick:after{content:"✓";grid-area:1/1;align-self:center;justify-self:center;color:var(--td-paper);font:bold 15px/1 sans-serif}

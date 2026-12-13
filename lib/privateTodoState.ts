@@ -8,8 +8,13 @@ export type TodoTask = {
   daily: boolean;
   missed: "skip" | "carry";
   priority: "" | "high" | "normal" | "low";
+  priorityLevel?: 2;
   color?: string;
   created: string;
+  planDate?: string;
+  estimateMinutes?: number;
+  disposition?: "waiting" | "cancelled";
+  deadlineHistory?: {from: string; to: string; fromTime: string; toTime: string; changed: number}[];
   sortOrder?: number;
   skippedDates?: string[];
 };
@@ -29,7 +34,7 @@ export type TodoCompletion = {
   finished: number;
   creditedDay?: string;
   importedWithoutCompletionDate?: true;
-  ruleAtCompletion?: Pick<TodoTask, "priority" | "date" | "time">;
+  ruleAtCompletion?: Pick<TodoTask, "priority" | "priorityLevel" | "date" | "time">;
 };
 
 export type PrivateTodoState = {
@@ -39,7 +44,10 @@ export type PrivateTodoState = {
   events?: CalendarEvent[];
   history: TodoCompletion[];
   eventChecks?: {eventId:string; day:string; title:string; finished:number}[];
+  focusPlan?: {day: string; ids: string[]; locked: boolean};
   settings: {
+    categoryColors?: Record<string, string>;
+    dailyMinutes?: number;
     learnDefaults: boolean;
     defaultMissed: "skip" | "carry";
     emailEnabled: boolean;
@@ -74,6 +82,13 @@ function task(value: unknown): value is TodoTask {
     && (value.date === "" || date(value.date)) && (value.time === "" || (time(value.time) && date(value.date)))
     && integer(value.lead, 0, 3650) && typeof value.daily === "boolean" && missed(value.missed)
     && ["", "high", "normal", "low"].includes(String(value.priority)) && typeof value.priority === "string"
+    && (value.priorityLevel === undefined || value.priorityLevel === 2)
+    && (value.planDate === undefined || date(value.planDate))
+    && (value.estimateMinutes === undefined || integer(value.estimateMinutes,1,525600))
+    && (value.disposition === undefined || ["waiting","cancelled"].includes(String(value.disposition)))
+    && (value.deadlineHistory === undefined || (Array.isArray(value.deadlineHistory) && value.deadlineHistory.every(h =>
+      object(h) && (h.from === "" || date(h.from)) && (h.to === "" || date(h.to)) &&
+      (h.fromTime === "" || time(h.fromTime)) && (h.toTime === "" || time(h.toTime)) && integer(h.changed,0,8640000000000000))))
     && (value.sortOrder === undefined || integer(value.sortOrder,0,Number.MAX_SAFE_INTEGER)) && optionalColor(value.color) && date(value.created) && (value.skippedDates === undefined || (Array.isArray(value.skippedDates)
       && value.skippedDates.every(date) && unique(value.skippedDates)));
 }
@@ -96,7 +111,7 @@ function completion(value: unknown): value is TodoCompletion {
   if (!object(value) || !text(value.taskId, 160) || !date(value.occ)) return false;
   const rule = value.ruleAtCompletion;
   if (rule !== undefined && (!object(rule) || !["", "low", "normal", "high"].includes(String(rule.priority)) ||
-    !(rule.date === "" || date(rule.date)) || !(rule.time === "" || time(rule.time)))) return false;
+    (rule.priorityLevel !== undefined && rule.priorityLevel !== 2) || !(rule.date === "" || date(rule.date)) || !(rule.time === "" || time(rule.time)))) return false;
   return typeof value.daily === "boolean"
     && value.key === value.taskId + "@" + (value.daily ? value.occ : "once")
     && text(value.title, 4096) && text(value.category, 64, true)
@@ -111,6 +126,9 @@ export function isPrivateTodoState(value: unknown): value is PrivateTodoState {
     || !Array.isArray(value.tasks) || !value.tasks.every(task) || !unique(value.tasks.map(t => t.id))
     || (value.events !== undefined && (!Array.isArray(value.events) || !value.events.every(isCalendarEvent) || !unique(value.events.map(event=>event.id))))
     || !Array.isArray(value.history) || !value.history.every(completion) || !unique(value.history.map(h => h.key))) return false;
+  const plan=value.focusPlan;
+  if (plan !== undefined && (!object(plan) || !date(plan.day) || typeof plan.locked !== "boolean" ||
+    !Array.isArray(plan.ids) || !plan.ids.every(id=>text(id,160)) || !unique(plan.ids))) return false;
   const checks=value.eventChecks;
   if(checks!==undefined && (!Array.isArray(checks) || !checks.every(c=>object(c) && text(c.eventId,160) &&
     date(c.day) && text(c.title,300) && integer(c.finished,0,8640000000000000)) ||
@@ -118,6 +136,8 @@ export function isPrivateTodoState(value: unknown): value is PrivateTodoState {
   const s = value.settings;
   if (!object(s) || typeof s.learnDefaults !== "boolean" || !missed(s.defaultMissed) || typeof s.emailEnabled !== "boolean"
     || !text(s.emailAddress, 254, true) || !integer(s.remindMinutes, 0, 525600) || !optionalColor(s.urgentColor) || !time(s.allDayTime)) return false;
+  if (s.dailyMinutes !== undefined && !integer(s.dailyMinutes,1,1440)) return false;
+  if (s.categoryColors !== undefined && (!object(s.categoryColors) || !Object.entries(s.categoryColors).every(([name,color])=>text(name,64) && optionalColor(color)))) return false;
   if (!s.emailAddress) return !s.emailEnabled;
   // A single mailbox only. SMTP may otherwise interpret commas or angle brackets as a list.
   return /^[^\s@,;<>:"()\\\[\]]+@(?:[a-z\d-]+\.)+[a-z\d-]+$/i.test(s.emailAddress)
