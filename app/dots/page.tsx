@@ -1,3 +1,4 @@
+import {reportNames,isReport} from "@/lib/todoReports";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { dotCookie, readGrant } from "@/lib/personalContext";
@@ -11,9 +12,10 @@ import { dotTodo } from "@/lib/dotTodo";
 import s from "@/components/personal/Personal.module.css";
 
 export const dynamic="force-dynamic";
-type Params = Partial<Record<"invalid"|"day"|"archive"|"section"|"offset"|"part"|"date"|"article"|"document"|"paper"|"before"|"photos",string>>;
+type Params = Partial<Record<"days"|"invalid"|"day"|"archive"|"section"|"offset"|"part"|"date"|"article"|"document"|"paper"|"before"|"photos",string>>;
 const detailStyle={whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:14} as const;
 const guides:Record<Group,string>={
+  ...reportNames,
   tasks:"status 表示本次读取时的状态。每日任务按上海今天判断，oldestPendingOccurrence 是仍待完成的最早一期。leadDays 表示提前开工天数。",
   completions:"occurrenceDay 是原任务所属日期，completedAt 是实际操作时刻，creditedDay 是计入完成的日期。旧导入没有真实完成时间时为 null。ruleSource 说明截止时间和优先级的出处。",
   events:"日历事件只表示安排。空时间表示全天，周日为 0。日程没有完成率。",
@@ -84,7 +86,8 @@ export default async function Page({searchParams}:{searchParams:Promise<Params>}
     if(!visibleGroup(p.section,grant) || (p.date!==undefined&&!validDay(p.date)) || (p.before!==undefined&&!validDay(p.before))
       || (p.paper!==undefined&&!/^[a-f\d-]{36}$/i.test(p.paper))) notFound();
     const group = p.section;
-    const options = {offset:positive(p.offset),date:p.date,paper:p.paper,before:p.before,now};
+    if(p.days!==undefined&&(!/^([1-9]|[1-8][0-9]|90)$/.test(p.days)||!isReport(group)))notFound();
+    const options = {days:p.days?Number(p.days):undefined,offset:positive(p.offset),date:p.date,paper:p.paper,before:p.before,now};
     const data = await optionalGroup(() => archivePage(grant,group,options));
     return wrap(archiveLabels[group],<><p>{guides[group]}</p>{group==="experiment"&&<a href="/dots?photos=experiment">实验日志图片</a>}{p.date&&<p>筛选日期（上海） {p.date}</p>}
       {!data ? <p role="alert">这组数据暂时无法读取。 <a href={archiveURL(group, options)}>重试本页</a></p> : <>

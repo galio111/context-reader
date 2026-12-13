@@ -1,3 +1,4 @@
+import {isReport} from "./todoReports";
 import "server-only";
 import { archivePage,dotDayStats } from "./dotArchive";
 import { dotHealthReport } from "./dotHealth";
@@ -10,7 +11,7 @@ import { journalDay } from "./personalJournalServer";
 import { shiftWatchDay } from "./watchMetrics";
 import type { Category } from "./chatOAuth";
 
-export const sections={health_day:"health",health_7_days:"health",health_30_days:"health",tasks:"todo",completions:"todo",events:"todo",study_day:"study",journal_day:"journal"} as const;
+export const sections={today_overview:"todo",upcoming_tasks:"todo",overdue_tasks:"todo",project_progress:"todo",habit_summary:"todo",weekly_review:"todo",workload_forecast:"todo",inbox:"todo",ideas:"todo",task_history:"todo",health_day:"health",health_7_days:"health",health_30_days:"health",tasks:"todo",completions:"todo",events:"todo",study_day:"study",journal_day:"journal"} as const;
 export async function chatContext(owner:string,allowed:Category[],args:Record<string,unknown>,now=new Date()){
   const section=args.section;
   if(typeof section!=="string"||!Object.hasOwn(sections,section))throw new RangeError("请选择支持的资料类型。");
@@ -33,8 +34,10 @@ export async function chatContext(owner:string,allowed:Category[],args:Record<st
     const [summary,status]=await Promise.all([dotHealthReport(grant,section==="health_7_days"?7:30,end),sleepConnectionStatus(owner)]);
     return {...meta,summary,lastSourceCheck:status,url:"https://context-reader.com/health"};
   }
-  if(section==="tasks"||section==="completions"||section==="events"){
-    const list=await archivePage(grant,section,{offset,limit:40,now:+now});
+  if(isReport(section)||section==="tasks"||section==="completions"||section==="events"){
+    const days=args.days??7;
+    if(typeof days!=="number"||!Number.isInteger(days)||days<1||days>90)throw new RangeError("天数无效。");
+    const list=await archivePage(grant,section,{days,offset,limit:40,now:+now});
     return {...meta,records:list.records,nextOffset:list.next?offset+40:null,url:"https://context-reader.com/todo"};
   }
   if(section==="study_day"){

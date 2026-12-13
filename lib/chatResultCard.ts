@@ -20,6 +20,8 @@ small{display:block;margin-top:12px;color:GrayText}li{overflow-wrap:anywhere}sum
 <script>
 const labels = {
   health_day: "每日健康与睡眠", health_7_days: "近 7 天健康记录", health_30_days: "近 30 天健康记录",
+  today_overview:"今日概览", upcoming_tasks:"近期任务", overdue_tasks:"逾期任务", project_progress:"项目进度", habit_summary:"习惯统计",
+  weekly_review:"周回顾", workload_forecast:"工作量预测", inbox:"收集箱", ideas:"灵感池", task_history:"任务变更",
   tasks: "待办事项", completions: "完成记录", events: "日程", study_day: "每日学习", journal_day: "每日日记",
 };
 const root = document.querySelector("#result");

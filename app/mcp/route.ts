@@ -23,6 +23,7 @@ const tool = {
     properties: {
       section: { type: "string", enum: Object.keys(sections) },
       day: { type: "string", description: "上海日期 YYYY-MM-DD，默认今天。每日明细按日期，健康趋势以此日结束。" },
+      days: { type: "integer", minimum: 1, maximum: 90, description: "upcoming_tasks 和 workload_forecast 的天数，默认 7 天。" },
       offset: { type: "integer", minimum: 0, description: "分页时传入上次的 nextOffset。" },
     },
     required: ["section"],

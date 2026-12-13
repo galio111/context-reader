@@ -1,5 +1,6 @@
 "use client";
 import {useEffect, useRef, useState, type FormEvent, type ReactNode} from "react";
+import {HabitFields,TaskFields} from "./TaskDetails";
 import {categoryColor,categoryPalette,priorityCode} from "./daily-plan";
 import {dueTime,isoDay,plusDays,defaultUrgentColor,priorityLabels,priorityChoice,priorityFields, type Task, type Settings, type CategoryRename} from "./planner-model";
 
@@ -10,15 +11,16 @@ export function EditorDialog({title, close, children}: {title:string;close:()=>v
     <div className="td-heading"><h2>{title}</h2><button type="button" aria-label={title==="待办设置"?"关闭设置":"关闭"+title} onClick={close}>关闭</button></div>{children}
   </dialog>;
 }
-export function InlineEditor({task, categories, save, cancel}: {task:Task;categories:string[];save:(task:Task)=>Promise<void>;cancel:()=>void}) {
+export function InlineEditor({task, state,categories, save, cancel}: {state:import("./planner-model").TodoData;task:Task;categories:string[];save:(task:Task)=>Promise<void>;cancel:()=>void}) {
   const [draft, set] = useState(task);
   const [error, setError] = useState(""), [saving, setSaving] = useState(false);
   const update = <K extends keyof Task>(key:K, value:Task[K]) => set(old=>({...old,[key]:value}));
   async function persist(value:Task) {
     if (saving || !value.title.trim()) return;
+    if(value.daily&&value.habit?.mode==="weekdays"&&!value.habit.weekdays?.length){setError("请选择星期。");return}
     setSaving(true);setError("");
     try {await save({...value,title:value.title.trim(),lead:value.daily || !value.date ? 0 : value.lead,time:value.date ? value.time : "",
-      ...(value.daily ? {planDate:undefined,disposition:undefined} : {})})}
+      ...(value.daily ? {planDate:undefined,disposition:undefined,projectId:undefined,dependsOn:undefined,date:value.date||value.created} : {})})}
     catch(e){setError((e as Error).message);setSaving(false)}
   }
   function submit(event:FormEvent) {event.preventDefault();void persist(draft)}
@@ -37,16 +39,22 @@ export function InlineEditor({task, categories, save, cancel}: {task:Task;catego
       <label>具体时间<input type="time" value={draft.time} disabled={!draft.date && !draft.daily} onChange={e=>update("time",e.target.value)}/></label>
       <label>分类<select value={draft.category} onChange={e=>update("category",e.target.value)}><option value="">未分类</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
       <label>优先级<select value={priorityChoice(draft)} onChange={e=>set(old=>({...old,...priorityFields(e.target.value as keyof typeof priorityLabels)}))}>{Object.entries(priorityLabels).map(([value,label])=><option key={value} value={value}>{value ? priorityCode[value as keyof typeof priorityLabels]+" "+label : label}</option>)}</select></label>
+    </div>
+    {draft.daily&&<HabitFields task={draft} set={set}/>}
+    <details><summary>{draft.daily?"漏做与标色":"重复、提前开工与标色"}</summary>
+    <div className="td-fields">
       <div><label>事项标色<input type="color" value={draft.color || defaultUrgentColor} onChange={e=>update("color",e.target.value)}/></label>
         {draft.color && <button type="button" className="td-link" onClick={()=>update("color",undefined)}>恢复自动标色</button>}</div>
       {!draft.daily && draft.date && <label>提前几天开工<input type="number" min={0} max={365} value={draft.lead} onChange={e=>update("lead",Number(e.target.value))}/></label>}
-      <label>重复<select value={draft.daily?"daily":"once"} onChange={e=>update("daily",e.target.value==="daily")}><option value="once">一次性</option><option value="daily">每天</option></select></label>
+      <label>重复<select value={draft.daily?"daily":"once"} onChange={e=>update("daily",e.target.value==="daily")}><option value="once">一次性</option><option value="daily">习惯</option></select></label>
       {draft.daily && <label>当天漏做<select value={draft.missed} onChange={e=>update("missed",e.target.value as Task["missed"])}><option value="skip">次日跳过</option><option value="carry">保留待补</option></select></label>}
     </div>
+    </details>
     {!draft.daily && <div className="td-estimate"><label>预计耗时（分钟）<input type="number" min={1} max={525600} value={draft.estimateMinutes??""} placeholder="未估时" onChange={e=>update("estimateMinutes",e.target.value?Number(e.target.value):undefined)}/></label>
       <div>{[5,15,30,60,120,180].map(n=><button key={n} type="button" aria-pressed={draft.estimateMinutes===n} onClick={()=>update("estimateMinutes",n)}>{n<60?n+"分":n/60+"小时"}</button>)}</div>
       <label>任务状态<select value={draft.disposition||""} onChange={e=>update("disposition",(e.target.value||undefined) as Task["disposition"])}><option value="">待执行</option><option value="waiting">等待中</option><option value="cancelled">已取消</option></select></label>
       {!!draft.deadlineHistory?.length && <details><summary>截止调整记录 · {draft.deadlineHistory.length}</summary>{draft.deadlineHistory.map((h,i)=><p key={i}>{h.from||"无截止"} {h.fromTime} → {h.to||"无截止"} {h.toTime}</p>)}</details>}</div>}
+    {!draft.daily&&<details><summary>步骤、项目与更多信息</summary><TaskFields state={state} task={draft} set={set}/></details>}
     <div className="td-actions"><button className="td-primary" disabled={saving}>{saving?"保存中…":"保存修改"}</button><button type="button" onClick={cancel} disabled={saving}>取消</button></div>
     {error && <p role="alert">{error}</p>}
   </form>;
@@ -77,6 +85,10 @@ export function SettingsEditor({settings,categories,onSave,close}: {settings:Set
     catch(e){setError((e as Error).message);setSaving(false)}
   }
   return <EditorDialog close={()=>{if(!saving)close()}} title="待办设置"><form onSubmit={submit}>
+    <fieldset><legend>可选建议</legend>
+      <label className="td-check-label"><input type="checkbox" checked={!!draft.calendarBudget} onChange={e=>change("calendarBudget",e.target.checked)}/>从每日可用时间扣除定时日程</label>
+      <label className="td-check-label"><input type="checkbox" checked={!!draft.sleepHint} onChange={e=>change("sleepHint",e.target.checked)}/>睡眠较短时提醒我减少安排</label>
+    </fieldset>
     <fieldset><legend>邮件提醒</legend>
       <label className="td-check-label"><input type="checkbox" checked={draft.emailEnabled} onChange={e=>change("emailEnabled",e.target.checked)}/>临近截止且还没勾选时发邮件</label>
       <p>仅一次性待办发送提醒，邮件包含标题和时间。时间按上海时区计算。</p>

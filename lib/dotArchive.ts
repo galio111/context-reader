@@ -1,3 +1,4 @@
+import {isReport,reportNames,todoReport} from "./todoReports";
 import "server-only";
 import {experimentLog} from "./personalJournalServer";
 import { watchRecords,type ActivitySummary } from "./personalWatch";
@@ -14,7 +15,7 @@ import type { VocabularyEntry } from "@/types/vocabulary";
 import type { WordExplanation } from "@/types/reader";
 
 export const archiveLabels = {
-  tasks:"待办与每日任务", completions:"逐次完成历史", events:"日程",
+  ...reportNames,tasks:"待办与每日任务", completions:"逐次完成历史", events:"日程",
   reviews:"逐次背词记录", words:"生词本与收藏句", readingDays:"每天的阅读与查词证据",
   lookups:"阅读划词明细", explanations:"已同步的语境解释", dictionary:"独立词典查词历史", dictionaryEvents:"独立词典逐次查询",
   articles:"保存的英语文章", readingState:"文章阅读进度", articleNotes:"阅读笔记", documentQuestions:"阅读文档问答",
@@ -24,10 +25,11 @@ export type Group = keyof typeof archiveLabels;
 export type DotGrant = {owner_id:string;include_sleep:boolean;include_health?:boolean;include_health_summary?:boolean};
 type Row = Record<string,unknown>;
 type ObjectRow<T> = {object_key:string;payload:T;updated_at:string};
-type Options = {offset?:number;limit?:number;date?:string;paper?:string;before?:string;now?:number};
+type Options = {days?:number;offset?:number;limit?:number;date?:string;paper?:string;before?:string;now?:number};
 export type ArchivePage = {records:unknown[];next:string|null};
 export function archiveURL(section:Group,opts:Options={}) {
   const query = new URLSearchParams({section});
+  if(opts.days)query.set("days",String(opts.days));
   if (opts.offset) query.set("offset",String(opts.offset));
   if (opts.date) query.set("date",opts.date);
   if (opts.paper) query.set("paper",opts.paper);
@@ -121,7 +123,10 @@ export async function archivePage(grant:DotGrant,section:Group,options:Options={
   const page="&limit="+(limit+1)+"&offset="+offset;
   const objects=(kind:string,select:string,extra="")=>"user_data_objects?"+activeObjects(owner,kind)+"&select="+select+extra+"&order=updated_at.desc,object_key.asc"+page;
   let rows:unknown[];
-  if(section==="tasks"||section==="completions"||section==="events") {
+  if(isReport(section)){
+    const todo=await readPrivateTodo(owner);
+    rows=todo?todoReport(todo.state,section,options.now??Date.now(),options.days).slice(offset,offset+limit+1):[];
+  } else if(section==="tasks"||section==="completions"||section==="events") {
     const todo=await readPrivateTodo(owner);
     rows=todo?dotTodo(todo.state,options.now??Date.now())[section].slice(offset,offset+limit+1):[];
   } else if(section==="reviews") {

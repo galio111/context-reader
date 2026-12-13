@@ -1,5 +1,6 @@
 "use client";
 import {useCallback, useEffect, useRef, useState} from "react";
+import {track} from "./planning";
 import type {Snapshot, TodoData} from "./planner-model";
 
 export type Change = (current: TodoData) => TodoData;
@@ -53,7 +54,7 @@ export function useTodoStore() {
       for (let attempt = 0; attempt < 3; attempt++) {
         const before = current.current;
         if (!before) throw Error("请重新打开私人待办。");
-        const state = change(before.state);
+        const state = track(before.state,change(before.state));
         if (state === before.state) return;
         const response = await fetch("/api/todo", {method:"PUT", cache:"no-store", headers:{"Content-Type":"application/json"}, body:JSON.stringify({revision:before.revision,state})});
         if (response.status === 409) { await read(); continue }

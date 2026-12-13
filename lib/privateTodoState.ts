@@ -1,3 +1,13 @@
+export type Idea = {id:string;title:string;created:string;notes?:string;source?:string};
+export type Project = Idea & {start?:string;end?:string;status:"active"|"paused"|"archived";progressDay?:string};
+export type Signal = "study"|"journal"|"experiment"|"research";
+export type HabitRule = {
+  mode:"daily"|"weekdays"|"weekly"|"monthly"|"interval"|"condition";
+  n?:number; weekdays?:number[]; triggered?:string[]; choices?:string[];
+  paused?:string; leave?:{from:string;to:string}[];
+  signal?:Signal; threshold?:number; muted?:string;
+};
+export type ChangeLog = {at:number;kind:string;from?:string;to?:string;minutes?:number};
 export type TodoTask = {
   id: string;
   title: string;
@@ -16,6 +26,11 @@ export type TodoTask = {
   disposition?: "waiting" | "cancelled";
   deadlineHistory?: {from: string; to: string; fromTime: string; toTime: string; changed: number}[];
   sortOrder?: number;
+  projectId?:string; milestone?:boolean; dependsOn?:string; waitingFor?:string;
+  scene?:string; energy?:string; notes?:string;
+  steps?:{title:string;done:boolean}[];
+  actualMinutes?:number; remainingMinutes?:number;
+  habit?:HabitRule; changes?:ChangeLog[]; organized?:boolean;
   skippedDates?: string[];
 };
 
@@ -32,6 +47,7 @@ export type TodoCompletion = {
   title: string;
   category: string;
   finished: number;
+  auto?:Signal; choice?:string;
   creditedDay?: string;
   importedWithoutCompletionDate?: true;
   ruleAtCompletion?: Pick<TodoTask, "priority" | "priorityLevel" | "date" | "time">;
@@ -39,6 +55,7 @@ export type TodoCompletion = {
 
 export type PrivateTodoState = {
   version: 1;
+  ideas?:Idea[]; projects?:Project[]; updatedAt?:number;
   categories: string[];
   tasks: TodoTask[];
   events?: CalendarEvent[];
@@ -47,6 +64,7 @@ export type PrivateTodoState = {
   focusPlan?: {day: string; ids: string[]; locked: boolean};
   settings: {
     categoryColors?: Record<string, string>;
+    calendarBudget?:boolean; sleepHint?:boolean;
     dailyMinutes?: number;
     learnDefaults: boolean;
     defaultMissed: "skip" | "carry";
@@ -76,12 +94,41 @@ const date = (value: unknown): value is string => {
   return Number.isFinite(day.valueOf()) && day.toISOString().slice(0, 10) === value;
 };
 
+const optional = (v:unknown,max=4096) => v===undefined || text(v,max,true);
+const signal = (v:unknown)=>v===undefined || (typeof v==="string" && ["study","journal","research","experiment"].includes(v));
+const stamp = (v:unknown)=>integer(v,0,8640000000000000);
+function habit(v:unknown){
+  if(!object(v)||typeof v.mode!=="string"||!["daily","weekdays","weekly","monthly","interval","condition"].includes(v.mode))return false;
+  return (v.n===undefined||integer(v.n,1,v.mode==="weekly"?7:v.mode==="monthly"?31:3650))
+    && (v.threshold===undefined || integer(v.threshold,1,100000))
+    && (v.weekdays===undefined||Array.isArray(v.weekdays)&&v.weekdays.every(d=>integer(d,0,6)))
+    && (v.mode!=="weekdays"||Array.isArray(v.weekdays)&&v.weekdays.length>0)
+    && (v.choices===undefined||Array.isArray(v.choices)&&v.choices.every(c=>text(c,4096)))
+    && (v.triggered===undefined||Array.isArray(v.triggered)&&v.triggered.every(date))
+    && (v.leave===undefined||Array.isArray(v.leave)&&v.leave.every(r=>object(r)&&date(r.from)&&date(r.to)&&r.from<=r.to))
+    && signal(v.signal)&&(v.paused===undefined||date(v.paused))&&(v.muted===undefined||date(v.muted));
+}
+function collection(v:unknown,project=false){
+  return v===undefined || Array.isArray(v) && v.every(i=>object(i)&&text(i.id,160)&&text(i.title,4096)&&date(i.created)
+    && optional(i.notes,32000)&&optional(i.source)
+    && (!project || ((i.status==="active"||i.status==="paused"||i.status==="archived")
+      && (i.start===undefined||date(i.start))&&(i.end===undefined||date(i.end))
+      && (!i.start||!i.end||i.start<=i.end)&&(i.progressDay===undefined||date(i.progressDay)))))&&unique(v.map(i=>i.id));
+}
+
 function task(value: unknown): value is TodoTask {
   if (!object(value)) return false;
   return text(value.id, 160) && !value.id.includes("@") && text(value.title, 4096) && text(value.category, 64, true)
     && (value.date === "" || date(value.date)) && (value.time === "" || (time(value.time) && date(value.date)))
     && integer(value.lead, 0, 3650) && typeof value.daily === "boolean" && missed(value.missed)
     && ["", "high", "normal", "low"].includes(String(value.priority)) && typeof value.priority === "string"
+    && [value.projectId,value.dependsOn,value.energy,value.scene].every(v=>optional(v,160))
+    && optional(value.notes,32000)&&optional(value.waitingFor)
+    && [value.milestone,value.organized].every(v=>v===undefined||typeof v==="boolean")
+    && [value.actualMinutes,value.remainingMinutes].every(v=>v===undefined||integer(v,0,5256000))
+    && (value.steps===undefined||Array.isArray(value.steps)&&value.steps.every(i=>object(i)&&text(i.title,4096)&&typeof i.done==="boolean"))
+    && (value.habit===undefined||habit(value.habit))
+    && (value.changes===undefined||Array.isArray(value.changes)&&value.changes.every(i=>object(i)&&stamp(i.at)&&text(i.kind,64)&&optional(i.from)&&optional(i.to)&&(i.minutes===undefined||integer(i.minutes,-5256000,5256000))))
     && (value.priorityLevel === undefined || value.priorityLevel === 2)
     && (value.planDate === undefined || date(value.planDate))
     && (value.estimateMinutes === undefined || integer(value.estimateMinutes,1,525600))
@@ -112,7 +159,7 @@ function completion(value: unknown): value is TodoCompletion {
   const rule = value.ruleAtCompletion;
   if (rule !== undefined && (!object(rule) || !["", "low", "normal", "high"].includes(String(rule.priority)) ||
     (rule.priorityLevel !== undefined && rule.priorityLevel !== 2) || !(rule.date === "" || date(rule.date)) || !(rule.time === "" || time(rule.time)))) return false;
-  return typeof value.daily === "boolean"
+  return signal(value.auto)&&optional(value.choice)&&typeof value.daily === "boolean"
     && value.key === value.taskId + "@" + (value.daily ? value.occ : "once")
     && text(value.title, 4096) && text(value.category, 64, true)
     && (value.creditedDay===undefined || date(value.creditedDay))
@@ -126,6 +173,19 @@ export function isPrivateTodoState(value: unknown): value is PrivateTodoState {
     || !Array.isArray(value.tasks) || !value.tasks.every(task) || !unique(value.tasks.map(t => t.id))
     || (value.events !== undefined && (!Array.isArray(value.events) || !value.events.every(isCalendarEvent) || !unique(value.events.map(event=>event.id))))
     || !Array.isArray(value.history) || !value.history.every(completion) || !unique(value.history.map(h => h.key))) return false;
+  if (!collection(value.ideas)||!collection(value.projects,true)||(value.updatedAt!==undefined&&!stamp(value.updatedAt)))return false;
+  const tasks=new Map(value.tasks.map(t=>[t.id,t]));
+  const checked=new Set<string>();
+  for(const task of value.tasks){
+    const path=new Set<string>();
+    let node:TodoTask|undefined=task;
+    while(node?.dependsOn&&!checked.has(node.id)){
+      if(path.has(node.id))return false;
+      path.add(node.id);node=tasks.get(node.dependsOn);
+      if(!node||node.daily)return false;
+    }
+    path.forEach(id=>checked.add(id));
+  }
   const plan=value.focusPlan;
   if (plan !== undefined && (!object(plan) || !date(plan.day) || typeof plan.locked !== "boolean" ||
     !Array.isArray(plan.ids) || !plan.ids.every(id=>text(id,160)) || !unique(plan.ids))) return false;
@@ -136,6 +196,7 @@ export function isPrivateTodoState(value: unknown): value is PrivateTodoState {
   const s = value.settings;
   if (!object(s) || typeof s.learnDefaults !== "boolean" || !missed(s.defaultMissed) || typeof s.emailEnabled !== "boolean"
     || !text(s.emailAddress, 254, true) || !integer(s.remindMinutes, 0, 525600) || !optionalColor(s.urgentColor) || !time(s.allDayTime)) return false;
+  if([s.calendarBudget,s.sleepHint].some(v=>v!==undefined&&typeof v!=="boolean"))return false;
   if (s.dailyMinutes !== undefined && !integer(s.dailyMinutes,1,1440)) return false;
   if (s.categoryColors !== undefined && (!object(s.categoryColors) || !Object.entries(s.categoryColors).every(([name,color])=>text(name,64) && optionalColor(color)))) return false;
   if (!s.emailAddress) return !s.emailEnabled;

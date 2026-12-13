@@ -1,6 +1,7 @@
-interface ReminderTask { disposition?: string; id: string; title: string; date: string; time: string; daily: boolean; created: string; skippedDates?: string[] }
+interface ReminderTask { projectId?:string; disposition?: string; id: string; title: string; date: string; time: string; daily: boolean; created: string; skippedDates?: string[] }
 export interface ReminderWorkspace {
   tasks: ReminderTask[];
+  projects?:{id:string;status:string}[];
   history: {key: string}[];
   settings: { emailEnabled: boolean; emailAddress: string; remindMinutes: number; allDayTime: string };
 }
@@ -15,7 +16,7 @@ export function dueTodoReminders(state: ReminderWorkspace, now: number): TodoRem
   const completed = new Set(state.history.map(record => record.key));
   const due: TodoReminder[] = [];
   for (const task of state.tasks) {
-    if (task.disposition || task.daily || !task.date) continue;
+    if (state.projects?.some(p=>p.id===task.projectId&&p.status!=="active") || task.disposition || task.daily || !task.date) continue;
     const key = task.id + "@once";
     if (completed.has(key) || task.skippedDates?.includes(task.date)) continue;
     const deadline = localStamp(task.date, task.time || "23:59");

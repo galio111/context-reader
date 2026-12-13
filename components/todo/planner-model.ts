@@ -5,7 +5,7 @@ export type TodoData=PrivateTodoState;
 export type Settings=TodoData["settings"];
 export type Snapshot=PrivateTodoSnapshot;
 export interface Entry {task: Task; occ: string}
-export type View = "today" | "upcoming" | "all" | "day" | "history" | "journal" | "week" | "calendar" | "inbox" | "waiting" | "cancelled";
+export type View = "ideas"|"projects"|"habits"|"stats"|"today" | "upcoming" | "all" | "day" | "history" | "journal" | "week" | "calendar" | "inbox" | "waiting" | "cancelled";
 import {lunarMonths,lunarDays,nextLunarOccurrence} from "./lunar-calendar";
 const dayMs = 86400000;
 export const isoDay = (now = Date.now()) => new Date(now + 8 * 3600000).toISOString().slice(0, 10);
@@ -161,8 +161,47 @@ export function reorderCategory(state:TodoData,category:string,move:TaskMove|nul
   const order=new Map(next.map((id,i)=>[id,i]));
   return {...state,tasks:state.tasks.map(t=>order.has(t.id)?{...t,sortOrder:order.get(t.id)}:t)};
 }
+export const monday=weekStart;
+export const liveTask=(state:TodoData,t:Task)=>!t.projectId || !state.projects?.some(p=>p.id===t.projectId && p.status!=="active");
+export function habitDue(t:Task,day:string,done:Set<string>){
+  const r=t.habit, start=dailyStart(t);
+  if(day<start||t.skippedDates?.includes(day)||(r?.paused&&day>=r.paused)||r?.leave?.some(l=>day>=l.from&&day<=l.to))return false;
+  switch(r?.mode){
+    case "weekdays":return !!r.weekdays?.includes(new Date(day).getUTCDay());
+    case "condition":return !!r.triggered?.includes(day);
+    case "interval":return (Date.parse(day)-Date.parse(start))/dayMs%(r.n||1)===0;
+    case "weekly":case "monthly":{
+      let count=0;
+      for(let d=r.mode==="weekly"?monday(day):day.slice(0,8)+"01";d<day;d=plusDays(d,1)){
+        if(done.has(occurrenceKey(t,d)))count++;
+      }
+      return count<(r.n||1);
+    }
+    default:return true;
+  }
+}
+export function nextHabit(t:Task,today:string,done:Set<string>){
+  if(t.habit?.paused && t.habit.paused<=today)return;
+  const start=dailyStart(t);
+  if(start>today)return;
+  const quota=t.habit?.mode==="weekly"||t.habit?.mode==="monthly";
+  if(t.missed!=="carry")return habitDue(t,today,done)&&!done.has(occurrenceKey(t,today))?today:undefined;
+  if(t.habit?.mode==="condition")return t.habit.triggered?.filter(d=>d<=today&&habitDue(t,d,done)&&!done.has(occurrenceKey(t,d))).sort()[0];
+  for(let d=start;d<=today;d=plusDays(d,1)){
+    if(!habitDue(t,d,done)||done.has(occurrenceKey(t,d)))continue;
+    if(quota){
+      const until=t.habit?.mode==="weekly"?plusDays(monday(d),6):new Date(Date.UTC(+d.slice(0,4),+d.slice(5,7),0)).toISOString().slice(0,10);
+      let count=0;
+      for(let v=t.habit?.mode==="weekly"?monday(d):d.slice(0,8)+"01";v<=until&&v<=today;v=plusDays(v,1))if(done.has(occurrenceKey(t,v)))count++;
+      if(count>=(t.habit?.n||1)){d=until;continue}
+      if(until>=today)return !done.has(occurrenceKey(t,today))&&habitDue(t,today,done)?today:undefined;
+    }
+    return d;
+  }
+}
 const rank = {high: 0, important: 1, normal: 2, "": 2, low: 3};
 export function taskGroups(state: TodoData, view: View | "undated", today: string, selected: string, now: number) {
+  if(state.projects?.length) state={...state,tasks:state.tasks.filter(t=>liveTask(state,t))};
   const completed = new Set(state.history.map(h => h.key));
   const pending = (e: Entry) => !completed.has(occurrenceKey(e.task, e.occ));
   const groups: {title: string; category?: string; rows: Entry[]}[] = [];
@@ -202,11 +241,8 @@ export function taskGroups(state: TodoData, view: View | "undated", today: strin
   for (const task of state.tasks) {
     if (task.disposition) continue;
     if (task.daily) {
-      const start = dailyStart(task);
-      if (start > today) continue;
-      let occ = task.missed === "carry" ? start : today;
-      while (occ <= today && (completed.has(occurrenceKey(task, occ)) || task.skippedDates?.includes(occ))) occ = plusDays(occ, 1);
-      if (occ <= today) daily.push({task, occ});
+      const occ=nextHabit(task,today,completed);
+      if(occ)daily.push({task,occ});
       continue;
     }
     const row = {task, occ: task.date};

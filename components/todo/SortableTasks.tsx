@@ -10,7 +10,7 @@ export function SortableTasks({children,onMove}:{children:ReactNode;onMove:(move
   useEffect(()=>{
     const list=listRef.current!;
     let source:HTMLElement|null=null, target:HTMLElement|null=null, after=false;
-    let active=false, startX=0,startY=0,x=0,y=0,timer=0,frame=0, touchId:number|null=null;
+    let suppressClick=false,active=false, startX=0,startY=0,x=0,y=0,timer=0,frame=0, touchId:number|null=null;
     const listeners=new AbortController();
     const rows=()=>Array.from(list.querySelectorAll<HTMLElement>("[data-order-id]"));
     function clearTarget(){if(target)delete target.dataset.drop;target=null}
@@ -37,7 +37,7 @@ export function SortableTasks({children,onMove}:{children:ReactNode;onMove:(move
     }
     function begin(el:EventTarget|null,px:number,py:number,id:number|null){
       cancel();
-      if(!(el instanceof Element) || el.closest("button,input,select,textarea,a,form"))return;
+      if(!(el instanceof Element) || el.closest("button:not(.td-open-task),input,select,textarea,a,form"))return;
       source=el.closest<HTMLElement>("[data-order-id]");
       if(!source || rows().length<2){cancel();return}
       touchId=id;startX=x=px;startY=y=py;
@@ -57,9 +57,11 @@ export function SortableTasks({children,onMove}:{children:ReactNode;onMove:(move
       x=px;y=py;
       if(active)locate();
       const request=active && source && target ? {source:source.dataset.orderId!,target:target.dataset.orderId!,after} : null;
+      if(active){suppressClick=true;setTimeout(()=>{suppressClick=false},400)}
       cancel();if(request)callback.current(request);
     }
     const opts={signal:listeners.signal};
+    list.addEventListener("click",e=>{if(suppressClick){e.preventDefault();e.stopPropagation();suppressClick=false}},{...opts,capture:true});
     list.addEventListener("mousedown",e=>{if(e.button===0)begin(e.target,e.clientX,e.clientY,null)},opts);
     window.addEventListener("mousemove",e=>{if(source && touchId===null)move(e.clientX,e.clientY)},opts);
     window.addEventListener("mouseup",e=>{if(touchId===null)finish(e.clientX,e.clientY)},opts);
