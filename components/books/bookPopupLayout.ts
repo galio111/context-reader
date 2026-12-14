@@ -22,7 +22,19 @@ const fit = (position: number, size: number, viewport: number) =>
 export function attachBookPopupLayout(box: HTMLElement, selection: BrowserSelection["rect"]) {
   const header = box.querySelector("header")!;
   const view = box.ownerDocument.defaultView!;
-  const saved = readGeometry(view);
+  // Learning panels follow each selection, sharing only their size, never book coordinates.
+  const learning = box.hasAttribute("data-lookup-popup");
+  const sizeKey = "context-reader:learning-popup-size:v1";
+  if (learning) {
+    try {
+      const size = JSON.parse(view.localStorage.getItem(sizeKey) ?? "null");
+      if (size?.width >= 280 && size?.height >= 220) {
+        box.style.width = Number(size.width) + "px";
+        box.style.height = Number(size.height) + "px";
+      }
+    } catch { /* Use CSS defaults. */ }
+  }
+  const saved = learning ? null : readGeometry(view);
   const width = box.offsetWidth, height = box.offsetHeight;
   const geometry = saved ?? {
     width, height, left: fit(selection.left, width, view.innerWidth),
@@ -30,6 +42,10 @@ export function attachBookPopupLayout(box: HTMLElement, selection: BrowserSelect
   };
   let written = saved && JSON.stringify(saved);
   const remember = () => {
+    if (learning) {
+      try { view.localStorage.setItem(sizeKey, JSON.stringify({width: geometry.width, height: geometry.height})); } catch {}
+      return;
+    }
     const record = JSON.stringify(geometry);
     if (record === written) return;
     written = record;

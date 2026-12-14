@@ -9,6 +9,7 @@ import { extensionTranslationInput } from "@/lib/browserExtensionSelection";
 import { createExplanationCacheKey, getLookupExplanation, setCachedExplanation } from "@/lib/cache";
 import { flushLearningStorage, getLearningStorage } from "@/lib/learningStorage";
 import { requestExplanation, requestExplanationStream } from "@/lib/readerExplanationRequest";
+import { LookupQuotaError } from "@/lib/usagePresentation";
 import { recordReaderLookup } from "@/lib/readerLookupEvents";
 import { createStandaloneVocabularyEntry } from "@/lib/standaloneDictionary";
 import { addVocabularyEntry, createVocabularyEntry } from "@/lib/vocabulary";
@@ -67,13 +68,22 @@ function Result({ selected, owner, title, articleId }: Props) {
         if (hit && isCurrent()) { setExplanation(hit); recordReaderLookup(owner, ctx, articleId, title, "cached"); return; }
         const action = crypto.randomUUID();
         let stream = "", complete = false;
-        const [structured] = await Promise.allSettled([
-          requestExplanation(ctx, signal, action, owner),
-          requestExplanationStream(ctx, signal, chunk => { stream += chunk; if (!signal.aborted) setStreamText(stream); }, () => { complete = true; }, action, owner),
-        ]);
+        try {
+          await requestExplanationStream(ctx, signal, chunk => {
+            stream += chunk;
+            if (!signal.aborted) setStreamText(stream);
+          }, () => { complete = true; }, action, owner);
+        } catch (error) {
+          if (error instanceof LookupQuotaError || signal.aborted) throw error;
+        }
         if (!isCurrent()) return;
-        const result = finishExtensionLookup(ctx, structured.status === "fulfilled" ? structured.value : null, stream, complete);
-        if (!result) throw structured.status === "rejected" ? structured.reason : new Error("未取得完整释义，请重试。");
+        let result = finishExtensionLookup(ctx, null, stream, complete);
+        if (!result) {
+          const structured = await requestExplanation(ctx, signal, action, owner);
+          if (!isCurrent()) return;
+          result = finishExtensionLookup(ctx, structured, stream, false);
+        }
+        if (!result) throw new Error("未取得完整释义，请重试。");
         setExplanation(result.explanation); setStreamText(result.streamText);
         recordReaderLookup(owner, ctx, articleId, title, "generated");
         setCachedExplanation(key, result.explanation);
@@ -88,7 +98,7 @@ function Result({ selected, owner, title, articleId }: Props) {
     if (saving || saved) return;
     setSaving(true); setError("");
     try {
-      if (getLearningStorage().getItem("context-reader:local-account-owner:v1") !== owner) throw new Error("账号已变化，请重新打开书籍。");
+      if (getLearningStorage().getItem("context-reader:local-account-owner:v1") !== owner) throw new Error("账号已变化，请重新查询。");
       if (translation) await post("/api/books/sentences", { original: selected.word, translation }, owner);
       else if (dictionary || explanation) {
         addVocabularyEntry(dictionary ? createStandaloneVocabularyEntry(dictionary) : createVocabularyEntry(explanation!, context));

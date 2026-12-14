@@ -1,5 +1,6 @@
-.reader { --canvas:#e9ede8; --paper:#fffdf7; --ink:#253732; --muted:#50635b; --line:#bec9bf; --accent:#235e51; height:100dvh; display:flex; flex-direction:column; align-items:center; padding:0 24px 22px; color:var(--ink); background:var(--canvas); }
-:global(html[data-context-theme="night"]) .reader { --canvas:#101a1f; --paper:#17272e; --ink:#e8f1f3; --muted:#b3c4c9; --line:#51676e; --accent:#9ed2dc; color-scheme:dark; }
+.reader, .learningPopup { --canvas:#e9ede8; --paper:#fffdf7; --ink:#253732; --muted:#50635b; --line:#bec9bf; --accent:#235e51; }
+.reader { height:100dvh; display:flex; flex-direction:column; align-items:center; padding:0 24px 22px; color:var(--ink); background:var(--canvas); }
+:global(html[data-context-theme="night"]) .reader, :global(html[data-context-theme="night"]) .learningPopup { --canvas:#101a1f; --paper:#17272e; --ink:#e8f1f3; --muted:#b3c4c9; --line:#51676e; --accent:#9ed2dc; color-scheme:dark; }
 .bar,.pager,.popupHeader { display:flex; align-items:center; }
 .bar { width:min(100%,880px); gap:14px; min-height:62px; color:var(--muted); font:14px/1.4 system-ui,sans-serif; }
 .bar span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; }
@@ -40,3 +41,12 @@
 .result { flex:1; min-height:0; }
 @media(max-width:600px){ .reader { padding:0; } .bar { min-height:48px; gap:4px; padding:0 8px; } .paper { border:0; border-radius:0; } .text { padding:24px 0 6px; font-size:18px; line-height:1.6; } .pager { padding-bottom:max(6px,env(safe-area-inset-bottom)); } }
 @media(pointer:coarse){ .transparency input { height:44px; } .popupHeader button { width:44px; height:44px; } }
+
+.popup.learningPopup { width:min(420px,calc(100vw - 16px));height:min(520px,calc(100dvh - 16px));border-color:#868e9644;box-shadow:none; inset:auto; margin:0; padding:0; color:var(--ink); z-index:2147483646; }
+
+.learningPopup .popupHeader { gap:6px; border-color:#868e9633; }
+.learningPopup .popupHeader button { width:auto; min-width:28px; height:28px; padding:5px; font:inherit; }
+.learningPopup .popupHeader button:hover,.learningPopup button[aria-pressed=true] { background:#868e9620; }
+.appearance { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px; border-bottom:1px solid #868e9633; font:13px/1.4 system-ui,sans-serif; }
+.appearance label { display:flex; align-items:center; gap:6px; }
+.appearance input[type=color] { width:30px; height:26px; }

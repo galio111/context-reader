@@ -1,4 +1,5 @@
 "use client";
+import LearningLookup from "./LearningLookup";
 import { LoadingStatus } from "./LoadingStatus";
 import { openAccountUsage, isQuotaMessage } from "@/lib/accountUsageNavigation";
 
@@ -724,7 +725,8 @@ export function BookDictionary({
   }
 
   return (
-    <section data-standalone-dictionary className={`${styles.dictionary} ${embedded ? styles.embedded : ""} ${compact ? styles.compact : ""} ${panel ? styles.panel : ""} ${detailResult ? styles.savedDetail : ""}`} aria-labelledby={detailResult ? undefined : headingId} aria-label={detailResult ? "词条详情" : undefined}>
+    <section data-standalone-dictionary data-learning-lookup="" data-native-selection="blue" className={`${styles.dictionary} ${embedded ? styles.embedded : ""} ${compact ? styles.compact : ""} ${panel ? styles.panel : ""} ${detailResult ? styles.savedDetail : ""}`} aria-labelledby={detailResult ? undefined : headingId} aria-label={detailResult ? "词条详情" : undefined}>
+      <LearningLookup key={accountOwner + ":" + result?.query} owner={accountOwner} title="单独查词" />
       {!detailResult && <div className={styles.headingPage}>
         <div className={styles.pageTopline}>
           <span className={styles.pageLabel}>Dictionary · 03</span>
