@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 // @ts-expect-error Shared with the JavaScript extension bundle.
 import { normalizePreferences, rgba } from "@/chrome-extension/src/preferences.mjs";
-import dynamic from "next/dynamic";
+import { PopupLookup as Lookup, PopupTransparency } from "./books/PopupLookup";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { scope, selectedLearningText } from "./learningSelection";
@@ -11,7 +11,7 @@ import type { BrowserSelection } from "@/chrome-extension/src/context.mjs";
 import { attachBookPopupLayout } from "./books/bookPopupLayout";
 import styles from "./books/BookReader.module.css";
 
-const Lookup = dynamic(() => import("./books/BookLookup"));
+
 const appearanceKey = "context-reader:learning-appearance:v1";
 type Appearance = { background: string; text: string; accent: string; opacity: number };
 function readAppearance(): Appearance {
@@ -96,10 +96,12 @@ export default function LearningLookup({ owner, title }: { owner: string; title:
   return <>
     <span hidden ref={marker} />
     {lookup && createPortal(<section ref={box} data-lookup-popup="" popover="manual" role="dialog" aria-label="划词查询"
+      data-translucent={prefs.opacity < 100 || undefined}
       className={styles.popup + " " + styles.learningPopup}
       style={{ "--paper": rgba(prefs.background, prefs.opacity), "--ink": prefs.text, "--accent": prefs.accent } as CSSProperties}>
       <header className={styles.popupHeader}>
         <span className={styles.popupTitle}>Context Reader</span>
+        <PopupTransparency value={100 - prefs.opacity} onChange={value => change({opacity: 100 - value})} />
         <button type="button" aria-pressed={pinned} aria-label={pinned ? "取消固定弹窗位置" : "固定弹窗位置"} title={pinned ? "取消固定" : "固定位置"} onClick={() => setPinned(v => !v)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3 21 8 17 9 15 15 9 9 15 7Z M9 9 6 12 12 18 15 15 M9 15 3 21"/></svg>
         </button>
@@ -109,7 +111,6 @@ export default function LearningLookup({ owner, title }: { owner: string; title:
       {settings && <div className={styles.appearance}>
         {(["background","text","accent"] as const).map((key,i) => <label key={key}>{["背景","文字","强调色"][i]}
           <input type="color" value={prefs[key]} onChange={e => change({[key]:e.target.value})}/></label>)}
-        <label>不透明度 <input type="range" min="20" max="100" value={prefs.opacity} onChange={e => change({opacity:Number(e.target.value)})}/>{prefs.opacity}%</label>
       </div>}
       <Lookup serial={lookup.serial} selected={lookup.selected} title={title} owner={owner} articleId={null} />
     </section>, lookup.target)}

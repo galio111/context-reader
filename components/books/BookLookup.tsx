@@ -116,6 +116,7 @@ function Result({ selected, owner, title, articleId }: Props) {
 // A shadow root keeps those rules and the book's typography independent.
 export default function BookLookup({ serial, ...props }: Props & { serial: number }) {
   const host = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!host.current) return;
@@ -123,7 +124,23 @@ export default function BookLookup({ serial, ...props }: Props & { serial: numbe
     const link = document.createElement("link");
     link.rel = "stylesheet"; link.href = "/book-runtime/panel.css";
     const content = document.createElement("div"); content.id = "root";
-    shadow.replaceChildren(link, content); setRoot(content);
+    // Fetch and stream immediately, but never paint the unstyled shadow tree.
+    content.style.display = "none";
+    link.onload = () => { content.style.removeProperty("display"); };
+    link.onerror = () => setFailed(true);
+    shadow.replaceChildren(link, content);
+    setRoot(content);
+    return () => { link.onload = link.onerror = null; };
   }, []);
-  return <div className={styles.result} ref={host}>{root && createPortal(<Result key={serial} {...props} />, root)}</div>;
+  function retryStyles() {
+    const link = host.current?.shadowRoot?.querySelector("link");
+    if (!link) return;
+    setFailed(false);
+    link.remove();
+    host.current?.shadowRoot?.prepend(link);
+  }
+  return <>
+    {failed && <button type="button" className={styles.retryStyles} onClick={retryStyles}>样式加载失败，点击重试</button>}
+    <div className={styles.result} ref={host}>{root && createPortal(<Result key={serial} {...props} />, root)}</div>
+  </>;
 }

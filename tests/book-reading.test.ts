@@ -162,3 +162,44 @@ test("reopening a book lookup restores dragged and resized bounds even before th
     done();
   } finally { view.close(); }
 });
+
+test("popup results stay hidden through a stylesheet failure and reveal on retry without a second lookup", async () => {
+  const dom = new JSDOM("", { url: "https://context-reader.com" });
+  let calls = 0;
+  const globals = { React, document: dom.window.document, window: dom.window,
+    fetch: async () => { calls++; return Response.json({ translations: [{ id: "extension-selection", translation: "她很早就到了。" }] }); } };
+  const previous = Object.getOwnPropertyDescriptors(globalThis);
+  const require = createRequire(import.meta.url);
+  const css = require.extensions[".css"];
+  try {
+    Object.assign(globalThis, globals);
+    require.extensions[".css"] = module => { module.exports = {}; };
+    const { default: BookLookup } = await import("../components/books/BookLookup");
+    const { render, fireEvent } = await import("@testing-library/react");
+    const view = render(React.createElement(BookLookup, {
+      owner: "fixture", title: "Book", articleId: null, serial: 1,
+      selected: { word: "She turned up early today.", mode: "translation", sentence: "She turned up early today.",
+        previousSentence: "", nextSentence: "", rect: new dom.window.DOMRect() },
+    }));
+    try {
+      const shadow = view.container.querySelector("div")!.shadowRoot!;
+      const root = shadow.getElementById("root")!;
+      const link = shadow.querySelector("link")!;
+      assert.equal(root.style.display, "none");
+      fireEvent.error(link);
+      fireEvent.click(view.getByText("样式加载失败，点击重试"));
+      assert.equal(root.style.display, "none");
+      fireEvent.load(shadow.querySelector("link")!);
+      assert.equal(root.style.display, "");
+      assert.equal(calls, 1);
+    } finally { view.unmount(); }
+  } finally {
+    if (css) require.extensions[".css"] = css;
+    else delete require.extensions[".css"];
+    for (const key of Object.keys(globals)) {
+      if (previous[key]) Object.defineProperty(globalThis, key, previous[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+    dom.window.close();
+  }
+});

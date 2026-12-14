@@ -50,3 +50,12 @@
 .appearance { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:10px; border-bottom:1px solid #868e9633; font:13px/1.4 system-ui,sans-serif; }
 .appearance label { display:flex; align-items:center; gap:6px; }
 .appearance input[type=color] { width:30px; height:26px; }
+.retryStyles { min-height:44px; padding:8px; color:var(--ink); font:14px/1.5 system-ui,sans-serif; text-decoration:underline; }
+@media(pointer:coarse) {
+  .learningPopup .popupHeader button { min-width:44px; height:44px; }
+  .learningPopup .popupHeader { gap:2px; padding-inline:4px; }
+}
+.learningPopup .popupTitle { text-overflow:ellipsis; }
+@media(max-width:420px) {
+  .learningPopup .popupTitle { visibility:hidden; }
+}

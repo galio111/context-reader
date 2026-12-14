@@ -1,6 +1,6 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { PopupLookup as BookLookup, PopupTransparency } from "./PopupLookup";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { extractSelection, type BrowserSelection } from "@/chrome-extension/src/context.mjs";
 import { bookChapters } from "@/lib/bookPages";
@@ -13,7 +13,7 @@ import styles from "./BookReader.module.css";
 const transparencyKey = "context-reader:book-popup-transparency:v1";
 const maxTransparency = 80;
 const minimumTranslationWords = 5;
-const BookLookup = dynamic(() => import("./BookLookup"));
+
 interface Props {
   book: ImportedArticle;
   articleId: string | null;
@@ -130,12 +130,7 @@ export default function BookReader({ book, articleId, owner, initialAnchor, onBa
       style={{ backgroundColor: `color-mix(in srgb, var(--paper) ${100 - transparency}%, transparent)` }}>
       <header className={styles.popupHeader}>
         <span className={styles.popupTitle}>Context Reader</span>
-        <label className={styles.transparency}>
-          <span>透明度</span>
-          <input type="range" min="0" max={maxTransparency} step="5" value={transparency}
-            aria-label="浮窗背景透明度" aria-valuetext={transparency + "%"} onChange={e => changeTransparency(e.target.valueAsNumber)} />
-          <output aria-hidden="true">{transparency}%</output>
-        </label>
+        <PopupTransparency value={transparency} onChange={changeTransparency} />
         <button type="button" aria-pressed={pinned} title={pinned ? "取消固定弹窗位置" : "固定弹窗位置"} aria-label={pinned ? "取消固定弹窗位置" : "固定弹窗位置"} onClick={() => setPinned(v => !v)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3 21 8 17 9 15 15 9 9 15 7Z M9 9 6 12 12 18 15 15 M9 15 3 21" /></svg>
         </button><button type="button" aria-label="关闭解释" onClick={() => { setLookup(null); lastRange.current = null; }}>×</button>
