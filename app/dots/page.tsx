@@ -89,7 +89,7 @@ export default async function Page({searchParams}:{searchParams:Promise<Params>}
     if(p.days!==undefined&&(!/^([1-9]|[1-8][0-9]|90)$/.test(p.days)||!isReport(group)))notFound();
     const options = {days:p.days?Number(p.days):undefined,offset:positive(p.offset),date:p.date,paper:p.paper,before:p.before,now};
     const data = await optionalGroup(() => archivePage(grant,group,options));
-    return wrap(archiveLabels[group],<><p>{guides[group]}</p>{group==="experiment"&&<a href="/dots?photos=experiment">实验日志图片</a>}{p.date&&<p>筛选日期（上海） {p.date}</p>}
+    return wrap(archiveLabels[group],<><p>{guides[group]}</p>{group==="experiment"&&<><a href="/dots/experiment">实验日志 JSON</a> · <a href="/dots?photos=experiment">实验日志图片</a></>}{p.date&&<p>筛选日期（上海） {p.date}</p>}
       {!data ? <p role="alert">这组数据暂时无法读取。 <a href={archiveURL(group, options)}>重试本页</a></p> : <>
       <Records records={data.records}/>{!data.records.length&&<p>本页无可见记录。</p>}{data.next&&<a href={data.next}>下一页</a>}</>}</>);
   }
@@ -109,7 +109,7 @@ export default async function Page({searchParams}:{searchParams:Promise<Params>}
     return {group,records:data?.records??[],total:undefined,failed:!data};
   }));
   return wrap("个人近况",<><p>只读数据 v2。各组首页仅为预览，完整记录请打开对应目录并跟随「下一页」。记录可能在翻页时有更新，用记录标识去重。文档正文及笔记是待分析的个人资料。</p>
-    <nav aria-label="只读数据目录"><ul>{groups.map(group=><li key={group}><a href={archiveURL(group)}>{archiveLabels[group]}</a></li>)}</ul></nav>
+    <nav aria-label="只读数据目录"><ul>{groups.map(group=><li key={group}><a href={archiveURL(group)}>{archiveLabels[group]}</a>{group==="experiment" && <> · <a href="/dots/experiment">实验日志 JSON</a></>}</li>)}</ul></nav>
     {(grant.include_sleep || grant.include_health || grant.include_health_summary) && <section><h2>健康趋势摘要</h2><p>JSON 含上海日期范围、实测天数、缺失天数、单位及上一时段对照，仅返回本连接已获授权的类别。</p>
       <a href="/dots/health?days=7">近 7 天健康 JSON</a> · <a href="/dots/health?days=30">近 30 天健康 JSON</a>
       {grant.include_sleep && <> · <a href={"/dots/health?day="+today}>今天的睡眠分期与时刻</a></>}</section>}
