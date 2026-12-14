@@ -22,7 +22,7 @@ const labels = {
   health_day: "每日健康与睡眠", health_7_days: "近 7 天健康记录", health_30_days: "近 30 天健康记录",
   today_overview:"今日概览", upcoming_tasks:"近期任务", overdue_tasks:"逾期任务", project_progress:"项目进度", habit_summary:"习惯统计",
   weekly_review:"周回顾", workload_forecast:"工作量预测", inbox:"收集箱", ideas:"灵感池", task_history:"任务变更",
-  tasks: "待办事项", completions: "完成记录", events: "日程", study_day: "每日学习", journal_day: "每日日记",
+  tasks: "待办事项", completions: "完成记录", events: "日程", study_day: "每日学习", journal_day: "每日日记", experiment_log: "实验日志",
 };
 const root = document.querySelector("#result");
 function append(tag, text, parent = root) {
@@ -55,6 +55,9 @@ function render(data) {
         append("li", "睡眠　"+data.sleep.asleep_minutes+" 分钟", list);
       }
     }
+  } else if (data.section === "experiment_log") {
+    append("p", data.recorded ? "第 "+data.part+" / "+data.parts+" 段" : "本页没有实验记录。");
+    if (data.text) append("p", data.text, disclosure("查看本次读取的正文"));
   } else if (data.section === "journal_day") {
     append("p", data.recorded ? "当天有日记记录。" : "当天没有日记记录。");
     if (data.text) append("p", data.text, disclosure("查看本次读取的正文"));

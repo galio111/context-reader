@@ -7,7 +7,7 @@ export const issuer="https://context-reader.com";
 export const resource=issuer+"/mcp";
 export const protectedMetadata=issuer+"/.well-known/oauth-protected-resource/mcp";
 export const privateHeaders={"Cache-Control":"private, no-store","X-Robots-Tag":"noindex, nofollow","Referrer-Policy":"no-referrer"};
-export const categories={health:"健康与睡眠",todo:"待办和日程",study:"学习记录",journal:"日记正文"};
+export const categories={health:"健康与睡眠",todo:"待办和日程",study:"学习记录",journal:"日记正文",experiment:"实验日志正文"};
 export type Category=keyof typeof categories;
 const table="personal_chat_mcp_grants";
 const digest=(s:string)=>createHash("sha256").update(s).digest("hex");

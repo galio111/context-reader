@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
+import { chatContext } from "../lib/chatContext";
+import { personalRoute } from "../lib/personalRoutes";
 import { GET } from "../app/dots/experiment/route";
 
 test("experiment JSON requires a grant and keeps pagination scoped to its owner", async t => {
+  assert.equal(personalRoute("/dots/experiment","GET"),"self");
+  await assert.rejects(chatContext("owner",["journal"],{section:"experiment_log"}),/授权/);
+  const previous=process.env;
+  process.env={...previous};
+  t.after(()=>{process.env=previous});
   process.env.SUPABASE_URL="http://127.0.0.1";
   process.env.SUPABASE_SERVICE_ROLE_KEY="fixture";
   let token = "";
@@ -22,6 +29,11 @@ test("experiment JSON requires a grant and keeps pagination scoped to its owner"
     return Response.json([{revision:7,blocks:[],edits:{},note}]);
   });
   assert.equal((await get("?offset=-1")).status,400);
+  const read=(offset:number)=>chatContext("owner",["experiment"],{section:"experiment_log",offset});
+  const start=await read(0);
+  assert.ok("nextOffset" in start && start.nextOffset===1);
+  const end=await read(3);
+  assert.ok("text" in end && end.text==="末段" && end.nextOffset===null);
   const first=await get("?owner_id=another");
   assert.match(first.headers.get("cache-control")!,/no-store/);
   const page=await first.json();

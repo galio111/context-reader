@@ -11,7 +11,7 @@ import { journalDay } from "./personalJournalServer";
 import { shiftWatchDay } from "./watchMetrics";
 import type { Category } from "./chatOAuth";
 
-export const sections={today_overview:"todo",upcoming_tasks:"todo",overdue_tasks:"todo",project_progress:"todo",habit_summary:"todo",weekly_review:"todo",workload_forecast:"todo",inbox:"todo",ideas:"todo",task_history:"todo",health_day:"health",health_7_days:"health",health_30_days:"health",tasks:"todo",completions:"todo",events:"todo",study_day:"study",journal_day:"journal"} as const;
+export const sections={today_overview:"todo",upcoming_tasks:"todo",overdue_tasks:"todo",project_progress:"todo",habit_summary:"todo",weekly_review:"todo",workload_forecast:"todo",inbox:"todo",ideas:"todo",task_history:"todo",health_day:"health",health_7_days:"health",health_30_days:"health",tasks:"todo",completions:"todo",events:"todo",study_day:"study",journal_day:"journal",experiment_log:"experiment"} as const;
 export async function chatContext(owner:string,allowed:Category[],args:Record<string,unknown>,now=new Date()){
   const section=args.section;
   if(typeof section!=="string"||!Object.hasOwn(sections,section))throw new RangeError("请选择支持的资料类型。");
@@ -20,6 +20,13 @@ export async function chatContext(owner:string,allowed:Category[],args:Record<st
   if(!validDay(day)||typeof offset!=="number"||!Number.isInteger(offset)||offset<0||offset>1000000)throw new RangeError("日期或分页参数无效。");
   const meta={retrievedAt:now.toISOString(),timeZone:"Asia/Shanghai",section};
   const grant={owner_id:owner,include_sleep:true,include_health:true};
+  if(section==="experiment_log"){
+    if(args.day!==undefined)throw new RangeError("实验日志为连续文档，请省略日期，按 offset 翻页。");
+    const page=await archivePage(grant,"experiment",{offset,limit:1});
+    const record=page.records[0] as {text:string;revision:number;part:number;parts:number}|undefined;
+    return {...meta,recorded:!!record,text:record?.text??"",revision:record?.revision,part:record?.part,parts:record?.parts,
+      nextOffset:page.next?offset+1:null,url:"https://context-reader.com/experiment"};
+  }
   if(section==="health_day"){
     const nights=recentSleep(owner,1,shiftWatchDay(day,1),day);
     const [series,sleep,status]=await Promise.all([readHealthSeries(owner,day,1,{sleep:true,health:true},nights),nights,sleepConnectionStatus(owner)]);

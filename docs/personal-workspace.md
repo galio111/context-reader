@@ -84,6 +84,8 @@ Dots 的「其他健康数据」可选择不分享、仅近期趋势或趋势加
 
 ## 实验日志
 
+ChatGPT 连接需重新授权并单独勾选「实验日志正文」。使用 `read_personal_context` 的 `section=experiment_log`，不传 day，按 nextOffset 翻页至 null。
+
 已授权的 Dot 可直接 GET `/dots/experiment`。JSON 的 records 按文档顺序返回正文段落（part、parts、revision、text），跟随 next 直到 null，同一修订按顺序拼接 text。若修订变化，从首页重新读取。photos 指向图片目录。匿名请求返回 401。
 
 站主登录后可从首页直接打开实验日志。每次进入或刷新，页面自动定位到同一份连续 Word 日志的末尾。日记专区仍使用独立数字密码。页面顶部只固定关键词搜索栏和更多菜单。输入关键词可高亮所有命中，按 Enter 或 Shift+Enter 切换，选择「编辑此处」修改命中段落。网页停笔后自动保存，正文可粘贴图片。Windows 任务 ContextReader-ExperimentLog 每五分钟检查一次。Word 打开时等待关闭，若两端均追加内容，配对客户端核验共同 Word 的摘要与本地段落、图片后合并。无法确认共同版本的冲突会在原件旁保留网站修订副本。网页回到前台或保持打开时每 30 秒核对服务器版本，编辑、保存或插图期间保留草稿。已授权 Dot 从 `/dots?section=experiment` 按段读取全文；论文目录和划词明细可分别直接打开 `/dots?section=papers`、`/dots?section=lookups`。

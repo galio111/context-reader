@@ -17,7 +17,7 @@ export function DotsConnection({current,chatConnected}:{current:Grant|null;chatC
     }catch{setMessage("操作未完成，请重试。");}finally{setBusy(false);}
   }
   return <main className={s.page}><section className={s.sheet}><Link href="/" prefetch={true}>← 返回首页</Link><h1>Dots 数据连接</h1>
-    <p>让你的 Dot 读取保存的文章、查词原句、生词、每次复习的表现、论文与批注、待办完成历史、日程和日记正文。连接有效期为 90 天。</p>
+    <p>让你的 Dot 读取保存的文章、查词原句、生词、每次复习的表现、论文与批注、待办完成历史、日程、日记和实验日志正文。连接有效期为 90 天。</p>
     <p>{grant?"当前授权至 "+new Date(grant.expires_at).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"})+ "。睡眠记录"+(grant.include_sleep?"已分享":"未分享")+"，其他健康数据"+(grant.include_health?"已分享趋势和逐日明细。":grant.include_health_summary?"仅分享趋势摘要。":"未分享。"):"尚未授权。"}</p>
     <div className={s.form}><label style={{display:"block"}}><input type="checkbox" checked={sleep} onChange={e=>setSleep(e.target.checked)}/> 同时分享睡眠记录</label>
     <label>其他健康数据<select value={healthScope} onChange={e=>setHealthScope(e.target.value)}>
