@@ -1,5 +1,6 @@
 import type { ExplanationRequest } from "@/types/reader";
 
+export const LOOKUP_TEACHING_VERSION = 1 as const;
 export const EXPLANATION_SENTENCE_CONTEXT_VERSION = 2 as const;
 
 /** The routes already bound the JSON request body. Preserve the complete target

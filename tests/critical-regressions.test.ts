@@ -1,3 +1,5 @@
+import { lookupTeaching } from "../lib/lookupTeaching";
+import { LOOKUP_TEACHING_VERSION } from "../lib/explanationRequest";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -532,13 +534,15 @@ test("structured explanation distinguishes an aborted fetch from a completed mal
   ));
 
   let formatAttempts = 0;
-  globalThis.fetch = (async () => {
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    assert.ok(JSON.parse(String(init?.body)).messages[0].content.includes(lookupTeaching("usageNote")));
     formatAttempts += 1;
     return new Response(JSON.stringify({ choices: [{ message: { content: formatAttempts === 1
       ? '{"word":"clear" "broken":true}'
       : JSON.stringify({ phonetic: "/klɪr/", phoneticFor: "clear", basicMeaning: "清楚的", contextMeaning: "清晰的", sentenceTranslation: "这个区别很清楚。", usageNote: "表示容易辨认。", collocation: "clear distinction", exampleChinese: "区别很清楚。" }) } }], usage: {} }), { status: 200 });
   }) as typeof fetch;
   const formatRecovered = await explainWordWithDeepSeek(request);
+  assert.equal(formatRecovered.explanation.teachingVersion, LOOKUP_TEACHING_VERSION);
   assert.equal(formatRecovered.explanation.contextMeaning, "清晰的");
   assert.equal(formatAttempts, 2);
 

@@ -11,7 +11,7 @@ export {
 import { notifyAccountDataChanged } from "@/lib/accountEvents";
 import { currentFormPhonetic } from "@/lib/pronunciation";
 import { replaceMatchingVocabularyEntry } from "@/lib/vocabulary";
-import { EXPLANATION_SENTENCE_CONTEXT_VERSION } from "@/lib/explanationRequest";
+import { LOOKUP_TEACHING_VERSION, EXPLANATION_SENTENCE_CONTEXT_VERSION } from "@/lib/explanationRequest";
 
 const EXPLANATION_CACHE_KEY = "context-reader:explanations:v5";
 
@@ -85,6 +85,12 @@ export function getCachedExplanation(key: string): WordExplanation | null {
     collocation: cached.collocation || "无固定搭配",
     anki: normalizeAnkiInfo(cached, ""),
   };
+}
+
+/** Refresh legacy explanations on demand, retaining offline access and history. */
+export function getLookupExplanation(key: string, offline = typeof navigator !== "undefined" && navigator.onLine === false) {
+  const cached = getCachedExplanation(key);
+  return offline || cached?.teachingVersion === LOOKUP_TEACHING_VERSION ? cached : null;
 }
 
 export function setCachedExplanation(

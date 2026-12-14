@@ -1,3 +1,4 @@
+import { lookupTeaching } from "../lib/lookupTeaching";
 import { sanitizeExplanationRequest } from "../lib/explanationRequest";
 import { isLookupPhrase } from "../lib/latinWords";
 import assert from "node:assert/strict";
@@ -96,15 +97,18 @@ test("failed repair records exact field reasons and truncation without retaining
 });
 
 
-test("stream EOF with missing fields cannot finalize a quota reservation", async () => {
+test("lookup streams partial notes before EOF and only finalizes complete results", { timeout: 5000 }, async () => {
   const source = readFileSync(new URL("../app/api/explain-word-stream/route.ts", import.meta.url), "utf8").replace(/^import .*;\r?\n/gm, "").replace(/export /g, "");
   const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
   const completeText = "原型：clear\n当前词音标：/klɪr/\n当前词音标归属：clear\n词性：形容词\n难度：简单\n基础释义：清晰的\n当前语境含义：清楚的\n当前句子翻译：区别很清楚。\n用法说明：形容区别。\n常见搭配：clear distinction\n英文例句：It is clear.\n例句中文翻译：这很清楚。";
   for (const [content, expected] of [["基础释义：清楚的", false], [completeText, true]] as const) {
     let finished = 0;
     const statuses: string[] = [];
+    let upstream!: ReadableStreamDefaultController<Uint8Array>;
+    const provider = new ReadableStream<Uint8Array>({ start(controller) { upstream = controller; } });
+    const emit = (text: string) => upstream.enqueue(new TextEncoder().encode("data: " + JSON.stringify({ choices: [{ delta: { content: text } }] }) + "\n\n"));
     const post = runInNewContext(js + "\nPOST", {
-      withModelContext: (_feature: string, fn: () => unknown) => fn(), anyTextKey: () => "test", performance, sanitizeExplanationRequest, extensionRequestUser: () => null, isLookupPhrase, providerName: () => "test", NextResponse, Response, ReadableStream, TextEncoder, TextDecoder, AbortController, setTimeout, clearTimeout,
+      lookupTeaching, withModelContext: (_feature: string, fn: () => unknown) => fn(), anyTextKey: () => "test", performance, sanitizeExplanationRequest, extensionRequestUser: () => null, isLookupPhrase, providerName: () => "test", NextResponse, Response, ReadableStream, TextEncoder, TextDecoder, AbortController, setTimeout, clearTimeout,
       process: { env: { DEEPSEEK_API_KEY: "test" } },
       readJsonBody: (request: Request) => request.json(), RequestBodyTooLargeError: class extends Error {},
       acquireAiSlot: async () => () => {}, gateUsage: async () => ({ actionId: "test-action" }), usageErrorResponse: () => null,
@@ -112,10 +116,32 @@ test("stream EOF with missing fields cannot finalize a quota reservation", async
       estimateDeepSeekCostMicrousd: () => 0, EXPLANATION_STREAM_COMPLETE_MARKER, explanationFromCompletedStream,
       classifyStreamTermination: () => "failed", registerActiveLookupRequest: () => () => {},
       coreDeepSeekModelCandidates: () => ["test"],
-      fetchWithDeepSeekModelFailover: async () => ({ model: "test", response: new Response("data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\ndata: [DONE]\n\n") }),
+      fetchWithDeepSeekModelFailover: async ({ attempt }: { attempt: (model: string) => Promise<Response> }) =>
+        ({ model: "test", response: await attempt("test") }),
+      fetchWithProviderFailover: async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body));
+        assert.equal(body.stream, true);
+        assert.ok(body.messages[0].content.includes(lookupTeaching("用法说明")));
+        return new Response(provider);
+      },
     });
     const response: Response = await post(new Request("https://test.invalid/api/explain-word-stream", { method: "POST", body: JSON.stringify({ word: "clear", sentence: "It is clear.", previousSentence: "", nextSentence: "" }) }));
-    const body = await response.text();
+    const reader = response.body!.getReader();
+    const split = expected ? content.indexOf("形容区别") + 2 : 5;
+    emit(content.slice(0, split));
+    const first = await reader.read();
+    assert.equal(new TextDecoder().decode(first.value), content.slice(0, split));
+    assert.equal(finished, 0);
+    emit(content.slice(split));
+    upstream.enqueue(new TextEncoder().encode("data: [DONE]\n\n"));
+    upstream.close();
+    let body = "";
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      body += new TextDecoder().decode(chunk.value);
+    }
+    assert.equal(body, content.slice(split) + (expected ? EXPLANATION_STREAM_COMPLETE_MARKER : ""));
     assert.equal(finished, expected ? 1 : 0);
     assert.equal(body.includes(EXPLANATION_STREAM_COMPLETE_MARKER), expected);
     assert.deepEqual(statuses, [expected ? "succeeded" : "failed"]);

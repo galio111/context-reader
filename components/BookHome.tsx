@@ -22,7 +22,7 @@ import { PillNavAction } from "@/components/PillNavAction";
 import { VocabularyPanel } from "@/components/VocabularyPanel";
 import { useAccount } from "@/components/AccountProvider";
 import { ACCOUNT_DATA_MERGED_EVENT, accountDataEventKinds } from "@/lib/accountEvents";
-import { createExplanationCacheKey, getCachedExplanation, setCachedExplanation } from "@/lib/cache";
+import { createExplanationCacheKey, getLookupExplanation, setCachedExplanation } from "@/lib/cache";
 import { dictionaryHistoryOwner } from "@/lib/standaloneDictionaryHistory";
 import {
   requestContextExplanation,
@@ -1294,7 +1294,7 @@ export function BookHome({
     setExplanationError("");
 
     explanationAbortRef.current?.abort();
-    const cached = force ? null : getCachedExplanation(cacheKey);
+    const cached = force ? null : getLookupExplanation(cacheKey);
     if (cached) {
       if (!account.authenticated && !(isOffline && hasLocalAccountAccess)) {
         const cachedUsageResponse = await fetch("/api/usage/cache-lookup", {

@@ -46,6 +46,7 @@ import {
   getCachedArticleTranslation,
   getCachedArticleTranslationForBlocks,
   getCachedExplanation,
+  getLookupExplanation,
   setCachedExplanation,
 } from "@/lib/cache";
 import {
@@ -1599,7 +1600,7 @@ export function ReaderView({
     const refreshSavedExplanation = (event?: Event) => {
       const kinds = event ? accountDataEventKinds(event) : [];
       if (owner !== dictionaryHistoryOwner() || (kinds.length > 0 && !kinds.includes("explanation"))) return;
-      const latest = getCachedExplanation(createExplanationCacheKey(selectedContext.word, selectedContext.sentence));
+      const latest = getLookupExplanation(createExplanationCacheKey(selectedContext.word, selectedContext.sentence));
       if (latest && JSON.stringify(latest) !== JSON.stringify(explanation)) {
         setExplanation(latest);
         setExplanationStreamText(explanationAsStreamText(latest));
@@ -1940,7 +1941,7 @@ export function ReaderView({
         // An unavailable local store must not hide an explanation already shown.
       }
     };
-    const cached = options.force ? null : getCachedExplanation(cacheKey);
+    const cached = options.force ? null : getLookupExplanation(cacheKey, isOffline);
     if (cached) {
       if (!account.authenticated && !(isOffline && hasLocalAccountAccess)) {
         const cachedUsageResponse = await fetch("/api/usage/cache-lookup", {

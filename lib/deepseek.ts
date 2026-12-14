@@ -1,5 +1,6 @@
+import { lookupTeaching } from "@/lib/lookupTeaching";
 import { documentConversation } from "./documentConversation";
-import { sanitizeExplanationRequest, EXPLANATION_SENTENCE_CONTEXT_VERSION } from "@/lib/explanationRequest";
+import { sanitizeExplanationRequest, LOOKUP_TEACHING_VERSION, EXPLANATION_SENTENCE_CONTEXT_VERSION } from "@/lib/explanationRequest";
 export { sanitizeExplanationRequest } from "@/lib/explanationRequest";
 import {anyTextKey} from '@/lib/modelSettings';
 import { fetchWithProviderFailover, responseModel, providerName } from "@/lib/providerFailover";
@@ -47,6 +48,7 @@ const systemPrompt = `你是给中文母语英语学习者使用的语境词义�
 8. difficulty 只返回 easy、medium、hard 三者之一。
 9. clozeSentence 只把原句中的目标词/短语替换成 ________，不要改写整句。
 10. 判断 Anki 卡片类型时，优先考虑“保留原句语境是否能帮助回忆目标表达”，不要按词长、词频或词性筛选。只要能在原句中准确定位目标词/短语、仅将它替换为 ________，且挖空后仍保留其他英文语境，canMakeCloze 必须为 true，cardMode 必须为 cloze_context。短词以及介词、副词、连词、代词、助动词等功能词往往更依赖上下文辨析，同样应当语境挖空，不能因此降级。只有以下结构性情况才返回 canMakeCloze=false、cardMode=basic_cn_to_en：s 为空；w 为空；w 未出现在 s 中；无法只替换 w 而保持原句其余内容不变；或 w 覆盖整句，挖空后没有任何可用英文语境。不要用“线索太少”“词太简单”“功能词”等主观理由判为 false。
+${lookupTeaching("usageNote")}
 11. collocation 必须填写：优先给 2-4 个常见英文搭配，每个搭配后紧跟简短中文释义，格式严格为“service fee（服务费）；legal fee（律师费）”；如果确实没有固定搭配，写“无固定搭配”，不要留空。collocation 只能包含搭配，exampleEnglish 只能包含一个英文例句，exampleChinese 只能包含这个例句的一条中文翻译，三个字段严禁互相串入内容。
 返回字段：
 {"word":"","lemma":"","phonetic":"","phoneticFor":"","partOfSpeech":"","basicMeaning":"","contextMeaning":"","sentenceTranslation":"","usageNote":"","collocation":"","exampleEnglish":"","exampleChinese":"","difficulty":"easy","shouldAddToVocabulary":true,"anki":{"canMakeCloze":true,"cardMode":"cloze_context","clozeSentence":"","contextCue":"","basicCue":""}}`;
@@ -334,6 +336,7 @@ function normalizeExplanation(value: unknown, request: ExplanationRequest): Word
 
   return {
     word: request.word,
+    teachingVersion: LOOKUP_TEACHING_VERSION,
     sentenceContextVersion: EXPLANATION_SENTENCE_CONTEXT_VERSION,
     lemma: contextualLemma(normalizeLemma(data.lemma, request.word), request.word, text(data.partOfSpeech)),
     phonetic: pronunciationTargetMatches(text(data.phoneticFor), request.word)

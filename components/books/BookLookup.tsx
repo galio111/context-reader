@@ -6,7 +6,7 @@ import { LookupResults } from "@/chrome-extension/src/LookupResults";
 import { finishExtensionLookup } from "@/chrome-extension/src/lookupResult";
 import type { BrowserSelection } from "@/chrome-extension/src/context.mjs";
 import { extensionTranslationInput } from "@/lib/browserExtensionSelection";
-import { createExplanationCacheKey, getCachedExplanation, setCachedExplanation } from "@/lib/cache";
+import { createExplanationCacheKey, getLookupExplanation, setCachedExplanation } from "@/lib/cache";
 import { flushLearningStorage, getLearningStorage } from "@/lib/learningStorage";
 import { requestExplanation, requestExplanationStream } from "@/lib/readerExplanationRequest";
 import { recordReaderLookup } from "@/lib/readerLookupEvents";
@@ -63,7 +63,7 @@ function Result({ selected, owner, title, articleId }: Props) {
         if (isCurrent()) { setDictionary(result.dictionary); recordReaderLookup(owner, ctx, articleId, title, "generated"); }
       } else {
         const key = createExplanationCacheKey(ctx.word, ctx.sentence);
-        const hit = version === 0 && getCachedExplanation(key);
+        const hit = version === 0 && getLookupExplanation(key);
         if (hit && isCurrent()) { setExplanation(hit); recordReaderLookup(owner, ctx, articleId, title, "cached"); return; }
         const action = crypto.randomUUID();
         let stream = "", complete = false;

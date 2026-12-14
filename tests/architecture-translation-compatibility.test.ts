@@ -1,3 +1,4 @@
+import { LOOKUP_TEACHING_VERSION } from "../lib/explanationRequest";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
@@ -5,7 +6,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { getLearningStorage, initializeLearningStorage, isLearningStorage, LearningStorage } from "../lib/learningStorage";
 import { createArticleTranslationBlockCacheKey, getCachedArticleTranslation, getCachedArticleTranslationForBlocks, removeCachedArticleTranslation, removeCachedArticleTranslationForBlocks, setCachedArticleTranslation, setCachedArticleTranslationForBlocks } from "../lib/cache";
 import { getArticleTranslationJobSnapshot, startArticleTranslationJob } from "../lib/articleTranslationJobs";
-import { createExplanationCacheKey, getCachedExplanation, getExplanationCacheEntries } from "../lib/cache";
+import { createExplanationCacheKey, getCachedExplanation, getLookupExplanation, getExplanationCacheEntries } from "../lib/cache";
 import type { ArticleTranslationBlock, ArticleTranslationItem } from "../types/reader";
 
 const FULL = "context-reader:article-translations:v1";
@@ -22,9 +23,13 @@ test("legacy long-sentence explanations are retained but cannot replay or publis
   const legacy={word:"efficacy",lemma:"efficacy",basicMeaning:"功效",contextMeaning:"治疗效果",sentenceTranslation:"旧残句",anki:{canMakeCloze:false,cardMode:"basic_cn_to_en",basicCue:"治疗效果"}};
   storage.setRecord("context-reader:explanations:v5",longKey,legacy);
   storage.setRecord("context-reader:explanations:v5",shortKey,legacy);
+  assert.equal(getLookupExplanation(shortKey, false), null);
+  assert.ok(getLookupExplanation(shortKey, true));
   assert.equal(getCachedExplanation(longKey),null);
   assert.ok(storage.getRecord("context-reader:explanations:v5",longKey),"legacy data is not deleted");
   assert.ok(getCachedExplanation(shortKey),"short contexts keep their cache");
+  storage.setRecord("context-reader:explanations:v5",shortKey,{...legacy,teachingVersion:LOOKUP_TEACHING_VERSION});
+  assert.ok(getLookupExplanation(shortKey, false));
   assert.ok(!getExplanationCacheEntries().some(row=>row.cacheKey===longKey),"Admin cannot preload a known cropped context");
   storage.setRecord("context-reader:explanations:v5",longKey,{...legacy,sentenceContextVersion:2,sentenceTranslation:"完整句译"});
   assert.equal(getCachedExplanation(longKey)?.sentenceTranslation,"完整句译");
