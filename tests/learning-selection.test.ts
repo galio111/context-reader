@@ -31,3 +31,13 @@ test("learning lookup completes partial words, translates sentences and leaves r
   assert.equal(selectedLearningText(root), null);
   dom.window.close();
 });
+
+test("review lookup mounts only inside the revealed answer, outside the prompt and hints", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile("components/StudyPanel.tsx", "utf8");
+  const card = source.slice(source.indexOf("<article ref={questionSurface}"), source.indexOf("</article>", source.indexOf("<article ref={questionSurface}")));
+  const answer = card.indexOf("<div data-learning-lookup");
+  assert.ok(answer > card.indexOf("styles.prompt") && card.includes("styles.prompt"));
+  assert.doesNotMatch(card.slice(0, answer), /LearningLookup|data-learning-lookup/);
+  assert.match(card.slice(answer), /^<div [^>]*ref=\{answerBody\}[^>]*>\{visible && <LearningLookup/);
+});
