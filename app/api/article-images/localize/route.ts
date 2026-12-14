@@ -1,6 +1,7 @@
+import { MAX_IMAGE_LOCALIZATION_BODY_BYTES } from "@/lib/articleImageLocalizationPolicy";
 import { NextResponse } from "next/server";
 import { readJsonBody, RequestBodyTooLargeError } from "@/lib/limitedBody";
-import { localizeImportedArticleImages } from "@/lib/publicArticleCovers";
+import { localizeImportedArticleImages, withRemoteImageDeadline } from "@/lib/publicArticleCovers";
 import { verifyUrlImportImageToken } from "@/lib/urlImportImageToken";
 import { getAuthenticatedUser } from "@/lib/userAuth";
 import type { ImportedArticle } from "@/types/article";
@@ -23,7 +24,7 @@ function isImportedArticle(value: unknown): value is ImportedArticle {
 export async function POST(request: Request) {
   let body: { article?: unknown; freshImport?: unknown; imageLocalizationToken?: unknown };
   try {
-    body = await readJsonBody(request, 4 * 1024 * 1024);
+    body = await readJsonBody(request, MAX_IMAGE_LOCALIZATION_BODY_BYTES);
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof RequestBodyTooLargeError ? "文章内容过大。" : "请求格式不正确。" },
@@ -52,9 +53,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    const localized = await localizeImportedArticleImages(body.article, body.article.url, {
+    const article = body.article;
+    const localize = () => localizeImportedArticleImages(article, article.url, {
       removeFailed: freshImport,
     });
+    // Return completed images before the fresh-import client gives up at 60s.
+    const localized = freshImport ? await withRemoteImageDeadline(50_000, localize) : await localize();
     return NextResponse.json(localized, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json(

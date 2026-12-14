@@ -406,11 +406,30 @@ function metadataHeroImage(
   };
 }
 
-function retainMetadataHeroWhenBodyHasNoImage(
+// TIME places the editorial photograph beside the headline, outside <article>.
+// Only use a visible high-priority figure from that section, never a social card.
+function timeHeadlineImage(document: Document, baseUrl: string): ImportedArticleBlock | null {
+  if (new URL(baseUrl).hostname.replace(/^www\./, "") !== "time.com") return null;
+  const lead = document.querySelector("main > section h1")?.closest("section");
+  const image = lead?.querySelector('figure picture img[fetchpriority="high"]');
+  if (!image || image.closest("a, aside, article")) return null;
+  const src = imageSource(image, baseUrl);
+  if (!src.startsWith("https://static.time.com/v3/assets/")) return null;
+  const blocks: ImportedArticleBlock[] = [];
+  addImageBlock({ baseUrl, title: "", blocks, seenText: new Set(), seenImages: new Set(), imageCount: 0, tableCount: 0 }, image);
+  return blocks[0] ? { ...blocks[0], id: "block-time-hero" } : null;
+}
+
+function retainLeadImage(
   blocks: ImportedArticleBlock[],
-  hero: ImportedArticleBlock | null,
+  headline: ImportedArticleBlock | null,
+  fallback: ImportedArticleBlock | null,
 ): ImportedArticleBlock[] {
-  if (!hero?.src || blocks.some((block) => block.type === "image")) return blocks;
+  const images = blocks.filter(block => block.type === "image");
+  const hero = headline ?? (images.length ? null : fallback);
+  if (!hero?.src || blocks.length >= MAX_BLOCKS || images.length >= MAX_IMAGE_BLOCKS) return blocks;
+  const asset = hero.src.split("?")[0];
+  if (images.some(block => block.src?.split("?")[0] === asset)) return blocks;
   const insertionIndex = blocks.findIndex((block) => block.type === "heading");
   const next = [...blocks];
   next.splice(insertionIndex >= 0 ? insertionIndex + 1 : 0, 0, hero);
@@ -763,8 +782,9 @@ export function extractImportedArticleFromHtml(html: string, baseUrl: string): E
     ? candidates.find((candidate) => candidate.root === substackBody)
     : chooseCandidate(candidates);
   if (!selected) return null;
-  const selectedBlocks = retainMetadataHeroWhenBodyHasNoImage(
+  const selectedBlocks = retainLeadImage(
     selected.blocks,
+    timeHeadlineImage(document, baseUrl),
     metadataHeroImage(document, metaCoverCandidates, baseUrl),
   );
   const text = importedArticleBlocksToText(selectedBlocks);

@@ -1,3 +1,4 @@
+export const MAX_IMAGE_LOCALIZATION_BODY_BYTES = 4 * 1024 * 1024;
 export const FAST_IMAGE_LOCALIZATION_BUDGET_MS = 1_800;
 
 export type FastImageLocalizationResult<T> =

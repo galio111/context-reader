@@ -30,3 +30,20 @@ test('failed image localization removes its caption and text mirror but preserve
   assert.match(cleaned.text, /Successful image/);
   assert.match(cleaned.text, /Researchers studied/);
 });
+
+test('TIME headline photograph precedes prose, retains body images and ignores unrelated or duplicate images', () => {
+  const asset = 'https://static.time.com/v3/assets/demo/';
+  const page = (attrs: string, file = 'lead.jpg', host = 'time.com') => {
+    const html = `<main><section><h1>Wetlands</h1><figure ${attrs}><picture>
+      <img fetchpriority="high" src="${asset}${file}?width=2400" srcset="${asset}${file}?width=1200 1200w">
+      </picture></figure><img src="${asset}staff.jpg"></section>
+      <article>${prose}<figure><img src="${asset}body.jpg?width=960"></figure>${prose}</article></main>`;
+    return extractImportedArticleFromHtml(html, 'https://' + host + '/article/story/')!.article.blocks
+      .filter(b => b.type === 'image').map(b => b.src);
+  };
+  const body = asset + 'body.jpg?width=960';
+  assert.deepEqual(page(''), [asset + 'lead.jpg?width=1200', body]);
+  assert.deepEqual(page('hidden'), [body]);
+  assert.deepEqual(page('', 'body.jpg'), [body]);
+  assert.deepEqual(page('', 'lead.jpg', 'example.org'), [body]);
+});
