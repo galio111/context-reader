@@ -1,5 +1,6 @@
 "use client";
 
+import { contextCue } from "@/lib/contextCue";
 import { normalizePartOfSpeechLabel, originalFormLabel } from "@/lib/displayLabels";
 import { PronunciationButtons } from "@/components/PronunciationButtons";
 import { VocabularyLearningDetails } from "@/components/VocabularyLearningDetails";
@@ -73,7 +74,7 @@ export function AnkiPreviewModal({ entry, onClose }: AnkiPreviewModalProps) {
                 </p>
                 <hr className="border-[#e0e0e0]" />
                 <p className="text-lg font-semibold leading-7 text-[#0066cc]">
-                  {entry.anki.contextCue}
+                  {contextCue(entry)}
                 </p>
               </div>
             ) : isEnglishToChinese ? (
@@ -118,13 +119,13 @@ export function AnkiPreviewModal({ entry, onClose }: AnkiPreviewModalProps) {
                 <>
                   <Field label="原句" value={entry.sourceSentence} />
                   <Field label="自然翻译" value={entry.sentenceTranslation} />
-                  <Field label={meaningLabel(entry.word)} value={entry.contextMeaning} />
+                  <Field label={meaningLabel(entry.word)} value={contextCue(entry)} />
                   <Field label="基础释义" value={entry.basicMeaning} />
                 </>
               ) : (
                 <>
                   <Field label="基础释义" value={entry.basicMeaning} />
-                  <Field label={meaningLabel(entry.word)} value={entry.contextMeaning} />
+                  <Field label={meaningLabel(entry.word)} value={contextCue(entry)} />
                   <Field label="原句" value={entry.sourceSentence} />
                   <Field label="自然翻译" value={entry.sentenceTranslation} />
                 </>

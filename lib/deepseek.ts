@@ -1,3 +1,4 @@
+import { isContextGloss } from "@/lib/contextCue";
 import { lookupTeaching } from "@/lib/lookupTeaching";
 import { documentConversation } from "./documentConversation";
 import { sanitizeExplanationRequest, LOOKUP_TEACHING_VERSION, EXPLANATION_SENTENCE_CONTEXT_VERSION } from "@/lib/explanationRequest";
@@ -184,6 +185,7 @@ function missingChineseFields(value: unknown): string[] {
 
   return REQUIRED_CHINESE_FIELDS.filter((field) => {
     const fieldValue = data[field];
+    if (field === "contextMeaning") return !isContextGloss(fieldValue, data.usageNote);
     return typeof fieldValue !== "string" || !hasChineseContent(fieldValue.trim());
   });
 }
@@ -410,7 +412,7 @@ async function requestDeepSeekCompletionOnce(args: {
                     s: args.safeRequest.sentence,
                     p: args.safeRequest.previousSentence,
                     n: args.safeRequest.nextSentence,
-                    fix: `上次返回的 ${args.repairChineseFields.join(", ")} 不合格。basicMeaning、contextMeaning、sentenceTranslation、usageNote、exampleChinese 必须使用中文，不要把英文释义原样放进这些字段。collocation 必须填写常见英文搭配；没有固定搭配时写“无固定搭配”。若 phonetic 或 phoneticFor 被列出，必须给用户实际选择词形 w 的 IPA，并让 phoneticFor 原样等于 w。`,
+                    fix: `上次返回的 ${args.repairChineseFields.join(", ")} 不合格。contextMeaning 只能填简短中文义项，不得包含任何英文或重复 usageNote。basicMeaning、contextMeaning、sentenceTranslation、usageNote、exampleChinese 必须使用中文，不要把英文释义原样放进这些字段。collocation 必须填写常见英文搭配；没有固定搭配时写“无固定搭配”。若 phonetic 或 phoneticFor 被列出，必须给用户实际选择词形 w 的 IPA，并让 phoneticFor 原样等于 w。`,
                   }
                 : {
                     w: args.safeRequest.word,

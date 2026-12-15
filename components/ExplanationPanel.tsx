@@ -1,4 +1,5 @@
 "use client";
+import { contextCue, isContextGloss } from "@/lib/contextCue";
 import { LoadingStatus } from "./LoadingStatus";
 import { openAccountUsage, isQuotaMessage } from "@/lib/accountUsageNavigation";
 
@@ -41,7 +42,7 @@ function buildExplanationText(explanation: WordExplanation, context: WordContext
     phonetic ? `当前词音标（${explanation.word}）：${phonetic}` : "",
     `词性：${explanation.partOfSpeech}`,
     `基础释义：${explanation.basicMeaning}`,
-    `${meaningLabel(selectedKind)}：${explanation.contextMeaning}`,
+    `${meaningLabel(selectedKind)}：${contextCue(explanation)}`,
     `原句：${context?.sentence ?? ""}`,
     `句子翻译：${explanation.sentenceTranslation}`,
     `用法说明：${explanation.usageNote}`,
@@ -96,6 +97,11 @@ export function ExplanationPanel({
     () => initialStreamText,
   );
   const streamSections = parseExplanationStream(streamText);
+  const meaning = explanationStreamValue(streamSections, ["当前语境含义"]);
+  const usageNote = explanationStreamValue(streamSections, ["用法说明"]);
+  const displayMeaning = streaming
+    ? (isContextGloss(meaning, usageNote) ? meaning : "")
+    : contextCue({ contextMeaning: meaning, usageNote, basicMeaning: explanationStreamValue(streamSections, ["基础释义"]) });
   const displayStream = Boolean(streamText || streaming);
   const streamLemma = explanationStreamValue(streamSections, ["lemma", "Lemma", "词元", "原形", "原型"]);
   const rawStreamPhonetic = explanationStreamValue(streamSections, ["当前词音标", "音标", "phonetic", "Phonetic"]);
@@ -255,7 +261,7 @@ export function ExplanationPanel({
               <div key={`${section.label}-${index}`}>
                 <dt className="font-semibold text-[#1d1d1f]">{displaySectionLabel(section.label, selectedKind)}</dt>
                 <dd className="mt-0.5 whitespace-pre-wrap text-[#333333]">
-                  {section.value}
+                  {section.label === "当前语境含义" ? displayMeaning : section.value}
                   {streaming && index === visibleStreamSections.length - 1 && (
                     <span className="ml-0.5 inline-block h-4 w-1 translate-y-0.5 animate-pulse rounded-full bg-[#0066cc]" />
                   )}
@@ -392,7 +398,7 @@ export function ExplanationPanel({
             </div>
             <div>
               <dt className="font-semibold text-[#1d1d1f]">{meaningLabel(selectedKind)}</dt>
-              <dd className="mt-0.5 text-[#333333]">{explanation.contextMeaning}</dd>
+              <dd className="mt-0.5 text-[#333333]">{contextCue(explanation)}</dd>
             </div>
             <div>
               <dt className="font-semibold text-[#1d1d1f]">当前句子翻译</dt>

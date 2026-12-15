@@ -1,3 +1,4 @@
+import { isContextGloss, contextCue } from "@/lib/contextCue";
 import { LOOKUP_TEACHING_VERSION, EXPLANATION_SENTENCE_CONTEXT_VERSION } from "@/lib/explanationRequest";
 import { contextualLemma } from "@/lib/displayLabels";
 import { normalizeDifficultyLabel, normalizePartOfSpeechLabel } from "@/lib/displayLabels";
@@ -91,7 +92,9 @@ export function mergeStreamDisplayIntoExplanation(
 ): WordExplanation {
   const sections = parseExplanationStream(streamText);
   const basicMeaning = streamField(sections, "basicMeaning");
-  const contextMeaning = streamField(sections, "contextMeaning");
+  const streamedMeaning = streamField(sections, "contextMeaning");
+  const usageNote = streamField(sections, "usageNote") || explanation.usageNote;
+  const contextMeaning = isContextGloss(streamedMeaning, usageNote) ? streamedMeaning : explanation.contextMeaning;
   const sentenceTranslation = streamField(sections, "sentenceTranslation");
 
   if (!basicMeaning || !contextMeaning || !sentenceTranslation) {
@@ -122,7 +125,7 @@ export function mergeStreamDisplayIntoExplanation(
     basicMeaning,
     contextMeaning,
     sentenceTranslation,
-    usageNote: streamField(sections, "usageNote") || explanation.usageNote,
+    usageNote,
     collocation: streamField(sections, "collocation") || explanation.collocation,
     exampleEnglish: streamField(sections, "exampleEnglish") || explanation.exampleEnglish,
     exampleChinese: streamField(sections, "exampleChinese") || explanation.exampleChinese,
@@ -160,7 +163,7 @@ export function explanationFromCompletedStream(
     !partOfSpeech
     || !difficulty
     || !basicMeaning
-    || !contextMeaning
+    || !isContextGloss(contextMeaning, usageNote)
     || !sentenceTranslation
     || !usageNote
     || !collocation
@@ -204,7 +207,7 @@ export function explanationAsStreamText(explanation: WordExplanation): string {
     `词性：${explanation.partOfSpeech}`,
     `难度：${normalizeDifficultyLabel(explanation.difficulty)}`,
     `基础释义：${explanation.basicMeaning}`,
-    `当前语境含义：${explanation.contextMeaning}`,
+    `当前语境含义：${contextCue(explanation)}`,
     `当前句子翻译：${explanation.sentenceTranslation}`,
     `用法说明：${explanation.usageNote}`,
     `常见搭配：${explanation.collocation || "无固定搭配"}`,

@@ -1,4 +1,5 @@
 
+import { isContextGloss } from "@/lib/contextCue";
 import { getLearningStorage, isLearningStorage } from "@/lib/learningStorage";
 import { normalizeAnkiInfo } from "@/lib/ankiData";
 import type { ArticleTranslationBlock, ArticleTranslationItem, WordExplanation } from "@/types/reader";
@@ -90,7 +91,9 @@ export function getCachedExplanation(key: string): WordExplanation | null {
 /** Refresh legacy explanations on demand, retaining offline access and history. */
 export function getLookupExplanation(key: string, offline = typeof navigator !== "undefined" && navigator.onLine === false) {
   const cached = getCachedExplanation(key);
-  return offline || cached?.teachingVersion === LOOKUP_TEACHING_VERSION ? cached : null;
+  if (!cached || offline) return cached;
+  return cached.teachingVersion === LOOKUP_TEACHING_VERSION && isContextGloss(cached.contextMeaning, cached.usageNote)
+    ? cached : null;
 }
 
 export function setCachedExplanation(

@@ -1,3 +1,4 @@
+import { contextCue as safeCue } from "@/lib/contextCue";
 import type { AnkiCardInfo, AnkiCardMode } from "@/types/anki";
 import type { WordExplanation } from "@/types/reader";
 
@@ -9,10 +10,6 @@ function firstMeaning(value: string): string {
     .slice(0, 2)
     .join("；")
     .slice(0, 80);
-}
-
-function buildChineseCue(data: Partial<WordExplanation>): string {
-  return String(data.contextMeaning ?? "").trim();
 }
 
 export function buildContextCloze(sentence: string, word: string): string {
@@ -82,7 +79,7 @@ export function normalizeAnkiInfo(
     : inferredMode === "cloze_context"
       ? "basic_cn_to_en"
       : inferredMode;
-  const contextCue = buildChineseCue(data);
+  const contextCue = data.contextMeaning ? safeCue(data) : "";
   const basicCue = String(rawAnki.basicCue || firstMeaning(String(data.basicMeaning ?? "")));
   const frontPreview = buildFrontPreview({
     cardMode,
