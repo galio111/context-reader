@@ -16,7 +16,7 @@ import {useTodoStore} from "./useTodoStore";
 import {Habits,Ideas} from "./Collections";
 
 import {habitSource,undoRecord} from "./planning";
-import {liveTask,nextHabit} from "./planner-model";
+import {shortDailyOn,liveTask,nextHabit} from "./planner-model";
 import {EditorDialog} from "./TodoEditors";
 import {useSignals} from "./useSignals";
 import "./workspace.css";
@@ -77,9 +77,11 @@ export default function PrivateTodoWorkspace() {
   const [drafts,setDrafts]=useState<Record<string,string>>({});
   useEffect(()=>{if(!ready)setDrafts({})},[ready]);
   const [more,showMore]=useState(false);
+  const [wide,setWide]=useState(false);
   useEffect(()=>{
     const desktop=window.matchMedia("(min-width:960px)");
-    const resize=()=>{if(desktop.matches)setView(v=>v==="calendar"?"today":v)};
+    const resize=()=>{setWide(desktop.matches);if(desktop.matches)setView(v=>v==="calendar"?"today":v)};
+    resize();
     desktop.addEventListener("change",resize);
     return ()=>desktop.removeEventListener("change",resize);
   },[]);
@@ -106,7 +108,7 @@ export default function PrivateTodoWorkspace() {
       suggestCategory:text=>current.current?learnedCategory(text,current.current.state):null,
       addCategory:async(name)=>{const c=name.trim();if(!c)return;await mutate(s=>s.categories.includes(c)?s:{...s,categories:[...s.categories,c]})},
       saveTasks:async(items)=>{
-        const added:Task[]=items.map(item=>({id:item.id || crypto.randomUUID(),title:(item.title||"").trim(),category:item.category||"",date:item.date||"",time:item.time||"",lead:0,daily:!!item.daily,missed:item.missed||current.current?.state.settings.defaultMissed||"skip",...priorityFields(item.priority||""),color:item.color,created:isoDay()}));
+        const added:Task[]=items.map(item=>({id:item.id || crypto.randomUUID(),title:(item.title||"").trim(),category:item.category||"",date:item.date||"",time:item.time||"",lead:0,daily:!!item.daily,dailyUntil:item.dailyUntil,missed:item.missed||current.current?.state.settings.defaultMissed||"skip",...priorityFields(item.priority||""),color:item.color,created:isoDay()}));
         await mutate(s=>{
           const fresh=added.filter(t=>!s.tasks.some(old=>old.id===t.id));
           return fresh.length?{...s,tasks:[...s.tasks,...fresh.map(t=>t.category && !s.categories.includes(t.category) ? {...t,category:""} : t)]}:s;
@@ -122,7 +124,7 @@ export default function PrivateTodoWorkspace() {
     window.todoApp=api;
     void (async()=>{
       try {
-        await captureScript("/todo-ui/capture-parser.js?v=1218a");await captureScript("/todo-ui/capture-v2.js?v=1218a");
+        await captureScript("/todo-ui/capture-parser.js?v=1218a");await captureScript("/todo-ui/capture-v2.js?v=1218b");
         if(active){if(!window.PrivateTodoCapture)throw Error();window.PrivateTodoCapture.mount();setCaptureReady(true)}
       }catch{if(active)setCaptureIssue("录入工具加载失败，请刷新后重试。")}
     })();
@@ -139,9 +141,7 @@ export default function PrivateTodoWorkspace() {
   useEffect(()=>{
     const capture=(e:KeyboardEvent)=>{
       if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="k" && !document.querySelector("dialog[open]")){
-        e.preventDefault();const target=document.getElementById("plan-input");
-        if(target)target.focus();
-        else {setView("all");requestAnimationFrame(()=>input.current?.focus())}
+        e.preventDefault();input.current?.focus();
       }
     };
     window.addEventListener("keydown",capture);
@@ -158,7 +158,7 @@ export default function PrivateTodoWorkspace() {
   const monthHasHigh=[...contents.values()].some(rows=>rows.some(item=>item.high));
   const shownDay=view==="day" ? selected : today;
   const shownEvents=view==="day" ? calendarEvents(state?.events||[],shownDay,now) : [];
-  const counts:Partial<Record<View,number>>={today:(overview?.remaining.length||0)+(overview?.required.length||0),tomorrow:pending.filter(t=>t.planDate===tomorrow||t.date===tomorrow).length,all:pending.length};
+  const counts:Partial<Record<View,number>>={today:(overview?.remaining.length||0)+(overview?.required.length||0),tomorrow:overview?.tomorrow.length,all:pending.length};
   const openEvent:OpenEvent=(title,day,onSaved)=>setEventEditor({original:null,day:day || today,title,onSaved});
   async function changeEvent(next:CalendarEvent|null) {
     if(!eventEditor)return;
@@ -202,6 +202,7 @@ export default function PrivateTodoWorkspace() {
           return {...s,history:s.history.map(h=>h.key===key?{...h,creditedDay:forDay}:h)};
         }
         const authoritative=s.tasks.find(t=>t.id===task.id);
+        if(authoritative?.dailyUntil&&!shortDailyOn(authoritative,occ))throw Error("这天已不在短期任务的日期内。");
         if((!backdated && (!authoritative || authoritative.disposition)) || (authoritative && authoritative.daily!==task.daily))throw Error("这项待办已在其他设备更新，请重新确认。");
         return {...s,history:[{...record,title:backdated?task.title:authoritative!.title,category:backdated?task.category:authoritative!.category},...s.history]};
       });
@@ -234,12 +235,12 @@ export default function PrivateTodoWorkspace() {
     const color=task.color || (task.category?categoryColor(task.category,state?.settings.categoryColors):undefined);
     const priority=task.priority ? priorityCode[priorityChoice(task)] : "";
     const compact=view==="today"||view==="tomorrow";
-    const deadline=done?"":compact&&task.date===(view==="today"?today:tomorrow)&&!urgent.includes("已过")?task.time:urgent;
-    const meta=done?"":task.daily?[occ<today?"待补 "+occ.slice(5):task.time,habitSource(task)?"自动打卡":""].filter(Boolean).join(" · "):
+    const deadline=done||task.daily?"":compact&&task.date===(view==="today"?today:tomorrow)&&!urgent.includes("已过")?task.time:urgent;
+    const meta=done?"":task.dailyUntil?[task.time,"每天至 "+task.dailyUntil.slice(5)].filter(Boolean).join(" · "):task.daily?[occ<today?"待补 "+occ.slice(5):task.time,habitSource(task)?"自动打卡":""].filter(Boolean).join(" · "):
       task.disposition==="waiting"?task.waitingFor:!compact?priority:"";
-    const canCheck=!task.daily||recorded||occ===nextHabit(task,today,doneKeys);
+    const canCheck=!task.daily||recorded||shortDailyOn(task,occ)||occ===nextHabit(task,today,doneKeys);
     return <div key={key} data-recorded={recorded} data-order-id={view==="all" && !done ? task.id : undefined} tabIndex={view==="all" && !done ? 0 : undefined} aria-keyshortcuts={view==="all"?"Alt+ArrowUp Alt+ArrowDown":undefined} style={color ? {"--td-mark":color} as CSSProperties : undefined} className={"td-row"+(task.color&&!compact?" td-explicit-color":"")+(color?" td-marked":"")+(done?" td-checked":"")}>
-      <button type="button" className="td-tick" role="checkbox" aria-label={(recorded?"恢复「":"完成「")+task.title+"」"} aria-checked={done} disabled={!canCheck||settling.includes(key)||!!task.disposition||(task.daily&&occ>today)} onClick={()=>recorded?void restore(key):void complete(entry)}><svg viewBox="0 0 20 20" aria-hidden><path d="M4 10l4 4 8-9" pathLength="1"/></svg></button>
+      <button type="button" className="td-tick" role="checkbox" aria-label={(recorded?"恢复「":"完成「")+task.title+"」"} aria-checked={done} disabled={!canCheck||settling.includes(key)||!!task.disposition||(task.daily&&occ>today)} onClick={()=>recorded?void restore(key):void complete(entry,task.dailyUntil?occ:undefined)}><svg viewBox="0 0 20 20" aria-hidden><path d="M4 10l4 4 8-9" pathLength="1"/></svg></button>
       <div className="td-task-body"><strong><button className="td-open-task" onClick={()=>setEditing({key:editKey,original:task})}>{task.title}</button></strong>
         <small>{!compact&&task.category&&view!=="all"&&<span className="td-category-label"><i style={{backgroundColor:categoryColor(task.category,state?.settings.categoryColors)}}/>{task.category}</span>}
         {deadline&&<span className="td-meta" data-urgent={urgent.includes("逾期")||urgent.includes("已过")}>{deadline}</span>}
@@ -269,7 +270,17 @@ export default function PrivateTodoWorkspace() {
     return <section className="td-group"><h2>{heading}</h2>{events.map(event=>renderEvent(event,day))}</section>;
   }
   return <main className="td-app" style={{"--td-urgent":state?.settings.urgentColor || defaultUrgentColor} as CSSProperties}>
-    <header className="td-top"><div><span className="td-brand">Context Reader</span><span className="td-separator">/</span><b>私人待办</b></div><Link href="/" prefetch={true}>← 返回首页</Link></header>
+    <header className="td-top"><div><span className="td-brand">Context Reader</span><span className="td-separator">/</span><b>私人待办</b></div>
+      {ready&&<form id="quick-form" className="td-capture" onSubmit={e=>e.preventDefault()}>
+          <label htmlFor="task-input">随手记</label><textarea ref={input} id="task-input" rows={1} maxLength={4000} placeholder={wide?"添加待办，可写日期、时间和分类…":"添加待办…"} disabled={!captureReady}/>
+          <div className="td-capture-foot"><button type="submit" disabled={!captureReady} aria-label="整理待办">记下 ↵</button></div>
+          <button className="td-quick-event" type="button" onClick={()=>{
+            const original=input.current?.value || "";
+            openEvent(original.trim(),undefined,()=>{if(input.current?.value===original)input.current.value=""});
+          }}>记事件</button>
+          <div id="record-status" role="status"/>{captureIssue && <p role="alert">{captureIssue}</p>}
+        </form>}
+      <Link href="/" aria-label="返回首页" prefetch={true}>← <span>返回</span>首页</Link></header>
     {error && <p role="alert" className="td-error">{error} <button onClick={()=>snapshot?void refresh():location.reload()}>重新连接</button></p>}
     {!ready ? <p className="td-loading" role="status">{error?"暂时无法打开清单。":"正在打开你的清单…"}</p> : <div className="td-grid" data-view={view}>
       <aside className="td-rail">
@@ -283,17 +294,8 @@ export default function PrivateTodoWorkspace() {
         {more&&<button className="td-settings" onClick={()=>setSettingsBase(state!.settings)}>待办设置</button>}
       </aside>
       <section className="td-agenda">
-        <form id="quick-form" className="td-capture" data-visible={view==="all"} onSubmit={e=>e.preventDefault()}>
-          <label htmlFor="task-input">随手记</label><textarea ref={input} id="task-input" rows={1} maxLength={4000} placeholder="添加待办，可写日期、时间和分类…" disabled={!captureReady}/>
-          <div className="td-capture-foot"><button type="submit" disabled={!captureReady} aria-label="整理待办">记下 ↵</button></div>
-          <button className="td-quick-event" type="button" onClick={()=>{
-            const original=input.current?.value || "";
-            openEvent(original.trim(),undefined,()=>{if(input.current?.value===original)input.current.value=""});
-          }}>记事件</button>
-          <div id="record-status" role="status"/>{captureIssue && <p role="alert">{captureIssue}</p>}
-        </form>
         {view==="today" ? <TodayHeading day={reviewing?reviewDate:today} today={today} select={selectReviewDay}/> :
-          <div className="td-heading"><h1>{view==="day"?dateLabel(selected)+"的待办":labels[view]}</h1>{view==="tomorrow"&&<span>{dateLabel(tomorrow,tomorrow)}　周{"日一二三四五六"[new Date(tomorrow).getUTCDay()]}</span>}{view==="day" && <ScopedAdd openEvent={openEvent} key={selected} date={selected} ready={captureReady}/>}</div>}
+          view!=="all" && <div className="td-heading"><h1>{view==="day"?dateLabel(selected)+"的待办":labels[view]}</h1>{view==="tomorrow"&&<span>{dateLabel(tomorrow,tomorrow)}　周{"日一二三四五六"[new Date(tomorrow).getUTCDay()]}</span>}{view==="day" && <ScopedAdd openEvent={openEvent} key={selected} date={selected} ready={captureReady}/>}</div>}
         {(reviewing || view==="journal") ? <>
           {view==="journal" && <div className="td-journal-tools"><label>日志日期 <input type="date" max={today} value={journalDate||today} onChange={e=>{if(e.target.value && e.target.validity.valid)setJournalDate(e.target.value)}}/></label><JournalExport state={state!} today={today}/></div>}
           <DailyJournal day={reviewing?reviewDate:journalDate||today} today={today} state={state!} complete={async(e,d)=>{await complete(e,d)}} restore={restore}/>

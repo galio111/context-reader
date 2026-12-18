@@ -17,6 +17,7 @@ export function InlineEditor({task,categories, save, cancel}: {state:import("./p
   const update = <K extends keyof Task>(key:K, value:Task[K]) => set(old=>({...old,[key]:value}));
   async function persist(value:Task) {
     if (saving || !value.title.trim()) return;
+    if(value.dailyUntil!==undefined&&(!value.date||!value.dailyUntil||value.dailyUntil<value.date)){setError("请检查起止日期。");return}
     if(value.daily&&value.habit?.mode==="weekdays"&&!value.habit.weekdays?.length){setError("请选择星期。");return}
     setSaving(true);setError("");
     try {await save({...value,title:value.title.trim(),lead:0,time:value.date ? value.time : "",
@@ -34,20 +35,26 @@ export function InlineEditor({task,categories, save, cancel}: {state:import("./p
         <button type="button" disabled={saving} onClick={()=>void persist({...draft,disposition:"cancelled"})}>取消任务</button>
       </div></div>}
     <div className="td-fields">
-      <label>{draft.daily ? "从哪天起" : "截止日期"}<input type="date" value={draft.date} onChange={e=>update("date",e.target.value)}/></label>
+      <label>重复<select value={draft.dailyUntil!==undefined?"short":draft.daily?"daily":"once"} onChange={e=>{
+        const mode=e.target.value,from=draft.planDate||draft.date||isoDay();
+        set(old=>({...old,daily:mode!=="once",dailyUntil:mode==="short"?plusDays(from,6):undefined,
+          date:mode==="short"?from:old.date,habit:mode==="short"?undefined:old.habit,
+          missed:mode==="short"?"skip":old.missed}));
+      }}><option value="once">一次性</option><option value="short">短期每天</option><option value="daily">习惯</option></select></label>
+      <label>{draft.daily ? "从哪天起" : "截止日期"}<input type="date" required={draft.dailyUntil!==undefined} value={draft.date} onChange={e=>update("date",e.target.value)}/></label>
+      {draft.dailyUntil!==undefined&&<label>重复至（含当天）<input type="date" required min={draft.date} value={draft.dailyUntil} onChange={e=>update("dailyUntil",e.target.value)}/></label>}
       {!draft.daily && <label>计划执行日期<input type="date" value={draft.planDate||""} onChange={e=>update("planDate",e.target.value||undefined)}/></label>}
       <label>具体时间<input type="time" value={draft.time} disabled={!draft.date && !draft.daily} onChange={e=>update("time",e.target.value)}/></label>
       <label>分类<select value={draft.category} onChange={e=>update("category",e.target.value)}><option value="">未分类</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
 
     </div>
-    {draft.daily&&<HabitFields task={draft} set={set}/>}
-    <details><summary>{draft.daily?"漏做与标色":"重复、优先级与标色"}</summary>
+    {draft.daily&&draft.dailyUntil===undefined&&<HabitFields task={draft} set={set}/>}
+    <details><summary>{draft.dailyUntil!==undefined?"标色":draft.daily?"漏做与标色":"优先级与标色"}</summary>
     <div className="td-fields">
       {!draft.daily&&<label>优先级<select value={priorityChoice(draft)} onChange={e=>set(old=>({...old,...priorityFields(e.target.value as keyof typeof priorityLabels)}))}>{Object.entries(priorityLabels).map(([value,label])=><option key={value} value={value}>{value ? priorityCode[value as keyof typeof priorityLabels]+" "+label : label}</option>)}</select></label>}
       <div><label>事项标色<input type="color" value={draft.color || defaultUrgentColor} onChange={e=>update("color",e.target.value)}/></label>
         {draft.color && <button type="button" className="td-link" onClick={()=>update("color",undefined)}>恢复自动标色</button>}</div>
-      <label>重复<select value={draft.daily?"daily":"once"} onChange={e=>update("daily",e.target.value==="daily")}><option value="once">一次性</option><option value="daily">习惯</option></select></label>
-      {draft.daily && <label>当天漏做<select value={draft.missed} onChange={e=>update("missed",e.target.value as Task["missed"])}><option value="skip">次日跳过</option><option value="carry">保留待补</option></select></label>}
+      {draft.daily && draft.dailyUntil===undefined && <label>当天漏做<select value={draft.missed} onChange={e=>update("missed",e.target.value as Task["missed"])}><option value="skip">次日跳过</option><option value="carry">保留待补</option></select></label>}
     </div>
     </details>
     {!draft.daily && <>

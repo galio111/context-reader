@@ -6,11 +6,12 @@ export function dotTodo(state:PrivateTodoState, now:number) {
   const current = new Map(state.tasks.map(t=>[t.id,t]));
   const done = new Map(state.history.map(h=>[h.key,h]));
   const pendingDaily = new Map(taskGroups(state,"today",today,today,now).flatMap(g=>g.rows)
-    .filter(r=>r.task.daily).map(r=>[r.task.id,r.occ]));
+    .filter(r=>r.task.daily&&r.occ<=today).map(r=>[r.task.id,r.occ]));
   function status(t:TodoTask) {
     if(!liveTask(state,t))return "项目已暂停或归档";
     if(t.disposition) return t.disposition==="waiting" ? "等待中" : "已取消";
     if (t.daily) {
+      if(t.dailyUntil&&t.dailyUntil<today)return "已结束";
       if (dailyStart(t)>today) return "尚未开始";
       if (done.has(occurrenceKey(t,today))) return "今日已完成";
       if (t.skippedDates?.includes(today)) return "今日已跳过";
@@ -25,7 +26,7 @@ export function dotTodo(state:PrivateTodoState, now:number) {
     status:status(t),priority:t.priority,priorityLabel:priorityLabels[priorityChoice(t)],time:t.time||null,
     planDay:t.planDate??null,estimateMinutes:t.estimateMinutes??null,deadlineHistory:t.deadlineHistory??[],
     dueDay:t.daily?null:t.date||null,
-    recurrence:t.daily?(t.habit?.mode||"每日"):"一次",dailyStart:t.daily?dailyStart(t):null,
+    dailyUntil:t.dailyUntil,recurrence:t.dailyUntil?"短期每天":t.daily?(t.habit?.mode||"每日"):"一次",dailyStart:t.daily?dailyStart(t):null,
     missedPolicy:t.daily?(t.missed==="carry"?"保留待补":"次日跳过"):null,oldestPendingOccurrence:pendingDaily.get(t.id)??null,
     skippedDates:t.skippedDates??[],color:t.color??null,sortOrder:t.sortOrder??null}));
   const completions=[...state.history].sort((a,b)=>b.finished-a.finished||a.key.localeCompare(b.key)).map(h=>{

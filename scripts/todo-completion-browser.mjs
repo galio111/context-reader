@@ -99,7 +99,11 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name);
     if(output)await page.screenshot({path:output+"/"+name+".png"});
   };
+  const globalInput=page.locator(".td-top #task-input");
+  await globalInput.fill("保留草稿");
   await navigate("明天");
+  assert.equal(await globalInput.inputValue(),"保留草稿");
+  await globalInput.fill("");
   await note.fill("草稿");
   await navigate("今天");await navigate("明天");
   assert.equal(await note.inputValue(),"草稿");
@@ -190,9 +194,19 @@ try {
         if(!mobile&&key==="calendar")continue;
         if(mobile&&["习惯","已完成"].includes(name))await navigate("更多");
         await navigate(mobile&&name==="全部待办"?"全部":mobile&&name==="心愿清单"?"心愿":name);await shot(prefix+key);
+        assert.ok(await globalInput.isVisible());
+        if(key==="all")assert.equal(await page.locator(".td-agenda h1").count(),0);
         if(!mobile){
           const box=await page.locator(".td-calendar").boundingBox(),list=await page.locator(".td-agenda").boundingBox();
           assert.ok(box.x>=list.x+list.width && Math.abs(box.y-list.y)<3,key);
+          if(key==="history"){
+            await page.mouse.move(410,380);
+            await page.mouse.wheel(0,1000);
+            await page.waitForFunction(()=>scrollY>500);
+            assert.ok((await globalInput.boundingBox()).y>=0);
+            assert.ok((await page.locator(".td-calendar").boundingBox()).y>=60);
+            await page.evaluate(()=>window.scrollTo(0,0));
+          }
         }else assert.equal(await page.locator(".td-calendar").isVisible(),key==="calendar");
         if(key==="tomorrow"){
           await click("从待办中选");await shot(prefix+"picker");await click("取消");
@@ -219,6 +233,50 @@ try {
   await page.reload();await navigate("今天");
   assert.ok(!snapshot.state.tasks.some(t=>t.title==="散步"));
   assert.ok(snapshot.state.history.some(h=>h.title==="散步"));
+  await click("短期每天");
+  await note.fill("复习高数\n背考纲");
+  await page.getByLabel("短期结束日期").fill(dayAfter(2));
+  await shot("mobile-short-daily");
+  await click("添加每天的任务");
+  const math=page.getByRole("checkbox",{name:"完成「复习高数」"});
+  await math.click();
+  await page.getByText("已完成「复习高数」",{exact:true}).waitFor();
+  assert.equal(snapshot.state.history.find(h=>h.title==="复习高数").occ,today);
+  await navigate("明天");
+  await math.waitFor();
+  assert.ok(!await math.isChecked());
+  await click("编辑「复习高数」");
+  await page.getByLabel("重复至（含当天）").fill(dayAfter(1));
+  await click("保存修改");await page.getByText("已保存修改").waitFor();
+  assert.equal(snapshot.state.tasks.find(t=>t.title==="复习高数").dailyUntil,dayAfter(1));
+  await navigate("更多");await navigate("习惯");
+  assert.doesNotMatch(await body(),/复习高数|背考纲/);
+  await navigate("全部");
+  await page.locator("#task-input").fill("今天复习力学");
+  await page.locator("#task-input").press("Enter");
+  const capture=page.locator("#capture-dialog");
+  await capture.getByRole("combobox",{name:"重复",exact:true}).selectOption("short");
+  await capture.getByLabel("重复至（含当天）").fill(dayAfter(4));
+  await capture.locator(".tc-save").click();
+  await capture.waitFor({state:"hidden"});
+  assert.equal(snapshot.state.tasks.find(t=>t.title.includes("复习力学")).dailyUntil,dayAfter(4));
+  await page.reload();await navigate("今天");await note.waitFor();
+  assert.doesNotMatch(await body(),/复习高数/);
+  assert.match(await body(),/背考纲/);
+  const rollover=async offset=>{
+    await page.clock.setFixedTime(new Date(dayAfter(offset)+"T00:05:00+08:00"));
+    await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await navigate("今天");
+  };
+  await rollover(1);
+  await math.click();
+  await math.waitFor({state:"detached"});
+  assert.deepEqual(snapshot.state.history.filter(h=>h.title==="复习高数").map(h=>h.occ).sort(),[today,dayAfter(1)]);
+  await rollover(2);
+  assert.doesNotMatch(await body(),/复习高数/);
+  assert.match(await body(),/背考纲/);
+  await rollover(3);
+  assert.doesNotMatch(await body(),/复习高数|背考纲/);
   console.log("Saved once on retry, undo, multiline plan, existing deadlines, optional habits, repeat history, ideas, wishes, calendar, mobile and desktop both themes passed.");
 } finally {
   await browser?.close();

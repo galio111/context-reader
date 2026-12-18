@@ -124,6 +124,7 @@
       const item = active();
       dirty();
       item.date = date; item.dateAnswer = true;
+      if (item.short && date > item.dailyUntil) item.dailyUntil = parser.shift(date, 6);
       if (!date) { item.time = ""; item.lead = 0; item.timeAnswer = true; }
       errorText = ""; initializeCalendar(); paint(); saveButton.focus({preventScroll:true});
     }
@@ -257,31 +258,31 @@
       options.append(colorField, resetColor);
       editor.append(options);
 
-      const details = n("details", "tc-details"); details.open = item.expanded || item.daily;
-      const summary = n("summary", "", item.daily ? "每日任务" : "重复");
-      details.append(summary);
-      details.addEventListener("toggle", () => { if (details.isConnected) item.expanded = details.open; });
       const extra = n("div", "tc-extra");
-      const daily = n("input"); daily.type = "checkbox"; daily.checked = item.daily;
-      daily.addEventListener("change", () => {
-        dirty(); item.daily = daily.checked; item.expanded = true;
-        if (item.daily) { if (!item.date) item.date = current; item.dateAnswer = true; item.lead = 0; }
-        initializeCalendar(); paint();
-      });
-      const dailyLabel = n("label", "tc-check");
-      dailyLabel.append(daily, document.createTextNode("每天重复"));
-      extra.append(dailyLabel);
-      if (item.daily) {
+      extra.append(labelled("重复", listSelect([["once","一次性"],["short","短期每天"],["daily","长期习惯"]],
+        item.short ? "short" : item.daily ? "daily" : "once", mode => {
+          dirty(); item.daily = mode !== "once"; item.short = mode === "short";
+          if (item.daily) { item.date ||= current; item.dateAnswer = true; item.lead = 0; }
+          if (item.short) item.dailyUntil = parser.shift(item.date, 6);
+          initializeCalendar(); paint();
+        })));
+      if (item.short) {
+        const until = n("input"); until.type = "date"; until.min = item.date; until.value = item.dailyUntil;
+        until.addEventListener("input", () => { dirty(); item.dailyUntil = until.value; });
+        extra.append(labelled("重复至（含当天）", until));
+      } else if (item.daily) {
         extra.append(labelled("当天漏做时", listSelect([["skip","跳过当天，明天照常"],["carry","保留待补办"]], item.missed,
           (v) => { dirty(); item.missed = v; })));
       }
-      details.append(extra); editor.append(details);
+      editor.append(extra);
     }
 
     function close() { if (!saving && dialog.open) dialog.close(); }
     function stopAssist() { assistController?.abort(); assistController = null; }
     async function save() {
       if (saving || !items.some((item) => item.chosen)) return;
+      const invalid = items.findIndex(i=>i.chosen && i.short && (!validDate(i.dailyUntil) || i.dailyUntil < i.date));
+      if (invalid >= 0) { selected = invalid; errorText = "请检查短期任务的结束日期。"; initializeCalendar(); paint(); return; }
       const missing = items.findIndex((item) => item.chosen && (!item.title.trim() || !item.dateAnswer || !item.timeAnswer));
       if (missing >= 0) {
         touched = true; selected = missing; initializeCalendar();
@@ -293,7 +294,7 @@
       editor.inert = true; itemNav.inert = true;
       const records = items.filter((item) => item.chosen).map((item) => ({
         id: item.id, title: item.title.trim(), category: item.category, date: item.date, time: item.time, lead: 0,
-        daily: item.daily, missed: item.missed, priority: item.priority, color:item.color,
+        daily: item.daily, dailyUntil:item.short ? item.dailyUntil : undefined, missed: item.short ? "skip" : item.missed, priority: item.priority, color:item.color,
       }));
       const ticket = revision;
       try {

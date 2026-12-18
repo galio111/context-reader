@@ -24,7 +24,7 @@ export function weeklyReview(s:TodoData,day:string){
     return count?[{id:t.id,title:t.title,count}]:[];
   }).sort((a,b)=>b.count-a.count);
   const habits=days(start,7).filter(d=>d<=day).map(d=>{
-    const eligible=s.tasks.filter(t=>t.daily&&(habitDue(t,d,done)||done.has(occurrenceKey(t,d))));
+    const eligible=s.tasks.filter(t=>t.daily&&!t.dailyUntil&&(habitDue(t,d,done)||done.has(occurrenceKey(t,d))));
     const hits=eligible.filter(t=>done.has(occurrenceKey(t,d))).length;
     return {day:d,hits,total:eligible.length,rate:eligible.length?Math.round(100*hits/eligible.length):null};
   });

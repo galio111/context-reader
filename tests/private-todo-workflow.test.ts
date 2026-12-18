@@ -161,3 +161,30 @@ test("ideas and wishes check once, appear in history and undo with their notes a
     assert.ok(!isPrivateTodoState({...done,history:[{...done.history[0],collection:{list:"tasks",item}}]}));
   }
 });
+
+test("a short daily series uses inclusive dates, one slot per day and no permanent habit",()=>{
+  const t=task({title:"复习高数",date:day,dailyUntil:plusDays(day,2)});
+  const s=state([t]);
+  const plan=(offset:number)=>dailyPlan(s,plusDays(day,offset),now+86400000*offset);
+  assert.ok(isPrivateTodoState(s));
+  assert.ok(!isPrivateTodoState(state([{...t,dailyUntil:plusDays(day,-1)}])));
+  assert.ok(!isPrivateTodoState(state([{...t,daily:false}])));
+  assert.ok(!isPrivateTodoState(state([{...t,missed:"carry"}])));
+  assert.equal(plan(-1).remaining.length,0);
+  assert.deepEqual(plan(-1).tomorrow,[t]);
+  assert.deepEqual(plan(0).remaining,[t]);
+  assert.equal(plan(0).required.length,0);
+  assert.equal(plan(2).overdueCount,0);
+  assert.equal(plan(2).tomorrow.length,0);
+  assert.equal(plan(3).pending.length,0);
+  assert.equal(plan(3).remaining.length,0);
+  s.history.push({taskId:t.id,key:"t@"+day,daily:true,finished:now,occ:day,title:t.title,category:""});
+  assert.equal(plan(0).remaining.length,0);
+  assert.deepEqual(plan(0).tomorrow,[t]);
+  assert.deepEqual(plan(1).remaining,[t]);
+  assert.deepEqual(plan(2).remaining,[t]);
+  assert.equal(weekDay(s,day,plan(0).done).rows.length,0);
+  assert.equal(weekDay(s,plusDays(day,1),plan(0).done).rows.length,1);
+  assert.equal(todoReport(s,"upcoming_tasks",now,7).length,2);
+  assert.equal(todoReport(s,"habit_summary",now).length,0);
+});

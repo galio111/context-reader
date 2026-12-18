@@ -17,6 +17,7 @@ export type TodoTask = {
   time: string;
   lead: number;
   daily: boolean;
+  dailyUntil?: string;
   missed: "skip" | "carry";
   priority: "" | "high" | "normal" | "low";
   priorityLevel?: 2;
@@ -132,6 +133,8 @@ function task(value: unknown): value is TodoTask {
     && (value.habit===undefined||habit(value.habit))
     && (value.changes===undefined||Array.isArray(value.changes)&&value.changes.every(i=>object(i)&&stamp(i.at)&&text(i.kind,64)&&optional(i.from)&&optional(i.to)&&(i.minutes===undefined||integer(i.minutes,-5256000,5256000))))
     && (value.priorityLevel === undefined || value.priorityLevel === 2)
+    && (value.dailyUntil===undefined || (value.daily && date(value.date) && date(value.dailyUntil)
+      && value.date<=value.dailyUntil && value.missed==="skip" && !value.habit && !value.planDate))
     && (value.planDate === undefined || date(value.planDate))
     && (value.estimateMinutes === undefined || integer(value.estimateMinutes,1,525600))
     && (value.disposition === undefined || ["waiting","cancelled"].includes(String(value.disposition)))

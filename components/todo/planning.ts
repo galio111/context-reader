@@ -70,7 +70,7 @@ export function habitStats(t:Task,day:string,done:Set<string>){
 }
 export type Signals=Partial<Record<Signal,number|null>> & {day:string;light?:boolean|null;entries?:number};
 export function habitSource(t:Task):Signal|undefined {
-  if(!t.daily||t.habit?.manual||t.habit?.choices?.length)return;
+  if(!t.daily||t.dailyUntil||t.habit?.manual||t.habit?.choices?.length)return;
   if(t.habit?.signal)return t.habit.signal;
   const title=t.title.trim();
   if(/^(?:写|记)?日记$/.test(title))return "journal";

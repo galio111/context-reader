@@ -69,7 +69,7 @@ export function Habits({state:s,today,run,row,data,complete,restore}:Tools&{data
  const percent=(n:number|null)=>n===null?"—":n+"%";
  const [optional,select]=useState(false);
  return <><div className="td-habit-add"><select aria-label="新习惯类型" value={optional?"optional":"required"} onChange={e=>select(e.target.value==="optional")}><option value="required">必做</option><option value="optional">选做</option></select><Add label="新习惯名称" save={title=>run(v=>({...v,tasks:[...v.tasks,{...newTask(title,today),daily:true,date:today,habit:{mode:"daily",optional}}]}))}/></div>
- {s.tasks.filter(t=>t.daily).map(t=>{
+ {s.tasks.filter(t=>t.daily&&!t.dailyUntil).map(t=>{
    const r=t.habit||{mode:"daily"},occ=nextHabit(t,today,done),stats=habitStats(t,today,done);
    const patch=(value:Partial<HabitRule>,extra:Partial<Task>={})=>run(v=>{
      check(v.tasks.find(x=>x.id===t.id),t);

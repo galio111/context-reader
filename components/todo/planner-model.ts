@@ -71,8 +71,17 @@ export function nextMonth(month: string, step: number) {
   start.setUTCMonth(start.getUTCMonth() + step);
   return start.toISOString().slice(0, 7);
 }
+export function shortDailyOn(t:Task,day:string) {
+  return !!t.dailyUntil && t.date<=day && day<=t.dailyUntil;
+}
+export function nextShortDaily(t:Task,today:string,done:ReadonlySet<string>){
+  if(!t.dailyUntil)return;
+  let d=t.date>today?t.date:today;
+  while(d<=t.dailyUntil && done.has(occurrenceKey(t,d)))d=plusDays(d,1);
+  return d<=t.dailyUntil?d:undefined;
+}
 export function dayEntries(tasks: Task[], day: string): Entry[] {
-  return tasks.filter(t => !t.disposition && !t.daily && (t.date === day || t.planDate === day)).map(task => ({task, occ: day}));
+  return tasks.filter(t => !t.disposition && (t.daily ? shortDailyOn(t,day) : (t.date === day || t.planDate === day))).map(task => ({task, occ: day}));
 }
 export function weekStart(day:string) {
   return plusDays(day,-((new Date(day+"T12:00:00Z").getUTCDay()+6)%7));
@@ -140,7 +149,7 @@ export function calendarEvents(events:CalendarEvent[],day:string,now:number) {
 }
 export function calendarItems(tasks:Task[],events:CalendarEvent[],day:string,completed:ReadonlySet<string>,now:number):CalendarItem[] {
   const items:CalendarItem[]=dayEntries(tasks,day).filter(e=>!completed.has(occurrenceKey(e.task,day))).map(({task})=>({
-    key:"task:"+task.id,title:task.title,time:task.date===day?task.time:"",timeLabel:task.date===day?task.time || "全天":"计划",high:task.priority==="high",task
+    key:"task:"+task.id,title:task.title,time:task.dailyUntil||task.date===day?task.time:"",timeLabel:task.dailyUntil?task.time||"每天":task.date===day?task.time || "全天":"计划",high:task.priority==="high",task
   }));
   for(const event of calendarEvents(events,day,now))items.push({key:"event:"+event.id,title:event.title,time:event.startTime,timeLabel:eventTime(event),high:false,event});
   return items.sort((a,b)=>Number(b.high)-Number(a.high) || a.time.localeCompare(b.time));
@@ -155,7 +164,7 @@ function categoryOrder(a:Entry,b:Entry) {
 export type TaskMove = {source:string; target:string; after:boolean};
 export function reorderCategory(state:TodoData,category:string,move:TaskMove|null):TodoData {
   if(!move)return {...state,tasks:state.tasks.map(t=>t.category===category && t.sortOrder!==undefined ? {...t,sortOrder:undefined} : t)};
-  const entries=state.tasks.filter(t=>!t.daily && t.category===category).map(task=>({task,occ:task.date})).sort(categoryOrder);
+  const entries=state.tasks.filter(t=>(!t.daily||t.dailyUntil) && t.category===category).map(task=>({task,occ:task.date})).sort(categoryOrder);
   const ids=entries.map(e=>e.task.id);
   if(!ids.includes(move.source) || !ids.includes(move.target) ||
     state.history.some(h=>h.key===move.source+"@once" || h.key===move.target+"@once"))throw Error("清单已变动，请按当前顺序重试。");
@@ -170,6 +179,7 @@ export const monday=weekStart;
 export const liveTask=(state:TodoData,t:Task)=>!t.projectId || !state.projects?.some(p=>p.id===t.projectId && p.status!=="active");
 export function habitDue(t:Task,day:string,done:Set<string>){
   const r=t.habit, start=dailyStart(t);
+  if(t.dailyUntil)return shortDailyOn(t,day);
   if(day<start||t.skippedDates?.includes(day)||(r?.paused&&day>=r.paused)||r?.leave?.some(l=>day>=l.from&&day<=l.to))return false;
   switch(r?.mode){
     case "weekdays":return !!r.weekdays?.includes(new Date(day).getUTCDay());
@@ -217,8 +227,10 @@ export function taskGroups(state: TodoData, view: View | "undated", today: strin
   if (view === "all" || view === "undated") {
     const byCategory = new Map<string, Entry[]>(state.categories.map(category => [category, []]));
     for (const task of state.tasks) {
-      const entry = {task, occ: task.date};
-      if (task.disposition || task.daily || (view === "undated" && task.date) || !pending(entry)) continue;
+      const occ=task.daily?nextShortDaily(task,today,completed):task.date;
+      if (task.disposition || occ===undefined || (view === "undated" && task.date))continue;
+      const entry = {task,occ};
+      if(!pending(entry))continue;
       if (!byCategory.has(task.category)) byCategory.set(task.category, []);
       byCategory.get(task.category)!.push(entry);
     }
@@ -230,14 +242,14 @@ export function taskGroups(state: TodoData, view: View | "undated", today: strin
   }
   if (view === "day") {
     const entries = dayEntries(state.tasks, selected);
-    add("全天", entries.filter(e => !e.task.time || e.task.date!==selected)); add("具体时间", entries.filter(e => !!e.task.time && e.task.date===selected));
+    add("全天", entries.filter(e => !e.task.time || (!e.task.dailyUntil && e.task.date!==selected))); add("具体时间", entries.filter(e => !!e.task.time && (!!e.task.dailyUntil || e.task.date===selected)));
     return groups;
   }
   if (view === "upcoming") {
     for (const date of [today, plusDays(today, 1)]) {
       add(date === today ? "今天" : "明天", dayEntries(state.tasks, date).filter(e => {
         const due = dueTime(date, e.task.time);
-        return e.task.date===date && due >= now && due <= now + dayMs;
+        return (e.task.dailyUntil || e.task.date===date) && due >= now && due <= now + dayMs;
       }));
     }
     return groups;
@@ -247,7 +259,7 @@ export function taskGroups(state: TodoData, view: View | "undated", today: strin
     if (task.disposition) continue;
     if (task.daily) {
       const occ=nextHabit(task,today,completed);
-      if(occ)daily.push({task,occ});
+      if(occ)(task.dailyUntil?attention:daily).push({task,occ});
       continue;
     }
     const row = {task, occ: task.date};

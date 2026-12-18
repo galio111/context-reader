@@ -1,5 +1,5 @@
 import {remaining as workLeft} from "./planning";
-import {liveTask,dueTime, isoDay, occurrenceKey, taskGroups, type Task, type TodoData} from "./planner-model";
+import {nextShortDaily,shortDailyOn,plusDays,liveTask,dueTime, isoDay, occurrenceKey, taskGroups, type Task, type TodoData} from "./planner-model";
 
 export const categoryPalette: Record<string,string> = {
   "课程学业":"#3B82F6", "科研实验":"#8B5CF6", "英语学习":"#10B981", "编程与AI":"#06B6D4",
@@ -25,24 +25,26 @@ export function deadlineLabel(task:Task, today:string, now:number) {
 }
 export function dailyPlan(state:TodoData,day:string,now:number) {
   const done=new Set(state.history.map(h=>h.key));
-  const pending=state.tasks.filter(t=>liveTask(state,t) && !t.daily && !t.disposition && !done.has(t.id+"@once"));
-  const remaining=pending.filter(t=>(t.date && t.date<=day)||(t.planDate && t.planDate<=day))
-    .sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999") || (a.time||"24").localeCompare(b.time||"24"));
-  const overdue=remaining.filter(t=>t.date && dueTime(t.date,t.time)<now);
+  const pending=state.tasks.filter(t=>liveTask(state,t) && !t.disposition && (t.daily ? !!nextShortDaily(t,day,done) : !done.has(t.id+"@once")));
+  const next=plusDays(day,1);
+  const tomorrow=pending.filter(t=>t.daily ? shortDailyOn(t,next)&&!done.has(occurrenceKey(t,next)) : t.planDate===next||t.date===next);
+  const remaining=pending.filter(t=>t.daily ? shortDailyOn(t,day)&&!done.has(occurrenceKey(t,day)) : (t.date && t.date<=day)||(t.planDate && t.planDate<=day))
+    .sort((a,b)=>(a.dailyUntil?day:a.date||"9999").localeCompare(b.dailyUntil?day:b.date||"9999") || (a.time||"24").localeCompare(b.time||"24"));
+  const overdue=remaining.filter(t=>!t.daily && t.date && dueTime(t.date,t.time)<now);
   const finished=state.history.filter(h=>!h.importedWithoutCompletionDate && (h.creditedDay || isoDay(h.finished))===day);
   const habits=taskGroups(state,"today",day,day,now).find(g=>g.title==="每日任务")?.rows || [];
   const required=habits.filter(e=>!e.task.habit?.optional);
   const optional=habits.filter(e=>e.task.habit?.optional);
-  return {pending,done,habits,required,optional,finished,overdue,overdueCount:overdue.length,
+  return {pending,tomorrow,done,habits,required,optional,finished,overdue,overdueCount:overdue.length,
     remaining,minutes:remaining.reduce((sum,t)=>sum+(workLeft(t)||0),0),
     unknown:remaining.filter(t=>workLeft(t)===undefined).length};
 }
 
 export function weekDay(state:TodoData,day:string,done:Set<string>) {
-  const rows=state.tasks.filter(t=>liveTask(state,t) && !t.daily && !t.disposition).flatMap(task=>{
-    const labels=[task.planDate===day?"计划执行":"",task.date===day?"截止":""].filter(Boolean);
+  const rows=state.tasks.filter(t=>liveTask(state,t) && (!t.daily||shortDailyOn(t,day)) && !t.disposition).flatMap(task=>{
+    const labels=task.dailyUntil?["短期每天"]:[task.planDate===day?"计划执行":"",task.date===day?"截止":""].filter(Boolean);
     if(!labels.length || done.has(occurrenceKey(task,day)))return [];
-    return [{task,labels,work:(task.planDate || task.date)===day}];
+    return [{task,labels,work:!!task.dailyUntil||(task.planDate || task.date)===day}];
   }).sort((a,b)=>(a.task.time||"24").localeCompare(b.task.time||"24") || a.task.title.localeCompare(b.task.title,"zh-CN"));
   const work=rows.filter(r=>r.work);
   const minutes=work.reduce((sum,r)=>sum+(workLeft(r.task)||0),0);
