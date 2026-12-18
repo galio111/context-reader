@@ -8,6 +8,7 @@ import {
   rows,
   uuid,
   insertEntry,
+  saveResearchWordToReading,
 } from "@/lib/researchServer";
 import {
   defaults,
@@ -218,14 +219,14 @@ export function POST(request: Request) {
           }),
         );
       }
-      await insertEntry(owner, b.id, b.paper, b.op, {
+      const data: Entry["data"] = {
         text: b.text,
         detail: b.detail,
         ...(b.op === "note"
           ? {
               annotationType: b.detail.trim() ? "comment" : "underline",
-              rects: b.rects,
-              ...(b.color ? { color: b.color } : {}),
+              rects: b.rects as DocumentPenRect[],
+              ...(isDocumentPenColor(b.color) ? { color: b.color } : {}),
             }
           : {
               ...(b.entryKind === "sentence" ? { entryKind: "sentence" } : {}),
@@ -233,7 +234,14 @@ export function POST(request: Request) {
               phonetic: String(b.phonetic ?? "").slice(0, 200),
               sentence: String(b.sentence ?? "").slice(0, 8000),
             }),
-      });
+      };
+      if (b.op === "word" && data.entryKind !== "sentence") {
+        await saveResearchWordToReading(owner, {
+          id: b.id, paper: b.paper, kind: "word", data,
+          created_at: new Date().toISOString(),
+        });
+      }
+      await insertEntry(owner, b.id, b.paper, b.op, data);
       return todoResponse({ ok: true });
     }
     check(b.parent === null || uuid(b.parent));
