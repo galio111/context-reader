@@ -41,11 +41,11 @@ function buildExplanationText(explanation: WordExplanation, context: WordContext
     explanation.lemma ? `原型：${explanation.lemma}` : "",
     phonetic ? `当前词音标（${explanation.word}）：${phonetic}` : "",
     `词性：${explanation.partOfSpeech}`,
+    `用法说明：${explanation.usageNote}`,
     `基础释义：${explanation.basicMeaning}`,
     `${meaningLabel(selectedKind)}：${contextCue(explanation)}`,
     `原句：${context?.sentence ?? ""}`,
     `句子翻译：${explanation.sentenceTranslation}`,
-    `用法说明：${explanation.usageNote}`,
     explanation.collocation ? `常见搭配：${explanation.collocation}` : "",
     `例句：${explanation.exampleEnglish}`,
     `例句翻译：${explanation.exampleChinese}`,
@@ -119,7 +119,7 @@ export function ExplanationPanel({
   ) ? rawStreamPhonetic : "";
   const visibleStreamSections = streamSections.filter(
     (section) => !["lemma", "Lemma", "词元", "原形", "原型", "当前词音标", "音标", "phonetic", "Phonetic", "当前词音标归属", "音标归属", "phoneticFor", "词性", "partOfSpeech", "难度", "difficulty"].includes(section.label.trim()),
-  );
+  ).sort((a, b) => Number(b.label === "用法说明") - Number(a.label === "用法说明"));
   const savedPhonetic = explanation
     ? currentFormPhonetic(explanation)
     : "";
@@ -206,6 +206,32 @@ export function ExplanationPanel({
     event.currentTarget.form?.requestSubmit();
   }
 
+  const learningActions = showLearningActions && (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="h-10 min-w-[112px] shrink-0 whitespace-nowrap rounded-full bg-[#0066cc] px-4 text-sm tracking-[-0.224px] text-white transition active:scale-95 disabled:bg-[#d2d2d7]"
+          onClick={onAddToVocabulary}
+          disabled={!explanation || streaming || vocabularyPending || isInVocabulary || savingToVocabulary}
+        >
+          {savingToVocabulary ? "正在保存…" : isInVocabulary ? "已加入生词本" : "加入生词本"}
+        </button>
+        <button
+          type="button"
+          className="h-10 min-w-[92px] shrink-0 whitespace-nowrap rounded-full border border-[#0066cc] px-4 text-sm tracking-[-0.224px] text-[#0066cc] transition active:scale-95"
+          disabled={!explanation || streaming}
+          onClick={handleCopy}
+        >
+          复制解释
+        </button>
+      </div>
+      {vocabularyMatchNotice && (
+        <p className="text-xs leading-5 tracking-[-0.12px] text-[#7a7a7a]">{vocabularyMatchNotice}</p>
+      )}
+    </>
+  );
+
   return (
     <aside ref={panelRef} className="cr-reader-panel relative h-full min-h-0 w-full flex-1 overflow-y-auto rounded-[14px] border border-[#e0e0e0] bg-white p-5 overscroll-contain [scrollbar-gutter:stable] [-webkit-overflow-scrolling:touch] lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)]">
       {documentQuestion}
@@ -256,13 +282,15 @@ export function ExplanationPanel({
             </div>
           </header>
 
+          {learningActions}
+
           <dl className="space-y-3 text-sm leading-6 tracking-[-0.224px]">
             {visibleStreamSections.map((section, index) => (
               <div key={`${section.label}-${index}`}>
                 <dt className="font-semibold text-[#1d1d1f]">{displaySectionLabel(section.label, selectedKind)}</dt>
                 <dd className="mt-0.5 whitespace-pre-wrap text-[#333333]">
                   {section.label === "当前语境含义" ? displayMeaning : section.value}
-                  {streaming && index === visibleStreamSections.length - 1 && (
+                  {streaming && section === streamSections.at(-1) && (
                     <span className="ml-0.5 inline-block h-4 w-1 translate-y-0.5 animate-pulse rounded-full bg-[#0066cc]" />
                   )}
                 </dd>
@@ -272,26 +300,6 @@ export function ExplanationPanel({
 
           {!streaming && explanation && (
             <>
-              {showLearningActions && <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className="h-10 min-w-[112px] shrink-0 whitespace-nowrap rounded-full bg-[#0066cc] px-4 text-sm tracking-[-0.224px] text-white transition active:scale-95 disabled:bg-[#d2d2d7]"
-                  onClick={onAddToVocabulary}
-                  disabled={vocabularyPending || isInVocabulary || savingToVocabulary}
-                >
-                  {savingToVocabulary ? "正在保存…" : isInVocabulary ? "已加入生词本" : "加入生词本"}
-                </button>
-                <button
-                  type="button"
-                  className="h-10 min-w-[92px] shrink-0 whitespace-nowrap rounded-full border border-[#0066cc] px-4 text-sm tracking-[-0.224px] text-[#0066cc] transition active:scale-95"
-                  onClick={handleCopy}
-                >
-                  复制解释
-                </button>
-              </div>}
-              {showLearningActions && vocabularyMatchNotice && (
-                <p className="text-xs leading-5 tracking-[-0.12px] text-[#7a7a7a]">{vocabularyMatchNotice}</p>
-              )}
 
               <section hidden={hideQuestion || Boolean(documentQuestion)} className="border-t border-[#e0e0e0] pt-5">
                 <h3 className="text-sm font-semibold tracking-[-0.224px] text-[#1d1d1f]">向 AI 追问这句</h3>
@@ -391,7 +399,13 @@ export function ExplanationPanel({
             </div>
           </header>
 
+          {learningActions}
+
           <dl className="space-y-3 text-sm leading-6 tracking-[-0.224px]">
+            <div>
+              <dt className="font-semibold text-[#1d1d1f]">用法说明</dt>
+              <dd className="mt-0.5 text-[#333333]">{explanation.usageNote}</dd>
+            </div>
             <div>
               <dt className="font-semibold text-[#1d1d1f]">基础释义</dt>
               <dd className="mt-0.5 text-[#333333]">{explanation.basicMeaning}</dd>
@@ -403,10 +417,6 @@ export function ExplanationPanel({
             <div>
               <dt className="font-semibold text-[#1d1d1f]">当前句子翻译</dt>
               <dd className="mt-0.5 text-[#333333]">{explanation.sentenceTranslation}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-[#1d1d1f]">用法说明</dt>
-              <dd className="mt-0.5 text-[#333333]">{explanation.usageNote}</dd>
             </div>
             <div>
               <dt className="font-semibold text-[#1d1d1f]">常见搭配</dt>
@@ -422,26 +432,6 @@ export function ExplanationPanel({
             </div>
           </dl>
 
-          {showLearningActions && <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className="h-10 min-w-[112px] shrink-0 whitespace-nowrap rounded-full bg-[#0066cc] px-4 text-sm tracking-[-0.224px] text-white transition active:scale-95 disabled:bg-[#d2d2d7]"
-              onClick={onAddToVocabulary}
-              disabled={vocabularyPending || isInVocabulary || savingToVocabulary}
-            >
-              {savingToVocabulary ? "正在保存…" : isInVocabulary ? "已加入生词本" : "加入生词本"}
-            </button>
-            <button
-              type="button"
-              className="h-10 min-w-[92px] shrink-0 whitespace-nowrap rounded-full border border-[#0066cc] px-4 text-sm tracking-[-0.224px] text-[#0066cc] transition active:scale-95"
-              onClick={handleCopy}
-            >
-              复制解释
-            </button>
-          </div>}
-          {showLearningActions && vocabularyMatchNotice && (
-            <p className="text-xs leading-5 tracking-[-0.12px] text-[#7a7a7a]">{vocabularyMatchNotice}</p>
-          )}
 
           <section hidden={hideQuestion || Boolean(documentQuestion)} className="border-t border-[#e0e0e0] pt-5">
             <h3 className="text-sm font-semibold tracking-[-0.224px] text-[#1d1d1f]">向 AI 追问这句话</h3>

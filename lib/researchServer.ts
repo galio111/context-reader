@@ -1,6 +1,10 @@
 import "server-only";
 import { privateTodoAccess, todoResponse } from "./privateTodoAccess";
-import { accountFetch } from "./accountStore";
+import { normalizeAnkiInfo } from "./ankiData";
+import type { Entry } from "./researchLibrary";
+import { researchVocabularyEntry } from "./researchVocabulary";
+import { vocabularyIdentity } from "./vocabularyMerge";
+import { accountFetch, writeSyncObjects } from "./accountStore";
 import { readJsonBody, RequestBodyTooLargeError } from "./limitedBody";
 export const uuid = (id: unknown): id is string =>
   typeof id === "string" &&
@@ -74,4 +78,30 @@ export async function insertEntry(
     headers: { Prefer: "resolution=ignore-duplicates" },
     body: JSON.stringify({ id, owner_id: owner, paper, kind, data }),
   });
+}
+
+export function readingEntryForPaper(row: Entry) {
+  const entry = researchVocabularyEntry(row);
+  entry.id = "research-" + row.id;
+  entry.anki = normalizeAnkiInfo(entry, entry.sourceSentence);
+  return entry;
+}
+
+// Write reading first so a failed sync leaves the paper's save button retryable.
+export async function saveResearchWordToReading(owner: string, row: Entry) {
+  const entry = readingEntryForPaper(row);
+  if (entry.entryKind === "sentence") return;
+  const identity = vocabularyIdentity(entry);
+  const params = new URLSearchParams({
+    user_id: `eq.${owner}`, kind: "eq.vocabulary", deleted_at: "is.null",
+    "payload->>word": `ilike.${entry.word}`, select: "payload",
+  });
+  const existing = await accountFetch<{ payload: typeof entry }[]>(`user_data_objects?${params}`);
+  if (existing.some(({ payload }) => vocabularyIdentity(payload) === identity)) return;
+
+  const [result] = await writeSyncObjects(owner, [{
+    kind: "vocabulary", objectKey: entry.id, payload: entry,
+    clientUpdatedAt: entry.updatedAt, serverVersion: 0,
+  }]);
+  if (!result?.accepted) throw new ResearchInput("阅读区生词本同步失败，请重试。");
 }
