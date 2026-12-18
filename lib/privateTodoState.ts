@@ -48,6 +48,7 @@ export type TodoCompletion = {
   title: string;
   category: string;
   finished: number;
+  collection?:{list:"ideas"|"wishes";item:Idea};
   activity?:boolean; auto?:Signal; choice?:string;
   creditedDay?: string;
   importedWithoutCompletionDate?: true;
@@ -157,6 +158,9 @@ export function isCalendarEvent(value:unknown): value is CalendarEvent {
 
 function completion(value: unknown): value is TodoCompletion {
   if (!object(value) || !text(value.taskId, 160) || !date(value.occ)) return false;
+  const origin=value.collection;
+  if(origin!==undefined && (!object(origin) || (origin.list!=="ideas"&&origin.list!=="wishes")
+    || !collection([origin.item]) || !object(origin.item) || origin.item.title!==value.title || value.daily || value.activity))return false;
   const rule = value.ruleAtCompletion;
   if (rule !== undefined && (!object(rule) || !["", "low", "normal", "high"].includes(String(rule.priority)) ||
     (rule.priorityLevel !== undefined && rule.priorityLevel !== 2) || !(rule.date === "" || date(rule.date)) || !(rule.time === "" || time(rule.time)))) return false;

@@ -63,7 +63,6 @@
  .td-grid .td-rail nav[data-expanded=false]{margin-inline:-6px}
 }
 .td-grid .td-short{display:none}
-.td-habit-row{position:relative}
 .td-habit-row .td-collection>summary{padding-left:65px}
 .td-kind{position:absolute;top:4px;left:0;min-height:44px;width:52px;color:var(--td-blue);background:var(--td-fill);border-radius:6px;font-size:14px}
 .td-kind[data-optional=true]{background:var(--td-rail);color:var(--td-sub)}
@@ -87,4 +86,43 @@
 @media(max-width:356px){
  .td-grid .td-rail nav[data-expanded=false]{margin-inline:-12px}
  .td-grid .td-rail nav>div>button:first-child,.td-grid .td-rail nav .td-show-more{font-size:12px;min-width:0}
+}
+.td-idea-row,.td-habit-row{position:relative}
+.td-app :is(.td-idea-row,.td-habit-row)>.td-collection>summary{min-height:52px}
+.td-idea-row>.td-tick,.td-delete-habit{position:absolute;top:4px;min-height:44px;width:44px}
+.td-idea-row>.td-tick{left:0}
+.td-idea-row>.td-collection>summary,.td-idea-past{padding-left:50px}
+.td-idea-past{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere;min-height:52px}
+.td-idea-past small{margin-left:auto;white-space:nowrap}
+.td-habit-row>.td-collection>summary{padding-right:52px}
+.td-delete-habit{right:0;color:var(--td-sub);font-size:13px}
+.td-delete-habit:hover,.td-delete-habit:focus-visible{color:var(--td-alert,#a23a26)}
+.td-agenda :is(.td-idea-row,.td-habit-row)>.td-collection[open]{padding-top:0}
+.td-options h3{position:sticky;top:0;background:var(--td-paper);color:var(--td-blue);font-size:14px;font-weight:600;margin:0;padding:12px 0 5px}
+.td-options label:has(input:disabled){cursor:default;color:var(--td-sub)}
+.td-options input:disabled:checked{opacity:1;appearance:none;background:var(--td-fill);border-radius:4px;border:1px solid var(--td-blue);display:grid;place-items:center}
+.td-options input:disabled:checked:before{content:"✓";color:var(--td-blue);font:bold 14px/1 sans-serif}
+.td-options input{flex-shrink:0}
+.td-extra{color:var(--td-sub);font-size:11px;text-align:center}
+@media(min-width:960px){
+ .td-app .td-grid[data-view]{max-width:1690px;grid-template-columns:clamp(145px,13vw,205px) minmax(0,1.18fr) minmax(344px,1fr);column-gap:clamp(16px,2.5vw,44px)}
+ .td-grid .td-rail nav>div[data-calendar=true]{display:none}
+ .td-grid[data-view] .td-rail{grid-row:1}
+ .td-grid[data-view] .td-calendar{grid-column:3;grid-row:1;position:sticky;top:18px;max-height:calc(100svh - 36px);overflow:auto;overscroll-behavior:contain}
+ .td-app .td-grid .td-cell{min-height:clamp(56px,8svh,82px)}
+ .td-grid .td-cell-item{display:block;padding-block:1px}
+ .td-grid .td-item-title{display:block;white-space:nowrap;text-overflow:ellipsis}
+ .td-grid .td-cell-item time{display:none}
+ .td-grid .td-calendar .td-cell-date b{min-width:20px}
+ .td-day-preview p{line-height:1.6}
+ .td-grid .td-heat{grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
+ .td-grid .td-heading,.td-grid .td-note>div,.td-grid .td-habit-add{flex-wrap:wrap}
+}
+@media(max-width:959px){
+ .td-grid:not([data-view=calendar],[data-view=day]) .td-calendar{display:none}
+}
+@container(max-width:390px){
+ .td-calendar-head h2{font-size:14px}
+ .td-calendar-head{padding-inline:6px;gap:2px}
+ .td-cell-date .td-holiday{max-width:24px;white-space:normal}
 }

@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState,type CSSProperties} from "react";
 import Link from "next/link";
-import {calendarDays,defaultUrgentColor,updateCategories,dateLabel,relativeDayLabel,calendarItems,firstEventDate,eventsOnDay,eventTime,eventRepeatLabel,plusDays,isoDay,learnedCategory,nextMonth,occurrenceKey,taskGroups,priorityChoice,priorityFields,type priorityLabels,type Completed,type Entry,type Settings,type Task,type View} from "./planner-model";
+import {calendarDays,defaultUrgentColor,updateCategories,dateLabel,relativeDayLabel,calendarItems,firstEventDate,calendarEvents,eventTime,eventRepeatLabel,plusDays,isoDay,learnedCategory,nextMonth,occurrenceKey,taskGroups,priorityChoice,priorityFields,type priorityLabels,type Completed,type Entry,type Settings,type Task,type View} from "./planner-model";
 import {PlanView} from "./PlanViews";
 import {categoryColor,dailyPlan,deadlineLabel,priorityCode} from "./daily-plan";
 import {SortableTasks} from "./SortableTasks";
@@ -77,6 +77,12 @@ export default function PrivateTodoWorkspace() {
   const [drafts,setDrafts]=useState<Record<string,string>>({});
   useEffect(()=>{if(!ready)setDrafts({})},[ready]);
   const [more,showMore]=useState(false);
+  useEffect(()=>{
+    const desktop=window.matchMedia("(min-width:960px)");
+    const resize=()=>{if(desktop.matches)setView(v=>v==="calendar"?"today":v)};
+    desktop.addEventListener("change",resize);
+    return ()=>desktop.removeEventListener("change",resize);
+  },[]);
   const [choice,choose]=useState<{entry:Entry;day:string}>();
   const [journalDate,setJournalDate]=useState("");
   const [reviewDate,setReviewDate]=useState("");
@@ -88,7 +94,7 @@ export default function PrivateTodoWorkspace() {
   const [eventEditor,setEventEditor]=useState<{day:string;original:CalendarEvent|null;title?:string;onSaved?:()=>void}|null>(null);
   const [settingsBase,setSettingsBase]=useState<Settings|null>(null),[notice,setNotice]=useState<Notice|null>(null);
   const [settling,setSettling]=useState<string[]>([]),[captureReady,setCaptureReady]=useState(false),[captureIssue,setCaptureIssue]=useState("");
-  const agenda=useRef<HTMLElement>(null), input=useRef<HTMLTextAreaElement>(null);
+  const input=useRef<HTMLTextAreaElement>(null);
   const busy=useRef(new Set<string>());
   useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),15000);const tick=()=>setNow(Date.now());window.addEventListener("focus",tick);return ()=>{clearInterval(id);window.removeEventListener("focus",tick)}},[]);
   useEffect(()=>{if(!notice)return;const id=setTimeout(()=>setNotice(null),notice.undo?8000:6000);return()=>clearTimeout(id)},[notice]);
@@ -144,12 +150,14 @@ export default function PrivateTodoWorkspace() {
   const overview=useMemo(()=>state?dailyPlan(state,today,now):null,[state,today,now]);
   const pending=overview?.pending||[];
   const tomorrow=plusDays(today,1);
-  const cells=useMemo(()=>view==="day" || view==="calendar"?calendarDays(month):[],[month,view]);
-  const contents=useMemo(()=>new Map(cells.map(day=>[day,calendarItems(state?.tasks.filter(t=>liveTask(state,t))||[],state?.events||[],day,doneKeys)])),[state,cells,doneKeys]);
-  const previewDay=contents.has(hoverDay) ? hoverDay : selected.startsWith(month) ? selected : "";
+  const cells=useMemo(()=>calendarDays(month),[month]);
+  const calendarTasks=useMemo(()=>state?.tasks.filter(t=>liveTask(state,t))||[],[state]);
+  const contents=useMemo(()=>new Map(cells.map(day=>[day,calendarItems(calendarTasks,state?.events||[],day,doneKeys,now)])),[state,cells,doneKeys,calendarTasks,now]);
+  const activeDay=view==="tomorrow"?tomorrow:view==="day"?selected:reviewing?reviewDate:today;
+  const previewDay=contents.has(hoverDay) ? hoverDay : activeDay.startsWith(month) ? activeDay : "";
   const monthHasHigh=[...contents.values()].some(rows=>rows.some(item=>item.high));
   const shownDay=view==="day" ? selected : today;
-  const shownEvents=view==="day" || view==="today" ? eventsOnDay(state?.events||[],shownDay) : [];
+  const shownEvents=view==="day" ? calendarEvents(state?.events||[],shownDay,now) : [];
   const counts:Partial<Record<View,number>>={today:(overview?.remaining.length||0)+(overview?.required.length||0),tomorrow:pending.filter(t=>t.planDate===tomorrow||t.date===tomorrow).length,all:pending.length};
   const openEvent:OpenEvent=(title,day,onSaved)=>setEventEditor({original:null,day:day || today,title,onSaved});
   async function changeEvent(next:CalendarEvent|null) {
@@ -171,7 +179,7 @@ export default function PrivateTodoWorkspace() {
     setReviewDate(day===today?"":day);setMonth(day.slice(0,7));setSelected(day);
     setHoverDay("");setEditing(null);setView("today");
   }
-  function jump(day:string) {setSelected(day);setHoverDay(day);setMonth(day.slice(0,7));setView("day");setEditing(null);if(window.innerWidth<950)agenda.current?.scrollIntoView({block:"start"})}
+  function jump(day:string) {setSelected(day);setHoverDay(day);setMonth(day.slice(0,7));setView("day");setEditing(null);window.scrollTo(0,0)}
   const restore=useCallback(async(key:string)=>{
     try{await mutate(s=>undoRecord(s,key));setNotice({text:"已撤销完成记录"})}
     catch(e){setNotice({text:(e as Error).message})}
@@ -201,9 +209,10 @@ export default function PrivateTodoWorkspace() {
     }catch(e){setNotice({text:(e as Error).message});return false}
     finally{busy.current.delete(key);setSettling(old=>old.filter(k=>k!==key))}
   }
+  const taskIds=useMemo(()=>new Set(state?.tasks.map(t=>t.id)),[state]);
   const renderHistory=(records:Completed[])=>records.map(h=><div className="td-row td-past" key={h.key}>
     <span className="td-history-check" aria-hidden>✓</span><div><strong>{h.title}</strong><small>{[h.category,h.importedWithoutCompletionDate?"从备忘录导入":(h.creditedDay && h.creditedDay!==isoDay(h.finished)?isoDay(h.finished)+" 补勾 ":"")+clock.format(h.finished)+" 勾选",h.daily?dateLabel(h.occ)+" "+(h.auto?"自动完成":"手动完成"):"",h.choice].filter(Boolean).join(" · ")}</small></div>
-    <button className="td-link" onClick={()=>void restore(h.key)}>{h.activity?"撤销":"恢复"}</button></div>);
+    <button className="td-link" onClick={()=>void restore(h.key)}>{h.activity||h.daily&&!taskIds.has(h.taskId)?"撤销":"恢复"}</button></div>);
   async function saveOrder(category:string,move:TaskMove|null) {
     try{await mutate(s=>reorderCategory(s,category,move));setNotice({text:move?"顺序已保存":"已恢复按截止时间排序"})}
     catch(e){setNotice({text:(e as Error).message})}
@@ -241,6 +250,8 @@ export default function PrivateTodoWorkspace() {
   function go(v:View){
     if(v==="today")selectReviewDay(today);
     else{if(v==="journal")setJournalDate("");setView(v);setEditing(null)}
+    if(v==="tomorrow")setMonth(tomorrow.slice(0,7));
+    setHoverDay("");
     showMore(false);
     window.scrollTo(0,0);
   }
@@ -262,7 +273,7 @@ export default function PrivateTodoWorkspace() {
     {error && <p role="alert" className="td-error">{error} <button onClick={()=>snapshot?void refresh():location.reload()}>重新连接</button></p>}
     {!ready ? <p className="td-loading" role="status">{error?"暂时无法打开清单。":"正在打开你的清单…"}</p> : <div className="td-grid" data-view={view}>
       <aside className="td-rail">
-        <nav aria-label="清单范围" data-expanded={more}>{nav.map(([value,label],i)=><div key={value} data-main={i<8} data-phone={["today","tomorrow","calendar","all","wishes","ideas"].includes(value)}>
+        <nav aria-label="清单范围" data-expanded={more}>{nav.map(([value,label],i)=><div key={value} data-calendar={value==="calendar"} data-main={i<8} data-phone={["today","tomorrow","calendar","all","wishes","ideas"].includes(value)}>
           <button aria-current={view===value || (view==="day" && value==="calendar")?"page":undefined} onClick={()=>go(value)}>
             {icons[value]&&<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={icons[value]}/></svg>}
             {value==="all"||value==="wishes" ? <><span className="td-long">{label}</span><span className="td-short">{value==="all"?"全部":"心愿"}</span></> : label}{!!counts[value]&&<small>{counts[value]}</small>}
@@ -271,7 +282,7 @@ export default function PrivateTodoWorkspace() {
         </nav>
         {more&&<button className="td-settings" onClick={()=>setSettingsBase(state!.settings)}>待办设置</button>}
       </aside>
-      <section className="td-agenda" ref={agenda}>
+      <section className="td-agenda">
         <form id="quick-form" className="td-capture" data-visible={view==="all"} onSubmit={e=>e.preventDefault()}>
           <label htmlFor="task-input">随手记</label><textarea ref={input} id="task-input" rows={1} maxLength={4000} placeholder="添加待办，可写日期、时间和分类…" disabled={!captureReady}/>
           <div className="td-capture-foot"><button type="submit" disabled={!captureReady} aria-label="整理待办">记下 ↵</button></div>
@@ -288,7 +299,7 @@ export default function PrivateTodoWorkspace() {
           <DailyJournal day={reviewing?reviewDate:journalDate||today} today={today} state={state!} complete={async(e,d)=>{await complete(e,d)}} restore={restore}/>
         </> : <>
         {view==="today"||view==="tomorrow"?<PlanView {...tools} key={view+today} tomorrow={view==="tomorrow"} plan={overview!} drafts={drafts} setDraft={(key,text)=>setDrafts(v=>({...v,[key]:text}))} history={renderHistory(overview!.finished)}
-          events={renderEvents(eventsOnDay(state!.events||[],view==="tomorrow"?tomorrow:today),view==="tomorrow"?tomorrow:today,"日程")}
+          events={renderEvents(calendarEvents(state!.events||[],view==="tomorrow"?tomorrow:today,now),view==="tomorrow"?tomorrow:today,"日程")}
           complete={complete} record={async h=>{
             try{await mutate(s=>({...s,history:[h,...s.history]}));setNotice({text:"已记录「"+h.title+"」",undo:h.key});return true}
             catch(e){setNotice({text:(e as Error).message});return false}
@@ -310,26 +321,26 @@ export default function PrivateTodoWorkspace() {
         {view==="day" && <button className="td-link" onClick={()=>selectReviewDay(today)}>返回今天</button>}
         </>}</>}
       </section>
-      {(view==="calendar" || view==="day") && <section className="td-calendar" aria-label="月历"><div className="td-calendar-head"><h2>{month.slice(0,4)} 年 {Number(month.slice(5))} 月</h2>
-        <div><button className="td-event-add" aria-label="添加日历事件" onClick={()=>setEventEditor({original:null,day:view==="day"?selected:month===today.slice(0,7)?today:month+"-01"})}>＋ 事件</button><button aria-label="上个月" onClick={()=>{setMonth(nextMonth(month,-1));setHoverDay("")}}>‹</button><button onClick={()=>jump(today)}>今</button><button aria-label="下个月" onClick={()=>{setMonth(nextMonth(month,1));setHoverDay("")}}>›</button></div></div>
+      <section className="td-calendar" onMouseLeave={()=>setHoverDay("")} aria-label="月历"><div className="td-calendar-head"><h2>{month.slice(0,4)} 年 {Number(month.slice(5))} 月</h2>
+        <div><button className="td-event-add" aria-label="添加日历事件" onClick={()=>setEventEditor({original:null,day:activeDay.startsWith(month)?activeDay:month+"-01"})}>＋ 事件</button><button aria-label="上个月" onClick={()=>{setMonth(nextMonth(month,-1));setHoverDay("")}}>‹</button><button onClick={()=>jump(today)}>今</button><button aria-label="下个月" onClick={()=>{setMonth(nextMonth(month,1));setHoverDay("")}}>›</button></div></div>
         <div className="td-month">{[..."一二三四五六日"].map(d=><span className="td-week" key={d}>{d}</span>)}{cells.map(d=>{
           const rows=contents.get(d)||[];
           const festival=traditionalFestival(d);
           const highCount=rows.filter(item=>item.high).length;
-          return <button key={d} className={"td-cell "+(d===today?"td-cell-today ":"")+(d===selected&&(view==="day" || reviewing)?"td-selected ":"")+(d.slice(0,7)!==month?"td-other ":"")} onClick={()=>jump(d)} onFocus={()=>setHoverDay(d)} onMouseEnter={()=>setHoverDay(d)} aria-label={dateLabel(d,today)+(festival?"，"+festival:"")+"，"+rows.length+"项安排"+(highCount?"，其中"+highCount+"项高优先级":"")}>
+          return <button key={d} className={"td-cell "+(d===today?"td-cell-today ":"")+(d===activeDay&&(view==="day" || view==="tomorrow" || reviewing)?"td-selected ":"")+(d.slice(0,7)!==month?"td-other ":"")} onClick={()=>jump(d)} onFocus={()=>setHoverDay(d)} onMouseEnter={()=>setHoverDay(d)} aria-label={dateLabel(d,today)+(festival?"，"+festival:"")+"，"+rows.length+"项安排"+(highCount?"，其中"+highCount+"项高优先级":"")}>
             <span className="td-cell-date"><b>{Number(d.slice(-2))}</b>{(festival || relativeDayLabel(d,today)) && <span className="td-date-labels">{festival && <small className="td-holiday">{festival}</small>}{relativeDayLabel(d,today) && <small className="td-relative-day">{relativeDayLabel(d,today)}</small>}</span>}</span>
-            {rows.map(item=>{
+            {rows.slice(0,2).map(item=>{
               const mark=item.event?.color || item.task?.color || (item.task?.category ? categoryColor(item.task.category,state!.settings.categoryColors) : undefined);
               return <span key={item.key} style={mark ? {"--td-mark":mark} as CSSProperties : undefined} data-marked={mark ? true : undefined} className={"td-cell-item"+(item.high?" td-priority-high":"")} title={item.timeLabel+" · "+item.title}>
                 <span className="td-item-title">{item.event?.frequency==="week" && "周内·"}{item.title}</span>
                 {item.time && <time>{item.time}</time>}
               </span>
-            })}</button>;
+            })}{rows.length>2&&<small className="td-extra">+{rows.length-2}</small>}</button>;
         })}</div>
         {monthHasHigh && <p className="td-legend"><span className="td-priority-high">高优先级</span></p>}
         {previewDay && <div className="td-day-preview"><b>{dateLabel(previewDay,today)}{traditionalFestival(previewDay) && " · "+traditionalFestival(previewDay)}</b>{(contents.get(previewDay)||[]).map(item=>
           <p key={item.key}>{item.high&&<span className="td-priority-high">高优先级</span>}{item.timeLabel}　{item.title}</p>)}{!contents.get(previewDay)?.length&&<p>这天暂时空着。</p>}</div>}
-      </section>}
+      </section>
       {choice&&<EditorDialog title="完成了哪一项" close={()=>choose(undefined)}>{choice.entry.task.habit?.choices?.map((item,i)=><button key={i} className="td-select-row" onClick={()=>{choose(undefined);void complete(choice.entry,choice.day,item)}}>{item}</button>)}</EditorDialog>}
       <dialog id="capture-dialog" aria-label="确认待办"/>
       {eventEditor && <CalendarEventEditor initialTitle={eventEditor.title} day={eventEditor.day} original={eventEditor.original} close={()=>setEventEditor(null)} save={changeEvent} remove={()=>changeEvent(null)}/>}

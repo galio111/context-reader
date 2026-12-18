@@ -21,6 +21,8 @@ snapshot.state.tasks.push(...["准备实验报告","整理文献","确认汇报�
   ...task,id:"focus-"+i,title,category:i%2?"科研实验":"课程学业",date:today,created:today,estimateMinutes:15*(i+1)
 })),{...task,id:"weekly",title:"整理讨论提纲",date:dayAfter(2),estimateMinutes:60},{...task,id:"habit",title:"每日单词",daily:true,date:today});
 snapshot.state.tasks.push({...task,id:"late",date:dayAfter(-2),title:"取回打印的资料"});
+snapshot.state.events=[{id:"ended",frequency:"once",title:"已过的日程",startDate:dayAfter(-2),endDate:"",startTime:"",endTime:"",weekdays:[],monthDay:1,color:"#345678"}];
+snapshot.state.tasks.find(t=>t.id==="focus-2").sortOrder=1;
 const backend = createServer(async (req,res) => {
   const url = new URL(req.url,"http://localhost");
   res.setHeader("content-type","application/json");
@@ -103,19 +105,29 @@ try {
   assert.equal(await note.inputValue(),"草稿");
   await note.fill("1. 整理实验记录\n2. 洗衣服\n3. 还书");
   await click("加入明天");
-  await page.getByText("还书",{exact:true}).waitFor();
+  await page.locator(".td-agenda").getByText("还书",{exact:true}).waitFor();
   await click("从待办中选");
   await page.getByRole("searchbox").fill("讨论");
   await page.getByRole("dialog").getByRole("checkbox").check();
   await click("安排到明天 · 1");
-  await page.getByText("整理讨论提纲",{exact:true}).waitFor();
+  await page.locator(".td-agenda").getByText("整理讨论提纲",{exact:true}).waitFor();
   assert.equal(snapshot.state.tasks.find(t=>t.id==="weekly").date,dayAfter(2));
   assert.equal(snapshot.state.tasks.find(t=>t.id==="weekly").planDate,dayAfter(1));
   await navigate("今天");
   assert.doesNotMatch(await body(),/还书|洗衣服|整理实验记录|讨论提纲/);
   await note.fill("整理桌面");
   await note.press("Enter");
-  await page.getByText("整理桌面",{exact:true}).waitFor();
+  await page.locator(".td-agenda").getByText("整理桌面",{exact:true}).waitFor();
+  await click("从待办中选");
+  const picker=page.locator(".td-options");
+  assert.deepEqual(await picker.locator("h3").allTextContents(),["课程学业","科研实验","未分类"]);
+  assert.match(await picker.locator("label").first().innerText(),/确认汇报进度/);
+  for(const name of ["取回打印的资料","准备实验报告","整理桌面"]){
+    const input=picker.getByRole("checkbox",{name:new RegExp(name)});
+    assert.ok(await input.isChecked());assert.ok(await input.isDisabled());
+  }
+  await shot("today-picker");
+  await click("取消");
   await click("✓ 记已做");
   await note.fill("洗澡");
   await click("记为完成");
@@ -142,6 +154,16 @@ try {
   await navigate("灵感池");
   await page.getByLabel("记一个灵感…").fill("用照片记录季节变化");
   await click("添加");
+  const toggleCollection=async title=>{
+    await page.getByRole("checkbox",{name:"完成「"+title+"」"}).click();
+    await page.locator(".td-done summary").click();
+    const undo=page.getByRole("checkbox",{name:"恢复「"+title+"」"});
+    assert.ok(await undo.isChecked());
+    await undo.click();
+    await page.getByRole("checkbox",{name:"完成「"+title+"」"}).waitFor();
+    assert.ok(!snapshot.state.history.some(h=>h.title===title));
+  };
+  await toggleCollection("用照片记录季节变化");
   await page.locator(".td-collection summary").first().click();
   await click("移到心愿清单");
   await page.getByText("已移到心愿清单",{exact:true}).waitFor();
@@ -149,8 +171,12 @@ try {
   await page.getByLabel("想做的事…").fill("沿海骑行");
   await click("添加");
   await page.getByText(/沿海骑行/).first().waitFor();
-  await navigate("日历");
-  await page.locator(".td-cell").filter({hasText:"还书"}).click();
+  await toggleCollection("沿海骑行");
+  assert.equal(await nav.getByRole("button",{name:"日历"}).count(),0);
+  assert.equal(await page.locator(".td-calendar").getByText("已过的日程").count(),0);
+  await page.locator(".td-cell").filter({hasText:"取回打印的资料"}).click();
+  assert.doesNotMatch(await body(),/已过的日程/);
+  await page.locator(".td-cell[aria-label^=明天]").click();
   await page.locator(".td-agenda").getByText("还书",{exact:true}).waitFor();
   await page.reload();
   await navigate("今天");
@@ -161,8 +187,13 @@ try {
       const prefix=(mobile?"mobile":"desktop")+"-"+theme+"-";
       await page.evaluate(v=>document.documentElement.dataset.contextTheme=v,theme);
       for(const [name,key] of [["今天","today"],["明天","tomorrow"],["日历","calendar"],["灵感池","ideas"],["心愿清单","wishes"],["习惯","habits"],["全部待办","all"],["已完成","history"]]){
+        if(!mobile&&key==="calendar")continue;
         if(mobile&&["习惯","已完成"].includes(name))await navigate("更多");
         await navigate(mobile&&name==="全部待办"?"全部":mobile&&name==="心愿清单"?"心愿":name);await shot(prefix+key);
+        if(!mobile){
+          const box=await page.locator(".td-calendar").boundingBox(),list=await page.locator(".td-agenda").boundingBox();
+          assert.ok(box.x>=list.x+list.width && Math.abs(box.y-list.y)<3,key);
+        }else assert.equal(await page.locator(".td-calendar").isVisible(),key==="calendar");
         if(key==="tomorrow"){
           await click("从待办中选");await shot(prefix+"picker");await click("取消");
         }
@@ -173,6 +204,21 @@ try {
       }
     }
   }
+  await navigate("心愿");
+  await toggleCollection("沿海骑行");
+  await navigate("今天");
+  await page.getByRole("checkbox",{name:"完成「散步」"}).click();
+  await page.getByText("已完成「散步」",{exact:true}).waitFor();
+  await navigate("更多");await navigate("习惯");
+  page.once("dialog",d=>d.dismiss());
+  await click("删除习惯「散步」");
+  assert.ok(snapshot.state.tasks.some(t=>t.title==="散步"));
+  page.once("dialog",d=>d.accept());
+  await click("删除习惯「散步」");
+  await page.getByText("已删除习惯「散步」",{exact:true}).waitFor();
+  await page.reload();await navigate("今天");
+  assert.ok(!snapshot.state.tasks.some(t=>t.title==="散步"));
+  assert.ok(snapshot.state.history.some(h=>h.title==="散步"));
   console.log("Saved once on retry, undo, multiline plan, existing deadlines, optional habits, repeat history, ideas, wishes, calendar, mobile and desktop both themes passed.");
 } finally {
   await browser?.close();

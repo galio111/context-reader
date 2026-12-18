@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {dailyPlan,weekDay} from "../components/todo/daily-plan";
 import {habitDue,nextHabit,plusDays} from "../components/todo/planner-model";
-import {applySignals,capacity,experimentOnDay,habitStats,track,undoRecord} from "../components/todo/planning";
+import {completeCollection,applySignals,capacity,experimentOnDay,habitStats,track,undoRecord} from "../components/todo/planning";
 import {weeklyReview} from "../components/todo/weekly-review";
 import {isPrivateTodoState,type PrivateTodoState,type TodoTask} from "../lib/privateTodoState";
 import {todoReport} from "../lib/todoReports";
@@ -145,4 +145,19 @@ test("wish pagination uses existing todo scope and keeps ideas separate",async t
   assert.match(page.next!,/offset=1/);
   assert.match(JSON.stringify(page.records),/备注一/);
   assert.doesNotMatch(JSON.stringify(page.records),/备注二/);
+});
+
+test("ideas and wishes check once, appear in history and undo with their notes and source",()=>{
+  for(const list of ["ideas","wishes"] as const){
+    const item={id:"test",created:day,title:"骑行",notes:"清晨",source:"海边"};
+    const s={...state([]),[list]:[item]};
+    const done=completeCollection(s,list,item,now,"record");
+    assert.ok(isPrivateTodoState(done));
+    assert.equal(done[list]?.length,0);
+    assert.equal(dailyPlan(done,day,now).finished[0].title,item.title);
+    assert.equal(completeCollection(done,list,item,now,"repeat"),done);
+    assert.throws(()=>completeCollection(s,list,{...item,notes:"旧内容"},now,"record"));
+    assert.deepEqual(undoRecord(done,"record@once"),s);
+    assert.ok(!isPrivateTodoState({...done,history:[{...done.history[0],collection:{list:"tasks",item}}]}));
+  }
 });

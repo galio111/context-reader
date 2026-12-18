@@ -86,8 +86,15 @@ test("renaming updates task and history labels in place, and rejects a competing
 test("the calendar drops completed instances and restores them without removing fixed events",()=>{
   const once={...base,date:day,priority:"high" as const};
   const event:CalendarEvent={id:"one",title:"组会",frequency:"weekly",weekdays:[5],monthDay:10,startDate:day,endDate:"",startTime:"09:00",endTime:"10:00",color:"#234567"};
-  assert.deepEqual(calendarItems([once],[event],day,new Set([occurrenceKey(once,day)])).map(i=>i.key),["event:one"]);
-  assert.deepEqual(calendarItems([once],[event],day,new Set()).map(i=>i.key),["task:one","event:one"]);
+  assert.deepEqual(calendarItems([once],[event],day,new Set([occurrenceKey(once,day)]),now-9*3600000).map(i=>i.key),["event:one"]);
+  assert.deepEqual(calendarItems([once],[event],day,new Set(),now-9*3600000).map(i=>i.key),["task:one","event:one"]);
+  const tomorrow=now+86400000;
+  assert.deepEqual(calendarItems([once],[event],day,new Set(),tomorrow).map(i=>i.key),["task:one"]);
+  assert.deepEqual(calendarItems([once],[event],day,new Set(["one@once"]),tomorrow),[]);
+  assert.equal(calendarItems([],[event],day,new Set(),now-8*3600000).length,0);
+  assert.equal(calendarItems([],[event],"2026-04-17",new Set(),tomorrow).length,1);
+  assert.equal(calendarItems([],[{...event,startTime:"",endTime:""}],day,new Set(),now).length,1);
+  assert.equal(eventsOnDay([event],day).length,1);
 });
 test("weekly term bounds, multiple weekdays, monthly short months and leap years",()=>{
   const event:CalendarEvent={id:"course",title:"课程",frequency:"weekly",weekdays:[1,3],monthDay:31,startDate:"2026-11-24",endDate:"2026-11-30",startTime:"09:00",endTime:"10:00",color:"#234567"};
@@ -118,7 +125,7 @@ test("a one-off exam and an undated exam week have distinct calendar and time se
   assert.equal(eventsOnDay([event],"2027-01-02").length,0);
   const week={...event,frequency:"week" as const,startTime:"",startDate:weekStart(event.startDate)};
   assert.equal(week.startDate,"2026-12-28");assert.ok(isCalendarEvent(week));assert.ok(!isCalendarEvent({...week,startTime:"14:00"}));
-  for(const d of ["2026-12-28","2027-01-01","2027-01-03"])assert.equal(calendarItems([],[week],d,new Set())[0].timeLabel,"周内日期待定");
+  for(const d of ["2026-12-28","2027-01-01","2027-01-03"])assert.equal(calendarItems([],[week],d,new Set(),now)[0].timeLabel,"周内日期待定");
   assert.deepEqual(eventsOnDay([week],"2027-01-04"),[]);
 });
 test("category order defaults to deadlines and a manual move affects only that category",()=>{

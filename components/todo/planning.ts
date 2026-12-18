@@ -1,5 +1,5 @@
 import {dailyStart,eventsOnDay,habitDue,isoDay,liveTask,monday,occurrenceKey,plusDays,type Task,type TodoData} from "./planner-model";
-import type {ChangeLog,Project,Signal,TodoCompletion} from "@/lib/privateTodoState";
+import type {Idea,ChangeLog,Project,Signal,TodoCompletion} from "@/lib/privateTodoState";
 
 export const remaining=(t:Task)=>t.remainingMinutes??(t.estimateMinutes?Math.max(0,t.estimateMinutes-(t.actualMinutes||0)):undefined);
 
@@ -88,9 +88,22 @@ export function applySignals(s:TodoData,signals:Signals,now:number){
   }
   return added.length?{...s,history:[...added,...s.history]}:s;
 }
+export function completeCollection(s:TodoData,list:"ideas"|"wishes",item:Idea,finished:number,taskId:string):TodoData{
+  const items=s[list]||[],current=items.find(i=>i.id===item.id);
+  if(!current)return s;
+  if(JSON.stringify(current)!==JSON.stringify(item))throw Error("内容已更新，请重新确认。");
+  const record:TodoCompletion={key:taskId+"@once",taskId,occ:isoDay(finished),daily:false,title:item.title,
+    category:list==="ideas"?"灵感":"心愿",finished,collection:{list,item}};
+  return {...s,[list]:items.filter(i=>i.id!==item.id),history:[record,...s.history]};
+}
 export function undoRecord(s:TodoData,key:string):TodoData{
   const item=s.history.find(h=>h.key===key);
   if(!item)return s;
+  if(item.collection){
+    const {list,item:original}=item.collection,items=s[list]||[];
+    if(items.some(i=>i.id===original.id))throw Error("清单中已有这一项，请刷新后重试。");
+    return {...s,[list]:[original,...items],history:s.history.filter(h=>h.key!==key)};
+  }
   return {...s,history:s.history.filter(h=>h.key!==key),tasks:s.tasks.map(t=>t.id===item.taskId&&habitSource(t)?{...t,habit:{mode:"daily",...t.habit,muted:item.occ}}:t)};
 }
 export function experimentOnDay(text:string,day:string){

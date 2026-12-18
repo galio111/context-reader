@@ -1,7 +1,7 @@
 "use client";
 import {useState,type ReactNode} from "react";
 import {type Entry,type Task,type TodoData,type View,occurrenceKey,plusDays,nextHabit} from "./planner-model";
-import {habitStats,habitSource,type Signals} from "./planning";
+import {completeCollection,undoRecord,habitStats,habitSource,type Signals} from "./planning";
 import {newTask} from "./PlanViews";
 
 import {Materials,habitName,signals} from "./TaskDetails";
@@ -26,9 +26,15 @@ export function Ideas({state:s,today,run,wishes}:Tools&{wishes:boolean}){
  const field=wishes?"wishes":"ideas";
  const items=s[field]||[];
  const label=wishes?"心愿":"灵感";
+ const finished=s.history.filter(h=>h.collection?.list===field);
  return <>
  <Add label={wishes?"想做的事…":"记一个灵感…"} save={title=>run(v=>({...v,[field]:[{id:crypto.randomUUID(),title,created:today},...v[field]||[]]}))}/>
- {items.map(i=><details className="td-collection" key={i.id}><summary>{i.title}<small>{i.created.slice(5)}</small></summary>
+ {items.map(i=><div className="td-idea-row" key={i.id}>
+   <button type="button" className="td-tick" role="checkbox" aria-checked={false} aria-label={"完成「"+i.title+"」"} onClick={()=>{
+     const at=Date.now(),id=crypto.randomUUID();
+     void run(v=>completeCollection(v,field,i,at,id),"已完成「"+i.title+"」");
+   }}/>
+   <details className="td-collection"><summary>{i.title}<small>{i.created.slice(5)}</small></summary>
    <form className="td-inline" key={JSON.stringify(i)} onSubmit={e=>{
      e.preventDefault();
      const data=new FormData(e.currentTarget),action=(e.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
@@ -48,7 +54,14 @@ export function Ideas({state:s,today,run,wishes}:Tools&{wishes:boolean}){
      <label>来源或链接<input name="source" defaultValue={i.source} maxLength={4096}/></label>
      <div className="td-actions"><button>保存</button><button value="plan">安排到明天</button>{!wishes&&<button value="wish">移到心愿清单</button>}<button value="remove">删除</button></div>
    </form><Materials text={i.source}/>
- </details>)}
+ </details></div>)}
+ {!!finished.length&&<details className="td-done"><summary>已完成 · {finished.length}</summary>
+  {finished.map(h=><div key={h.key} className="td-idea-row td-checked">
+    <button type="button" className="td-tick" role="checkbox" aria-checked={true} aria-label={"恢复「"+h.title+"」"}
+      onClick={()=>void run(v=>undoRecord(v,h.key),"已恢复到"+(wishes?"心愿清单":"灵感池"))}><svg viewBox="0 0 20 20" aria-hidden><path d="M4 10l4 4 8-9" pathLength="1"/></svg></button>
+    <div className="td-idea-past"><strong>{h.title}</strong><small>{h.occ.slice(5)}</small></div>
+  </div>)}
+ </details>}
  </>;
 }
 export function Habits({state:s,today,run,row,data,complete,restore}:Tools&{data?:Signals;complete:(e:Entry,d:string)=>void;restore:(k:string)=>void}){
@@ -66,6 +79,13 @@ export function Habits({state:s,today,run,row,data,complete,restore}:Tools&{data
    const receipt=s.history.find(h=>h.key===occurrenceKey(t,today));
    return <div key={t.id} className="td-habit-row">
     <button className="td-kind" data-optional={!!r.optional} aria-label={t.title+"，改为"+(r.optional?"必做":"选做")} onClick={()=>void patch({optional:!r.optional})}>{r.optional?"选做":"必做"}</button>
+    <button type="button" className="td-delete-habit" aria-label={"删除习惯「"+t.title+"」"} onClick={()=>{
+      if(!confirm("删除习惯「"+t.title+"」？以前的打卡记录会保留。"))return;
+      void run(v=>{
+        check(v.tasks.find(x=>x.id===t.id),t);
+        return {...v,tasks:v.tasks.filter(x=>x.id!==t.id)};
+      },"已删除习惯「"+t.title+"」");
+    }}>删除</button>
     <details className="td-collection"><summary>{t.title}<small>{source&&!receipt?"自动打卡":receipt?(receipt.auto?"自动":"手动")+"完成":habitName(t)}</small></summary>
     {row({task:t,occ:occ||today},"习惯")}
     {source&&<p className="td-caption">{signals[source]} · {data?.[source]??"未知"}{source==="research"&&data?.entries!=null?" · "+data.entries+" 条科研记录":""}</p>}

@@ -1,6 +1,6 @@
 "use client";
 import {useState,type ReactNode} from "react";
-import {dateLabel,isoDay,plusDays,type Task,type Completed,type Entry} from "./planner-model";
+import {taskGroups,dateLabel,isoDay,plusDays,type Task,type Completed,type Entry} from "./planner-model";
 import {dailyPlan,movePlan} from "./daily-plan";
 import type {Tools} from "./Collections";
 import {EditorDialog} from "./TodoEditors";
@@ -9,17 +9,23 @@ export function newTask(title:string,created:string):Task{
   return {id:crypto.randomUUID(),title,created,category:"",date:"",time:"",lead:0,daily:false,priority:"",missed:"skip"};
 }
 
-function Picker({pending,day,close,run}:{pending:Task[];day:string;close:()=>void;run:Tools["run"]}){
+function Picker({state,planned,today,day,close,run}:{state:Tools["state"];planned:Task[];today:string;day:string;close:()=>void;run:Tools["run"]}){
   const [query,search]=useState(""),[ids,select]=useState<string[]>([]),[busy,wait]=useState(false);
-  const available=pending.filter(t=>t.planDate!==day && t.date!==day);
-  const rows=available.filter(t=>(t.title+t.category).toLowerCase().includes(query.trim().toLowerCase()));
+  const included=new Set(planned.map(t=>t.id));
+  const groups=taskGroups(state,"all",today,day,Date.now()).map(g=>({
+    ...g,items:g.rows.map(r=>r.task)
+  }));
+  const available=groups.flatMap(g=>g.items);
+  const visible=groups.map(g=>({...g,items:g.items.filter(t=>(t.title+g.title).toLowerCase().includes(query.trim().toLowerCase()))}))
+    .filter(g=>g.items.length);
   return <EditorDialog title="从待办中选" close={close}>
     <input type="search" autoFocus className="td-search" placeholder="搜标题或分类" aria-label="搜标题或分类" value={query} onChange={e=>search(e.target.value)}/>
-    <div className="td-options">{rows.map(t=><label key={t.id}>
-      <input type="checkbox" checked={ids.includes(t.id)} onChange={e=>select(e.target.checked?[...ids,t.id]:ids.filter(id=>id!==t.id))}/>
-      <span>{t.title}<small>{[t.category,t.date&&dateLabel(t.date)+"截止",t.planDate&&"原计划 "+t.planDate.slice(5)].filter(Boolean).join(" · ")}</small></span>
-    </label>)}
-    {!rows.length&&<p className="td-empty">{available.length?"没找到这项待办。":"没有其他待办了。"}</p>}</div>
+    <div className="td-options">{visible.map(g=><section key={g.category}>
+      <h3>{g.title}</h3>{g.items.map(t=><label key={t.id}>
+      <input type="checkbox" disabled={included.has(t.id)||busy} checked={included.has(t.id)||ids.includes(t.id)} onChange={e=>select(e.target.checked?[...ids,t.id]:ids.filter(id=>id!==t.id))}/>
+      <span>{t.title}<small>{[t.date&&(t.date<today?"已逾期 · ":"")+dateLabel(t.date)+"截止",included.has(t.id)?"已在"+(day===today?"今天":"明天"):t.planDate&&"原计划 "+t.planDate.slice(5)].filter(Boolean).join(" · ")}</small></span>
+    </label>)}</section>)}
+    {!visible.length&&<p className="td-empty">{available.length?"没找到这项待办。":"没有其他待办了。"}</p>}</div>
     <div className="td-actions"><button disabled={busy||!ids.length} className="td-primary" onClick={async()=>{
       wait(true);
       const ok=await run(s=>ids.reduce((v,id)=>movePlan(v,id,available.find(t=>t.id===id)?.planDate||"",day),s),"已安排 "+ids.length+" 项");
@@ -97,6 +103,6 @@ export function PlanView({state,today,row,run,go,plan,tomorrow,history,events,co
     {!tomorrow&&section("选做习惯",plan.optional,!plan.required.length)}
     {events}
     {!tomorrow&&!!done.length&&<details className="td-done"><summary>今天已完成 · {done.length}</summary>{history}</details>}
-    {picker&&<Picker pending={plan.pending} run={run} day={day} close={()=>pick(false)}/>}
+    {picker&&<Picker state={state} planned={planned} today={today} run={run} day={day} close={()=>pick(false)}/>}
   </>;
 }

@@ -133,11 +133,16 @@ export function eventTime(event:CalendarEvent) {
   return event.startTime ? [event.startTime,event.endTime].filter(Boolean).join("–") : "全天";
 }
 type CalendarItem = {key:string;title:string;time:string;timeLabel:string;high:boolean;task?:Task;event?:CalendarEvent};
-export function calendarItems(tasks:Task[],events:CalendarEvent[],day:string,completed:ReadonlySet<string>):CalendarItem[] {
+export function calendarEvents(events:CalendarEvent[],day:string,now:number) {
+  if(day<isoDay(now))return [];
+  return eventsOnDay(events,day).filter(e=>e.endTime ? dueTime(day,e.endTime)>now :
+    !e.startTime || dueTime(day,e.startTime)+60000>now);
+}
+export function calendarItems(tasks:Task[],events:CalendarEvent[],day:string,completed:ReadonlySet<string>,now:number):CalendarItem[] {
   const items:CalendarItem[]=dayEntries(tasks,day).filter(e=>!completed.has(occurrenceKey(e.task,day))).map(({task})=>({
     key:"task:"+task.id,title:task.title,time:task.date===day?task.time:"",timeLabel:task.date===day?task.time || "全天":"计划",high:task.priority==="high",task
   }));
-  for(const event of eventsOnDay(events,day))items.push({key:"event:"+event.id,title:event.title,time:event.startTime,timeLabel:eventTime(event),high:false,event});
+  for(const event of calendarEvents(events,day,now))items.push({key:"event:"+event.id,title:event.title,time:event.startTime,timeLabel:eventTime(event),high:false,event});
   return items.sort((a,b)=>Number(b.high)-Number(a.high) || a.time.localeCompare(b.time));
 }
 function byDeadline(a: Entry, b: Entry) {
