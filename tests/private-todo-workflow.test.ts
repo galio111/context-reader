@@ -45,12 +45,12 @@ test("automatic check-ins are optional, idempotent and stay undone, even when th
   assert.equal(experimentOnDay("2026年12月13日 周日\n2026-12-14\n记录",day),false);
   assert.equal(experimentOnDay("## 2026.12.13\n整理记录",day),true);
 });
-test("projects, dependencies and ideas stay out of today's actionable recommendations when inactive",()=>{
+test("dependencies remain visible and paused projects stay out of today",()=>{
   const s=state([task({id:"a",daily:false,date:day,dependsOn:"b"}),task({id:"b",daily:false,date:day}),task({id:"c",daily:false,projectId:"p",date:day})]);
   s.projects=[{id:"p",title:"暂停",status:"paused",created:day}];
   s.ideas=[{id:"i",title:"灵感",created:day}];
   assert.ok(isPrivateTodoState(s));
-  assert.deepEqual(dailyPlan(s,day,now).focus.map(t=>t.id),["b"]);
+  assert.deepEqual(dailyPlan(s,day,now).remaining.map(t=>t.id),["a","b"]);
   assert.deepEqual(weekDay(s,day,new Set()).rows.map(r=>r.task.id),["a","b"]);
   assert.equal(todoReport(s,"ideas",now).length,1);
   assert.equal(isPrivateTodoState({...s,tasks:[s.tasks[0],{...s.tasks[1],dependsOn:"a"}]}),false);
@@ -88,4 +88,61 @@ test("new planner reports paginate in Dot, require todo permission in MCP and om
   const result=await chatContext("owner",["todo"],{section:"workload_forecast",days:14},new Date(now));
   assert.ok("records" in result&&result.records.length===14);
   assert.ok(!JSON.stringify(result).includes("private@example.org"));
+});
+test("named habits auto-check without setup, respect manual opt-out and stay undone",()=>{
+  const input=state([task({title:"日记"}),task({id:"exp",title:"实验日志"}),task({id:"manual",title:"写日记",habit:{mode:"daily",manual:true}})]);
+  const next=applySignals(input,{day,journal:1,experiment:1},now);
+  assert.deepEqual(next.history.map(h=>h.auto),["journal","experiment"]);
+  assert.ok(isPrivateTodoState(next));
+  const undone=undoRecord(next,"t@"+day);
+  assert.equal(applySignals(undone,{day,journal:1},now),undone);
+  assert.equal(undone.history.length,1);
+  assert.ok(isPrivateTodoState(undone));
+});
+test("server records the two writing habits while todo is closed, retrying a revision conflict",async t=>{
+  const {checkWrittenHabits,journalWritten}=await import("../lib/todoJournalCheck");
+  const {isoDay}=await import("../components/todo/planner-model");
+  const {emptyDay}=await import("../lib/personalJournal");
+  const today=isoDay();
+  const blank={...emptyDay(today),note:today+" 日记"};
+  assert.equal(journalWritten(blank),false);
+  assert.equal(journalWritten({...blank,blocks:[{id:"photo",p:1,kind:"image",file:"example"}]}),true);
+  const oldUrl=process.env.SUPABASE_URL,oldKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL="http://127.0.0.1";process.env.SUPABASE_SERVICE_ROLE_KEY="fixture";
+  t.after(()=>{
+    if(oldUrl)process.env.SUPABASE_URL=oldUrl;else delete process.env.SUPABASE_URL;
+    if(oldKey)process.env.SUPABASE_SERVICE_ROLE_KEY=oldKey;else delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  });
+  let s=state([task({title:"日记",created:today}),task({id:"exp",title:"实验日志",created:today})]);
+  let revision=3,writes=0;
+  t.mock.method(globalThis,"fetch",async (input:string,init:RequestInit)=>{
+    const url=new URL(input);
+    if(url.searchParams.get("select")==="owner_id")return Response.json([{owner_id:"owner"}]);
+    assert.equal(url.searchParams.get("owner_id"),"eq.owner");
+    if(url.pathname.endsWith("personal_experiment_log"))return Response.json([{...blank,note:today+"\n完成测试"}]);
+    if(url.pathname.endsWith("personal_journal_days"))return Response.json([{...blank,note:"写好了"}]);
+    if(init.method==="PATCH"){
+      assert.equal(url.searchParams.get("revision"),"eq."+revision++);
+      if(++writes===1){s={...s,categories:["另一设备"]};return Response.json([])}
+      s=JSON.parse(String(init.body)).state;
+    }
+    return Response.json([{state:s,revision}]);
+  });
+  await checkWrittenHabits();
+  await checkWrittenHabits("owner","experiment");
+  assert.equal(writes,2);assert.ok(isPrivateTodoState(s));
+  assert.deepEqual(s.categories,["另一设备"]);assert.deepEqual(s.history.map(h=>h.auto),["journal","experiment"]);
+});
+test("wish pagination uses existing todo scope and keeps ideas separate",async t=>{
+  const s=state([]);
+  s.wishes=["一","二"].map(id=>({id,title:id,created:day,notes:"备注"+id}));
+  assert.ok(isPrivateTodoState(s));
+  assert.equal(todoReport(s,"ideas",now).length,0);
+  assert.equal(isPrivateTodoState({...s,wishes:[...s.wishes,s.wishes[0]]}),false);
+  t.mock.method(globalThis,"fetch",async()=>Response.json([{state:s,revision:4}]));
+  await assert.rejects(chatContext("owner",["study"],{section:"wishes"}));
+  const page=await archivePage({owner_id:"owner",include_sleep:false},"wishes",{now,limit:1});
+  assert.match(page.next!,/offset=1/);
+  assert.match(JSON.stringify(page.records),/备注一/);
+  assert.doesNotMatch(JSON.stringify(page.records),/备注二/);
 });

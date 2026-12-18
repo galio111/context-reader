@@ -19,14 +19,14 @@ export function journalRows(state:TodoData,day:string):JournalRow[] {
   }
   for(const group of groups)for(const entry of group.rows) {
     const t=entry.task;
-    rows.push({key:occurrenceKey(t,entry.occ),entry,group:group.title==="该动手了"?"到期或已到开工日":group.title,
+    rows.push({key:occurrenceKey(t,entry.occ),entry,group:group.title==="该动手了"?"当天待办":group.title,
       kind:t.daily?"每日任务":"待办",title:t.title,category:t.category,occ:entry.occ,when:t.time || "全天"});
   }
   const completedEarly=state.history.filter(h=>!h.daily && !h.importedWithoutCompletionDate && h.occ===day &&
     (h.creditedDay || isoDay(h.finished))<day);
   for(const h of [...completed,...completedEarly]){
     const t=state.tasks.find(t=>t.id===h.taskId);
-    rows.push({key:h.key,historyKey:h.key,group:completedEarly.includes(h)?"提前完成":"当日已完成",kind:h.daily?"每日任务":"待办",title:h.title,category:h.category,
+    rows.push({key:h.key,historyKey:h.key,group:completedEarly.includes(h)?"提前完成":"当日已完成",kind:h.activity?"随手记录":h.daily?"每日任务":"待办",title:h.title,category:h.category,
       occ:h.occ,when:t?.time||"",finished:h.finished});
   }
   return rows;

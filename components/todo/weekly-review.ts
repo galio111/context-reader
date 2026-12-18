@@ -1,5 +1,5 @@
 import {weekDay} from "./daily-plan";
-import {capacity,days,inboxItem,projectProgress} from "./planning";
+import {capacity,days,projectProgress} from "./planning";
 import {habitDue,isoDay,liveTask,monday,occurrenceKey,plusDays,type TodoData} from "./planner-model";
 export function weeklyReview(s:TodoData,day:string){
   const start=monday(day),end=plusDays(start,6);
@@ -34,5 +34,5 @@ export function weeklyReview(s:TodoData,day:string){
   });
   return {start,end,completed:finished.length,planned:planned.length,achieved,rate:planned.length?Math.round(100*achieved/planned.length):null,
     categories:[...categories.values()],delayed,habits,upcoming,stale:s.projects?.filter(p=>projectProgress(p,s,day,done).stale).map(p=>p.title)??[],
-    inbox:pending.filter(inboxItem).length,ideas:s.ideas?.length||0};
+    ideas:s.ideas?.length||0};
 }

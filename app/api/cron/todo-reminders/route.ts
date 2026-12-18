@@ -1,3 +1,4 @@
+import {checkWrittenHabits} from "@/lib/todoJournalCheck";
 import {timingSafeEqual} from "node:crypto";
 import {checkTodoReminders, processTodoReminders} from "@/lib/privateTodoReminderServer";
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ export async function GET(request:Request) {
       const check = await checkTodoReminders();
       return Response.json({ok:check.workspaceReady,...check},{status:check.workspaceReady ? 200 : 503, headers});
     }
-    const summary = await processTodoReminders();
+    const [summary] = await Promise.all([processTodoReminders(),checkWrittenHabits()]);
     return Response.json({ok:true,...summary},{headers});
   } catch {
     return Response.json({ok:false,error:"提醒任务暂时不可用。"},{status:503,headers});

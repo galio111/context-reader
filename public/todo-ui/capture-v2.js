@@ -73,7 +73,7 @@
       }
       return {...draft, id: crypto.randomUUID(), chosen: true,
         dateAnswer: Boolean(draft.explicitlyUndated || (draft.date && !draft.needsDate)),
-        timeAnswer: !draft.timeAmbiguous, expanded: Boolean(draft.lead)};
+        timeAnswer: !draft.timeAmbiguous, expanded: false};
     }
     const shortTiming = (item) => {
       const date = item.date ? shortDate(item.date) : item.dateAnswer ? "先不定" : "待选日期";
@@ -258,25 +258,10 @@
       editor.append(options);
 
       const details = n("details", "tc-details"); details.open = item.expanded || item.daily;
-      const summary = n("summary", "", item.daily ? "每日任务" : "开工与重复");
+      const summary = n("summary", "", item.daily ? "每日任务" : "重复");
       details.append(summary);
       details.addEventListener("toggle", () => { if (details.isConnected) item.expanded = details.open; });
       const extra = n("div", "tc-extra");
-      if (!item.daily) {
-        const lead = n("input"); lead.type = "number"; lead.min = 0; lead.max = 365; lead.step = 1; lead.placeholder = "不提前";
-        lead.value = item.lead ? String(item.lead) : "";
-        lead.disabled = !item.date;
-        const start = n("small", "tc-hint");
-        const updateLead = () => {
-          if (!item.date) start.textContent = "选定截止日期后可安排开工日。";
-          else if (item.lead) start.textContent = shortDate(parser.shift(item.date, -item.lead)) + " 开始";
-          else start.textContent = "";
-        };
-        lead.addEventListener("input", () => {
-          dirty(); item.lead = Math.min(365, Math.max(0, Math.floor(Number(lead.value) || 0))); updateLead();
-        });
-        updateLead(); extra.append(labelled("提前几天开工", lead), start);
-      }
       const daily = n("input"); daily.type = "checkbox"; daily.checked = item.daily;
       daily.addEventListener("change", () => {
         dirty(); item.daily = daily.checked; item.expanded = true;
@@ -307,7 +292,7 @@
       dialog.dataset.saving = "true";
       editor.inert = true; itemNav.inert = true;
       const records = items.filter((item) => item.chosen).map((item) => ({
-        id: item.id, title: item.title.trim(), category: item.category, date: item.date, time: item.time, lead: item.lead,
+        id: item.id, title: item.title.trim(), category: item.category, date: item.date, time: item.time, lead: 0,
         daily: item.daily, missed: item.missed, priority: item.priority, color:item.color,
       }));
       const ticket = revision;
@@ -359,7 +344,7 @@
         const daily = Boolean(local?.daily || fromAi.daily === true);
         const title = local && fromAi.title === local.source ? local.title : fromAi.title.trim().slice(0,500);
         return wrap({title, category, date: date || (daily ? today() : ""), time, daily,
-          source: local?.source || savedSource, explicitlyUndated: Boolean(local?.explicitlyUndated), lead: local?.leadExplicit && !daily ? local.lead : 0,
+          source: local?.source || savedSource, explicitlyUndated: Boolean(local?.explicitlyUndated), lead: 0,
           timeAmbiguous: Boolean(local?.timeAmbiguous), timingReason: local?.timingReason || (typeof fromAi.reason === "string" ? fromAi.reason.slice(0,160) : ""),
           priority: ["high","normal","low"].includes(fromAi.priority) ? fromAi.priority : "",
           priorityReason: ["high","normal","low"].includes(fromAi.priority) ? "建议优先级，可手动调整" : "",

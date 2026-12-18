@@ -76,8 +76,7 @@ export function categoryPatterns(context: TodoParseContext) {
   return context.categories.flatMap(category => {
     const group = context.tasks.filter(t => t.category === category);
     if (!group.length) return [];
-    const leads = group.filter(t => !t.daily && t.lead > 0).map(t => t.lead).sort((a, b) => a - b);
-    return [{category, count: group.length, dailyCount: group.filter(t => t.daily).length, usualLead: leads.length ? leads[Math.floor(leads.length / 2)] : 0}];
+    return [{category, count: group.length, dailyCount: group.filter(t => t.daily).length}];
   });
 }
 export function parseTodoSuggestions(raw: string, context: TodoParseContext, today: string, modelItems?: ModelDraft[]): TodoSuggestion[] {
@@ -101,7 +100,6 @@ export function parseTodoSuggestions(raw: string, context: TodoParseContext, tod
     const time = timeInfo(source);
     const vagueDay = /找时间|有空|某天|改天|最近|近期|周末|星期末|下周(?![一二三四五六日天1-7])|这周(?![一二三四五六日天1-7])|[月年][底初末]|下个月|回头|过几天|今天|明天|后天|星期|周[一二三四五六日天1-7]/.test(source);
     const vagueTime = /[早晚]上|下午|傍晚|上午|中午|凌晨|左右|\d[:：]\d|[\d一二两三四五六七八九十几]点|早些|晚些|明早|明晚|今晚/.test(source);
-    const explicitLead = /提前\s*(\d{1,3})\s*天/.exec(numerals(source));
     const category = typeof item.category === "string" && context.categories.includes(item.category)
       ? item.category : context.categories.find(c => source.includes(c)) || context.categories.find(c => c === "未分类") || "";
     const priority = ["high","normal","low"].includes(String(item.priority)) ? item.priority as Priority : "";
@@ -109,7 +107,7 @@ export function parseTodoSuggestions(raw: string, context: TodoParseContext, tod
       source,
       title: schedulingText === source && typeof item.title === "string" && item.title.trim() ? item.title.trim().slice(0, 300) : source,
       category, date, time, daily, missed: context.settings.defaultMissed,
-      lead: date && !daily ? Math.min(365, explicitLead ? Number(explicitLead[1]) : Number.isInteger(item.lead) && Number(item.lead) > 0 ? Number(item.lead) : 0) : 0,
+      lead: 0,
       priority, needsDate: (!date && (!!time || vagueDay || vagueTime || /[年月日号]|[-/]\d/.test(numerals(schedulingText)))) || (!time && vagueTime),
       reason: typeof item.reason === "string" ? item.reason.trim().slice(0, 120) : ""
     };

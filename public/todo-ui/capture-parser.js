@@ -78,9 +78,7 @@
       const afterClock = clock.token ? normalized.slice(normalized.indexOf(clock.token) + clock.token.length) : "";
       const beforeClock = clock.token ? normalized.slice(0, normalized.indexOf(clock.token)) : "";
       const approxClock = Boolean(clock.time && (/^\s*(?:左右|前后|上下|(?:或(?:者)?|至|到|[～~–-])\s*(?:上午|下午|晚上)?[\d一二两三四五六七八九十])/.test(afterClock) || /(?:大约|大概|差不多|约)(?:在)?\s*$/.test(beforeClock)));
-      const leadWord = new RegExp("提前\\s*(" + digits + ")\\s*天\\s*(?:开工|开始(?:动手|准备)?|动手|着手|准备)").exec(normalized);
-      const lead = leadWord ? Math.min(365, Math.max(0, number(leadWord[1]))) : 0;
-      const title = [date.date && !dateInstead ? date.token : "", !approxClock ? clock.token : "", rec?.[0], noDate?.[0], leadWord?.[0]].filter(Boolean)
+      const title = [date.date && !dateInstead ? date.token : "", !approxClock ? clock.token : "", rec?.[0], noDate?.[0]].filter(Boolean)
         .reduce((rest, word) => {
           const start = normalizeDigits(rest).indexOf(word);
           return start < 0 ? rest : rest.slice(0, start) + " " + rest.slice(start + word.length);
@@ -97,9 +95,9 @@
       ];
       const matched = rules.find(([category, re]) => categories.includes(category) && re.test(normalized));
       const category = direct || (categories.includes(suggestion?.category) ? suggestion.category : "") || matched?.[0] || "";
-      return {source, title, date: dateValue || (rec ? today : ""), time: approxClock ? "" : clock.time, daily: Boolean(rec), lead: rec ? 0 : lead,
+      return {source, title, date: dateValue || (rec ? today : ""), time: approxClock ? "" : clock.time, daily: Boolean(rec), lead: 0,
         category, categoryReason: direct ? "原文提到分类" : category === suggestion?.category ? String(suggestion.reason || "根据之前的选择") : matched ? "按原文关键词" : "",
-        dateAmbiguous: dateInstead, timeAmbiguous: approxClock, leadExplicit: Boolean(leadWord), timingReason: dateInstead ? "原文里有多个可能的日期，请点选一天。" : approxClock ? "原文中的时间有范围。可选一个具体时间，或保留全天。" : "",
+        dateAmbiguous: dateInstead, timeAmbiguous: approxClock,  timingReason: dateInstead ? "原文里有多个可能的日期，请点选一天。" : approxClock ? "原文中的时间有范围。可选一个具体时间，或保留全天。" : "",
         missed: defaultMissed === "carry" ? "carry" : "skip", priority: "", explicitlyUndated: Boolean(noDate && !dateValue && !clock.time), needsDate: !dateValue && !rec && !noDate};
     });
   }

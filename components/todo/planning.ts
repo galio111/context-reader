@@ -2,7 +2,7 @@ import {dailyStart,eventsOnDay,habitDue,isoDay,liveTask,monday,occurrenceKey,plu
 import type {ChangeLog,Project,Signal,TodoCompletion} from "@/lib/privateTodoState";
 
 export const remaining=(t:Task)=>t.remainingMinutes??(t.estimateMinutes?Math.max(0,t.estimateMinutes-(t.actualMinutes||0)):undefined);
-export const inboxItem=(t:Task)=>!t.date&&!t.planDate&&!t.projectId&&!t.organized;
+
 export const blocked=(t:Task,done:Set<string>)=>!!t.dependsOn&&!done.has(t.dependsOn+"@once");
 export const days=(first:string,n:number)=>Array.from({length:n},(_,i)=>plusDays(first,i));
 export function capacity(state:TodoData,day:string){
@@ -69,22 +69,29 @@ export function habitStats(t:Task,day:string,done:Set<string>){
   return {cells,streak,week:rate(7),month:rate(30)};
 }
 export type Signals=Partial<Record<Signal,number|null>> & {day:string;light?:boolean|null;entries?:number};
+export function habitSource(t:Task):Signal|undefined {
+  if(!t.daily||t.habit?.manual||t.habit?.choices?.length)return;
+  if(t.habit?.signal)return t.habit.signal;
+  const title=t.title.trim();
+  if(/^(?:写|记)?日记$/.test(title))return "journal";
+  if(/^(?:写|记)?实验日志$/.test(title))return "experiment";
+}
 export function applySignals(s:TodoData,signals:Signals,now:number){
   const day=isoDay(now);
   if(day!==signals.day)return s;
   const done=new Set(s.history.map(h=>h.key)),added:TodoCompletion[]=[];
   for(const t of s.tasks){
-    const r=t.habit,source=r?.signal,key=occurrenceKey(t,day);
-    if(!source||!t.daily||t.disposition||!liveTask(s,t)||r.muted===day||done.has(key)||!habitDue(t,day,done))continue;
-    if((signals[source]??0)<(source==="study"||source==="research"?r.threshold||1:1))continue;
+    const r=t.habit,source=habitSource(t),key=occurrenceKey(t,day);
+    if(!source||!t.daily||t.disposition||!liveTask(s,t)||r?.muted===day||done.has(key)||!habitDue(t,day,done))continue;
+    if((signals[source]??0)<(source==="study"||source==="research"?r?.threshold||1:1))continue;
     added.push({key,taskId:t.id,occ:day,title:t.title,category:t.category,daily:true,finished:now,auto:source});
   }
   return added.length?{...s,history:[...added,...s.history]}:s;
 }
-export function undoRecord(s:TodoData,key:string){
+export function undoRecord(s:TodoData,key:string):TodoData{
   const item=s.history.find(h=>h.key===key);
   if(!item)return s;
-  return {...s,history:s.history.filter(h=>h.key!==key),tasks:item.auto?s.tasks.map(t=>t.id===item.taskId&&t.habit?{...t,habit:{...t.habit,muted:item.occ}}:t):s.tasks};
+  return {...s,history:s.history.filter(h=>h.key!==key),tasks:s.tasks.map(t=>t.id===item.taskId&&habitSource(t)?{...t,habit:{mode:"daily",...t.habit,muted:item.occ}}:t)};
 }
 export function experimentOnDay(text:string,day:string){
   let active=false;

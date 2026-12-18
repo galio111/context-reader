@@ -10,28 +10,24 @@ const base:TodoTask={id:"",title:"任务",category:"课程",date:day,time:"",lea
 const make=(id:string,patch:Partial<TodoTask>={}):TodoTask=>({...base,id,...patch});
 const state=(tasks:TodoTask[]):PrivateTodoState=>({version:1,tasks,history:[],categories:["课程"],settings:{
   allDayTime:"12:00",learnDefaults:false,defaultMissed:"skip",emailAddress:"",emailEnabled:false,remindMinutes:60}});
-test("Beijing midnight resets the focus selection, independently of the host timezone",()=>{
+test("Shanghai midnight brings the written plan into today, ignoring stale focus and lead settings",()=>{
   const midnight=Date.parse("2026-12-31T16:00:00Z");
   assert.equal(isoDay(midnight-1),day);assert.equal(isoDay(midnight),tomorrow);
-  const s=state([make("a"),make("b",{date:tomorrow,planDate:tomorrow})]);
+  const s=state([make("a",{date:plusDays(day,5),lead:6}),make("b",{date:"",planDate:tomorrow})]);
   s.focusPlan={day,ids:["a"],locked:true};
-  assert.equal(dailyPlan(s,day,midnight-1).locked,true);
-  const next=dailyPlan(s,tomorrow,midnight);assert.equal(next.locked,false);assert.ok(next.focus.some(t=>t.id==="b"));
+  assert.deepEqual(dailyPlan(s,day,midnight-1).remaining,[]);
+  assert.deepEqual(dailyPlan(s,tomorrow,midnight).remaining.map(t=>t.id),["b"]);
 });
-test("focus, overdue, other tasks and habits are disjoint and estimates exclude unknowns",()=>{
-  const s=state([make("a",{estimateMinutes:60}),make("b",{date:"",planDate:day}),make("late",{date:plusDays(day,-2)}),
-    make("habit",{daily:true}),make("inbox",{date:""}),make("later",{date:tomorrow}),make("wait",{disposition:"waiting"})]);
-  s.focusPlan={day,ids:["a"],locked:true};
+test("past plans carry forward, optional habits stay separate and completion removes the item",()=>{
+  const s=state([make("a",{estimateMinutes:60,planDate:day}),make("b",{date:"",planDate:plusDays(day,-1)}),make("late",{date:plusDays(day,-2)}),
+    make("habit",{daily:true}),make("optional",{daily:true,habit:{mode:"daily",optional:true}}),make("undated",{date:""}),make("later",{date:tomorrow}),make("wait",{disposition:"waiting"})]);
   const plan=dailyPlan(s,day,now);
-  assert.deepEqual(plan.focus.map(t=>t.id),["a"]);assert.deepEqual(plan.other.map(t=>t.id),["b"]);
-  assert.deepEqual(plan.overdue.map(t=>t.id),["late"]);assert.equal(plan.habits.length,1);
+  assert.deepEqual(plan.remaining.map(t=>t.id),["late","a","b"]);
+  assert.deepEqual(plan.overdue.map(t=>t.id),["late"]);assert.equal(plan.required.length,1);assert.equal(plan.optional.length,1);
   assert.equal(plan.minutes,60);assert.equal(plan.unknown,2);
   s.history.push({key:"a@once",taskId:"a",occ:day,title:"任务",category:"课程",daily:false,finished:now});
-  const finished=dailyPlan(s,day,now);assert.deepEqual(finished.focus,[]);
-  assert.equal(finished.locked,true);
+  const finished=dailyPlan(s,day,now);
   assert.equal(finished.finished.length,1);
-  assert.deepEqual(s.focusPlan.ids,["a"]);
-  assert.deepEqual(dailyPlan({...s,history:[]},day,now).focus.map(t=>t.id),["a"]);
   assert.ok(finished.done.has("a@once"));assert.equal(finished.remaining.length,2);
 });
 test("moving planned work retains deadline, reminders, time, starts and completion identity",()=>{

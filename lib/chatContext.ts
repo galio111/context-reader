@@ -11,7 +11,7 @@ import { journalDay } from "./personalJournalServer";
 import { shiftWatchDay } from "./watchMetrics";
 import type { Category } from "./chatOAuth";
 
-export const sections={today_overview:"todo",upcoming_tasks:"todo",overdue_tasks:"todo",project_progress:"todo",habit_summary:"todo",weekly_review:"todo",workload_forecast:"todo",inbox:"todo",ideas:"todo",task_history:"todo",health_day:"health",health_7_days:"health",health_30_days:"health",tasks:"todo",completions:"todo",events:"todo",study_day:"study",journal_day:"journal",experiment_log:"experiment"} as const;
+export const sections={today_overview:"todo",upcoming_tasks:"todo",overdue_tasks:"todo",project_progress:"todo",habit_summary:"todo",weekly_review:"todo",workload_forecast:"todo",wishes:"todo",ideas:"todo",task_history:"todo",health_day:"health",health_7_days:"health",health_30_days:"health",tasks:"todo",completions:"todo",events:"todo",study_day:"study",journal_day:"journal",experiment_log:"experiment"} as const;
 export async function chatContext(owner:string,allowed:Category[],args:Record<string,unknown>,now=new Date()){
   const section=args.section;
   if(typeof section!=="string"||!Object.hasOwn(sections,section))throw new RangeError("请选择支持的资料类型。");

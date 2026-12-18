@@ -1,5 +1,5 @@
 import type { PrivateTodoState, TodoTask } from "./privateTodoState";
-import { liveTask,dailyStart, dueTime, eventRepeatLabel, eventsOnDay, isoDay, occurrenceKey, plusDays, priorityChoice, priorityLabels, taskGroups } from "@/components/todo/planner-model";
+import { liveTask,dailyStart, dueTime, eventRepeatLabel, eventsOnDay, isoDay, occurrenceKey, priorityChoice, priorityLabels, taskGroups } from "@/components/todo/planner-model";
 
 export function dotTodo(state:PrivateTodoState, now:number) {
   const today = isoDay(now);
@@ -17,20 +17,20 @@ export function dotTodo(state:PrivateTodoState, now:number) {
       return pendingDaily.has(t.id)?"今日未完成":"今日无需打卡";
     }
     if (done.has(occurrenceKey(t,t.date))) return "已完成";
-    if (!t.date) return "待办（未设日期）";
+    if (!t.date) return t.planDate ? (t.planDate<=today?"计划未完成":"已安排"):"待办（未设日期）";
     if (dueTime(t.date,t.time)<now) return "逾期未完成";
     return t.date===today ? "今日到期未完成" : "待办";
   }
   const tasks=state.tasks.map(t=>({id:t.id,title:t.title,category:t.category,notes:t.notes,steps:t.steps,habit:t.habit,projectId:t.projectId,waitingFor:t.waitingFor,dependsOn:t.dependsOn,scene:t.scene,energy:t.energy,actualMinutes:t.actualMinutes,remainingMinutes:t.remainingMinutes,createdDay:t.created,
     status:status(t),priority:t.priority,priorityLabel:priorityLabels[priorityChoice(t)],time:t.time||null,
     planDay:t.planDate??null,estimateMinutes:t.estimateMinutes??null,deadlineHistory:t.deadlineHistory??[],
-    dueDay:t.daily?null:t.date||null,startWorkDay:!t.daily&&t.date?plusDays(t.date,-t.lead):null,leadDays:t.lead,
+    dueDay:t.daily?null:t.date||null,
     recurrence:t.daily?(t.habit?.mode||"每日"):"一次",dailyStart:t.daily?dailyStart(t):null,
     missedPolicy:t.daily?(t.missed==="carry"?"保留待补":"次日跳过"):null,oldestPendingOccurrence:pendingDaily.get(t.id)??null,
     skippedDates:t.skippedDates??[],color:t.color??null,sortOrder:t.sortOrder??null}));
   const completions=[...state.history].sort((a,b)=>b.finished-a.finished||a.key.localeCompare(b.key)).map(h=>{
     const rule=h.ruleAtCompletion ?? current.get(h.taskId);
-    return {id:h.key,auto:h.auto,choice:h.choice,taskId:h.taskId,title:h.title,category:h.category,recurrence:h.daily?"每日":"一次",
+    return {id:h.key,activity:h.activity,auto:h.auto,choice:h.choice,taskId:h.taskId,title:h.title,category:h.category,recurrence:h.daily?"每日":"一次",
       occurrenceDay:h.occ,completedAt:h.importedWithoutCompletionDate?null:new Date(h.finished).toISOString(),
       creditedDay:h.importedWithoutCompletionDate?null:h.creditedDay||isoDay(h.finished),unknownCompletionDate:!!h.importedWithoutCompletionDate,
       priority:rule?priorityLabels[priorityChoice(rule)]:null,dueDay:rule?(h.daily?h.occ:rule.date||null):null,time:rule?.time||null,

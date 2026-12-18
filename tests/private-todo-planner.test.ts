@@ -18,8 +18,8 @@ const day="2026-04-10";
 const base:Task={id:"one",title:"整理一页草稿",category:"",date:"2026-04-13",time:"",lead:3,daily:false,missed:"skip",priority:"",created:day};
 function workspace(tasks:Task[]):TodoData {return {version:1,categories:[],tasks,history:[],settings:{learnDefaults:false,defaultMissed:"skip",emailEnabled:false,emailAddress:"",remindMinutes:60,allDayTime:"18:00"}}}
 const now=Date.parse(day+"T18:00:00+08:00");
-test("start date promotes a task without moving its monthly deadline",()=>{
-  assert.equal(taskGroups(workspace([base]),"today",day,day,now)[0].title,"该动手了");
+test("legacy lead time no longer adds a task to today",()=>{
+  assert.equal(taskGroups(workspace([base]),"today",day,day,now).length,0);
   assert.equal(taskGroups(workspace([{...base,lead:1}]),"today",day,day,now).length,0);
   assert.equal(dayEntries([base],day).length,0);
   assert.equal(dayEntries([base],base.date)[0].task.id,"one");
@@ -55,8 +55,8 @@ test("unscheduled groups follow category and saved task order, hiding empty cate
   s.tasks.reverse();
   assert.deepEqual(groups(),[["课程",["B"]],["科研",["C","A"]],["未分类",["D"]]]);
 });
-test("urgency respects start dates, upcoming deadlines, recurring dates and explicit priority",()=>{
-  assert.equal(urgencyLabel(base,day,now),"已到开工日");
+test("urgency ignores old lead times and respects dates, upcoming deadlines, recurring dates and explicit priority",()=>{
+  assert.equal(urgencyLabel(base,day,now),"");
   assert.equal(urgencyLabel({...base,lead:0},day,now),"");
   assert.equal(urgencyLabel({...base,date:day,time:"09:00"},day,now),"已过截止");
   assert.equal(urgencyLabel({...base,date:"2026-04-11",time:"13:00"},day,now),"24 小时内到期");
@@ -181,7 +181,7 @@ test("a past day uses creation and completion dates, isolated from later activit
     finished:Date.parse((id==="later"?next:day)+"T00:00:00+08:00"),...(id==="unknown"?{importedWithoutCompletionDate:true as const}:{})}));
   const review=dayReview(state,day);
   assert.deepEqual(review.completed.map(h=>h.taskId),["done"]);
-  assert.deepEqual(review.groups.flatMap(g=>g.rows.map(e=>e.task.id)).sort(),["later","lead","open","routine"]);
+  assert.deepEqual(review.groups.flatMap(g=>g.rows.map(e=>e.task.id)).sort(),["later","open","routine"]);
   assert.deepEqual(dayReview(state,"2026-10-31").groups,[]);
 });
 test("24 hour view spans midnight and excludes untimed backlog",()=>{

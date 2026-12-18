@@ -12,7 +12,7 @@ test("Chinese and Arabic dates and clocks match and vague input keeps suggestion
     const item = parsed(input);
     assert.deepEqual([item.date,item.time,item.needsDate],["2026-11-25","15:30",false]);
   }
-  assert.equal(parsed("周五交报告，提前三天准备").lead,3);
+  assert.equal(parsed("周五交报告，提前三天准备").lead,0);
   assert.equal(parsed("下周五交报告").date,"2026-12-04");
   assert.equal(parsed("十一月二十八日取快递").date,"2026-11-28");
   assert.equal(parsed("找时间看论文").needsDate,true);
@@ -38,7 +38,7 @@ test("room numbers survive assisted titles and never supply the task date", () =
 });
 test("history is aggregate, optional, and model proposals cannot drop input or invent categories", () => {
   const state:TodoParseContext = {...parseContext,tasks:[{category:"学习",lead:3,daily:false,missed:"carry"}]};
-  assert.deepEqual(categoryPatterns(state),[{category:"学习",count:1,dailyCount:0,usualLead:3}]);
+  assert.deepEqual(categoryPatterns(state),[{category:"学习",count:1,dailyCount:0}]);
   assert.deepEqual(categoryPatterns({...state, settings:{...state.settings,learnDefaults:false}}),[]);
   assert.equal(parseTodoSuggestions("明天买书；周五交报告",state,"2026-11-24",[{source:"明天买书",title:"买书"}]).length,2);
   const [item] = parseTodoSuggestions("买书",state,"2026-11-24",[{source:"买书",category:"模型虚构分类"}]);

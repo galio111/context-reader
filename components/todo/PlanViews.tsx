@@ -1,121 +1,102 @@
 "use client";
-import {useMemo,useRef,useState,type ReactNode} from "react";
-import {dateLabel,eventsOnDay,plusDays,type Entry,type Task,type TodoData} from "./planner-model";
-import {dailyPlan,duration,planningDays,weekDay} from "./daily-plan";
-import {capacity} from "./planning";
+import {useState,type ReactNode} from "react";
+import {dateLabel,isoDay,plusDays,type Task,type Completed,type Entry} from "./planner-model";
+import {dailyPlan,movePlan} from "./daily-plan";
+import type {Tools} from "./Collections";
 import {EditorDialog} from "./TodoEditors";
-import {SortableTasks} from "./SortableTasks";
-import type {CalendarEvent} from "@/lib/privateTodoState";
 
-type Props={
-  state:TodoData; today:string;
-  row:(entry:Entry,group:string)=>ReactNode;
-  event:(event:CalendarEvent,day:string)=>ReactNode;
-};
-type FocusSave=(ids:string[],locked:boolean,automatic?:boolean)=>Promise<void>;
-function FocusPicker({focus,choices,save,close}:{focus:Task[];choices:Task[];save:FocusSave;close:()=>void}) {
-  const [initialSave]=useState(()=>save);
-  const [ids,setIds]=useState(focus.map(t=>t.id)),[query,setQuery]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
-  return <EditorDialog title="调整今日重点" close={()=>{if(!busy)close()}}>
-    <input className="td-search" aria-label="查找待办" placeholder="查找待办" value={query} onChange={e=>setQuery(e.target.value)}/>
-    <div className="td-focus-options">{choices.filter(t=>t.title.includes(query)).map(t=><label key={t.id}>
-      <input type="checkbox" checked={ids.includes(t.id)} onChange={e=>setIds(e.target.checked?[...ids,t.id]:ids.filter(id=>id!==t.id))}/>{t.title}</label>)}</div>
-    {error && <p role="alert">{error}</p>}
-    <div className="td-actions"><button className="td-primary" disabled={busy} onClick={async()=>{
-      setBusy(true);try{await initialSave(ids,false);close()}catch(e){setError((e as Error).message);setBusy(false)}
-    }}>保存重点（{ids.length}）</button>
-    <button disabled={busy} onClick={async()=>{
-      setBusy(true);try{await initialSave([],false,true);close()}catch(e){setError((e as Error).message);setBusy(false)}
-    }}>恢复自动推荐</button></div>
+export function newTask(title:string,created:string):Task{
+  return {id:crypto.randomUUID(),title,created,category:"",date:"",time:"",lead:0,daily:false,priority:"",missed:"skip"};
+}
+
+function Picker({pending,day,close,run}:{pending:Task[];day:string;close:()=>void;run:Tools["run"]}){
+  const [query,search]=useState(""),[ids,select]=useState<string[]>([]),[busy,wait]=useState(false);
+  const available=pending.filter(t=>t.planDate!==day && t.date!==day);
+  const rows=available.filter(t=>(t.title+t.category).toLowerCase().includes(query.trim().toLowerCase()));
+  return <EditorDialog title="从待办中选" close={close}>
+    <input type="search" autoFocus className="td-search" placeholder="搜标题或分类" aria-label="搜标题或分类" value={query} onChange={e=>search(e.target.value)}/>
+    <div className="td-options">{rows.map(t=><label key={t.id}>
+      <input type="checkbox" checked={ids.includes(t.id)} onChange={e=>select(e.target.checked?[...ids,t.id]:ids.filter(id=>id!==t.id))}/>
+      <span>{t.title}<small>{[t.category,t.date&&dateLabel(t.date)+"截止",t.planDate&&"原计划 "+t.planDate.slice(5)].filter(Boolean).join(" · ")}</small></span>
+    </label>)}
+    {!rows.length&&<p className="td-empty">{available.length?"没找到这项待办。":"没有其他待办了。"}</p>}</div>
+    <div className="td-actions"><button disabled={busy||!ids.length} className="td-primary" onClick={async()=>{
+      wait(true);
+      const ok=await run(s=>ids.reduce((v,id)=>movePlan(v,id,available.find(t=>t.id===id)?.planDate||"",day),s),"已安排 "+ids.length+" 项");
+      wait(false);if(ok)close();
+    }}>安排到{day===isoDay()?"今天":"明天"}{ids.length?" · "+ids.length:""}</button><button onClick={close}>取消</button></div>
   </EditorDialog>;
 }
-export function TodayPlan({state,today,row,event,now,save,report,light}: Props & {
-  light?:boolean|null;now:number;save:FocusSave;report:(error:string)=>void;
-}) {
-  const plan=useMemo(()=>dailyPlan(state,today,now),[state,today,now]);
-  const [picking,setPicking]=useState(false);
-  const ids=plan.focus.map(t=>t.id),focusSet=new Set(ids);
-  // Keep completed slots when locking or reordering, so undo restores the original order.
-  const savedIds=state.focusPlan?.day===today?state.focusPlan.ids.filter(id=>focusSet.has(id)||plan.done.has(id+"@once")):ids;
-  const complete=plan.finished.filter(h=>!h.daily).length,total=plan.remaining.length+complete;
-  const doneHabits=plan.finished.filter(h=>h.daily);
-  const events=eventsOnDay(state.events||[],today);
-  const render=(task:Task,group:string)=>row({task,occ:task.date},group);
-  const displayed=new Set([...ids,...plan.other.map(t=>t.id),...plan.overdue.map(t=>t.id)]);
-  const preview=Array.from({length:3},(_,i)=>{
-    const day=plusDays(today,i+1);
-    const tasks=plan.pending.filter(t=>!displayed.has(t.id) && (t.date===day || t.planDate===day || (t.lead && t.date && plusDays(t.date,-t.lead)===day)));
-    tasks.forEach(t=>displayed.add(t.id));
-    return {day,tasks,events:eventsOnDay(state.events||[],day).filter(e=>e.frequency!=="week" || e.startDate===day)};
-  });
-  return <>
-    <div className="td-brief">
-      <span>已完成 {complete} / {total}</span>
-      {!!plan.minutes&&<span title={plan.unknown+" 项未估时"}>还需{plan.unknown?"至少":""} {duration(plan.minutes)}</span>}
-      {plan.minutes>capacity(state,today)&&<span className="td-load">超出 {duration(plan.minutes-capacity(state,today))}</span>}
-      {light&&<span>昨晚睡得少，今天可以少排一些</span>}
-      <progress className="td-progress" aria-label="今日普通任务完成进度" max={total||1} value={complete}/>
-    </div>
-    <section className="td-focus"><header><h2>优先处理</h2><div>
-      {!plan.locked&&<button aria-label="调整重点" onClick={()=>setPicking(true)}>调整</button>}
-      {(plan.locked||!!ids.length)&&<button aria-label={plan.locked?"解锁计划":"锁定计划"} title={plan.locked?"解锁计划":"锁定计划"} aria-pressed={plan.locked} onClick={()=>void save(savedIds,!plan.locked).catch(e=>report(e.message))}>
-        <svg width="15" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="4" y="9" width="12" height="9" rx="2"/><path d={plan.locked?"M6 9V6a4 4 0 018 0v3":"M6 9V6a4 4 0 018 0"}/></svg>
-      </button>}</div></header>
-      <SortableTasks onMove={({source,target,after})=>{
-        if(plan.locked)return;
-        const next=ids.filter(id=>id!==source);next.splice(next.indexOf(target)+Number(after),0,source);
-        let index=0;
-        void save(savedIds.map(id=>focusSet.has(id)?next[index++]:id),false).catch(e=>report(e.message));
-      }}>{plan.focus.map(t=><div className="td-focus-line" data-order-id={plan.locked?undefined:t.id} tabIndex={plan.locked?undefined:0} key={t.id}>
-        <div>{render(t,"今日重点")}</div></div>)}</SortableTasks>
-      {!ids.length && <p className="td-caption">今天没有需要优先处理的事。</p>}
-    </section>
-    {[{title:"已逾期",tasks:plan.overdue},{title:"接下来",tasks:plan.other}].map(({title,tasks})=>
-      tasks.length>0&&<section className="td-group" key={title}><h2>{title}</h2>
-        {tasks.slice(0,3).map(t=>render(t,title))}
-        {tasks.length>3&&<details className="td-more"><summary>其余 {tasks.length-3} 项</summary>{tasks.slice(3).map(t=>render(t,title))}</details>}
-      </section>)}
-    {events.length>0 && <section className="td-group"><h2>日程</h2>{events.map(e=>event(e,today))}</section>}
-    {!!plan.habits.length&&<details className="td-done"><summary>习惯　{doneHabits.length} / {doneHabits.length+plan.habits.length}</summary>
-      {plan.habits.map(e=>row(e,"每日习惯"))}</details>}
-    {preview.some(p=>p.tasks.length||p.events.length)&&<section className="td-group"><h2>未来三天</h2>{preview.filter(p=>p.tasks.length||p.events.length).map(p=>
-      <details className="td-peek" key={p.day}><summary><span>{dateLabel(p.day,today).split("（")[0]}</span><span>{[...p.tasks.slice().sort((a,b)=>Number(b.date===p.day)-Number(a.date===p.day)).map(t=>t.title),...p.events.map(e=>e.title)].join("、")}</span><span>{p.tasks.length+p.events.length} ›</span></summary>
-        {p.tasks.map(t=>render(t,p.day))}{p.events.map(e=>event(e,p.day))}</details>)}</section>}
-    {picking && <FocusPicker focus={plan.focus} choices={[...plan.focus,...plan.pending.filter(t=>!focusSet.has(t.id))]} save={save} close={()=>setPicking(false)}/>}
-  </>;
-}
-export function WeekPlan({state,today,row,event,move}:Props & {move:(id:string,from:string,day:string)=>void}) {
-  const [mode,setMode]=useState("board"),[target,setTarget]=useState("");
-  const board=useRef<HTMLDivElement>(null);
-  const days=useMemo(()=>{
-    const done=new Set(state.history.map(h=>h.key));
-    return Array.from({length:planningDays},(_,i)=>{
-      const day=plusDays(today,i);return {day,...weekDay(state,day,done),events:eventsOnDay(state.events||[],day)};
-    });
-  },[state,today]);
-  function scroll(direction:number){
-    const el=board.current;
-    if(!el)return;
-    el.scrollTo({left:direction?el.scrollLeft+direction*el.clientWidth:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+
+export function PlanView({state,today,row,run,go,plan,tomorrow,history,events,complete,record,drafts,setDraft}:Tools & {
+  plan:ReturnType<typeof dailyPlan>;tomorrow:boolean;history:ReactNode;events:ReactNode;
+  drafts:Record<string,string>;setDraft:(key:string,text:string)=>void;
+  complete:(e:Entry)=>Promise<boolean>;record:(h:Completed)=>Promise<boolean>;
+}){
+  const day=tomorrow?plusDays(today,1):today;
+  const [activity,log]=useState(false),[picker,pick]=useState(false),[busy,wait]=useState(false);
+  const draftKey=activity?"activity":day;
+  const draft=drafts[draftKey]||"",set=(text:string)=>setDraft(draftKey,text);
+  const planned=tomorrow?plan.pending.filter(t=>t.planDate===day||t.date===day):plan.remaining;
+  const count=planned.length+(tomorrow?0:plan.required.length);
+  const lines=draft.split(/\r?\n/).map(t=>t.trim().replace(/^(?:[-*•]\s+|\d+[、.．]\s*(?!\d))/,"").trim()).filter(Boolean);
+  const recent=new Map<string,number>();
+  for(const h of state.history){
+    if(h.activity&&isoDay(h.finished)>=plusDays(today,-29))recent.set(h.title,(recent.get(h.title)||0)+1);
   }
-  return <><div className="td-plan-tools"><div role="group" aria-label="计划视图">{[["board","看板"],["timeline","时间轴"]].map(([value,label])=>
-    <button key={value} aria-pressed={mode===value} onClick={()=>setMode(value)}>{label}</button>)}</div>
-    {mode==="board"&&<div><button aria-label="向前翻看" onClick={()=>scroll(-1)}>‹</button><button onClick={()=>scroll(0)}>今天</button><button aria-label="向后翻看" onClick={()=>scroll(1)}>›</button></div>}
-    <span>{today.slice(5)} — {days[days.length-1].day.slice(5)} · 每日可用 {duration(state.settings.dailyMinutes??240)}</span></div>
-    <div key={mode+today} ref={board} className={"td-week-plan "+(mode==="board"?"td-board":"td-timeline")}>{days.map(d=>{
-      const budget=capacity(state,d.day);
-      return <section key={d.day} data-day={d.day} data-today={d.day===today} data-drop={target===d.day}
-        onDragOver={e=>{if(e.dataTransfer.types.includes("application/x-todo-plan")){e.preventDefault();setTarget(d.day)}}}
-        onDrop={e=>{e.preventDefault();setTarget("");const raw=e.dataTransfer.getData("application/x-todo-plan");if(!raw)return;
-          const task=state.tasks.find(t=>t.id===raw);if(task)move(task.id,e.dataTransfer.getData("application/x-todo-from"),d.day)}}>
-        <header><h2>{d.day===today?"今天":("周"+"日一二三四五六"[new Date(d.day+"T12:00Z").getUTCDay()])} <small>{d.day.slice(5).replace("-","/")}</small></h2>
-          <p>{d.rows.length+d.events.length} 项{d.minutes>0&&" · "+duration(d.minutes)}{d.unknown>0 && " · "+d.unknown+" 项未估时"}</p>
-          {state.settings.calendarBudget&&<small>可用 {duration(budget)}</small>}
-          {d.minutes>0&&d.minutes>=budget*.85 && <b className="td-load">{d.minutes>budget?"超过每日可用时间":"安排较满"}</b>}</header>
-        {d.rows.map(r=><div key={r.task.id} className="td-week-entry" draggable={mode==="board"} onDragEnd={()=>setTarget("")}
-          onDragStart={e=>{e.dataTransfer.setData("application/x-todo-plan",r.task.id);e.dataTransfer.setData("application/x-todo-from",r.task.planDate||"");e.dataTransfer.effectAllowed="move"}}>
-          <small>{r.labels.join(" · ")}</small>{row({task:r.task,occ:d.day},d.day)}</div>)}
-        {d.events.map(e=>event(e,d.day))}
-      </section>;
-    })}</div></>;
+  async function save(titles:string[]){
+    if(busy||!titles.length)return;
+    wait(true);
+    let ok=false;
+    if(activity){
+      const title=titles[0],task=newTask(title,today);
+      const matches=[...plan.habits,...plan.remaining.map(task=>({task,occ:task.planDate||task.date}))].filter(e=>e.task.title===title);
+      if(matches.length===1)ok=await complete(matches[0]);
+      else ok=await record({key:task.id+"@once",taskId:task.id,title,category:"",activity:true,daily:false,occ:today,finished:Date.now()});
+    }else{
+      const added=titles.map(title=>{
+        const date=/^明天.+/.test(title)?plusDays(today,1):/^今天.+/.test(title)?today:day;
+        return {...newTask(title.replace(/^(今天|明天)\s*(?=\S)/,""),today),planDate:date};
+      });
+      ok=await run(s=>({...s,tasks:[...s.tasks,...added]}),added.some(t=>t.planDate!==day)?"已按日期加入计划":undefined);
+    }
+    if(ok)set("");
+    wait(false);
+  }
+  function section(label:string,entries:Entry[],habit=false){
+    if(!entries.length)return null;
+    return <section className="td-group"><h2>{label}<span>{entries.length}</span>
+      {habit&&<button className="td-link" onClick={()=>go("habits")}>管理习惯</button>}</h2>
+      {entries.map(e=>row(e,label))}</section>;
+  }
+  const done=plan.finished.filter(h=>!h.importedWithoutCompletionDate);
+  return <>
+    <div className="td-balance">{tomorrow?"已安排 "+count+" 项":count?"还剩 "+count+" 项":"今天的必做都完成了"}
+      {!tomorrow&&!!plan.overdueCount&&<span className="td-late">{plan.overdueCount} 项逾期</span>}
+      {!tomorrow&&!!plan.optional.length&&<span>另有 {plan.optional.length} 项选做</span>}
+      {!tomorrow&&<button className="td-link" onClick={()=>go("all")}>全部待办 {plan.pending.length} ›</button>}
+    </div>
+    <form className="td-note" data-compact={!tomorrow&&!draft&&!activity} onSubmit={e=>{e.preventDefault();void save(activity?[draft.trim()].filter(Boolean):lines)}}>
+      <textarea id="plan-input" aria-label={activity?"记录已做的事":tomorrow?"明天的计划":"今天的待办"} rows={tomorrow?4:1} maxLength={4096} disabled={busy}
+        placeholder={activity?"刚做完什么？例如洗澡、洗衣服":tomorrow?"明天想完成什么？每行写一件事":"添加今天要做的事…"}
+        value={draft} onChange={e=>set(e.target.value)} onKeyDown={e=>{
+          if(e.key==="Enter"&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229&&!e.shiftKey&&(activity||!tomorrow||e.metaKey||e.ctrlKey)){
+            e.preventDefault();e.currentTarget.form?.requestSubmit();
+          }
+        }}/>
+      <div>
+        {!tomorrow&&<button type="button" className="td-link" disabled={busy} aria-pressed={activity} onClick={()=>{log(!activity);requestAnimationFrame(()=>document.getElementById("plan-input")?.focus())}}>{activity?"＋ 加待办":"✓ 记已做"}</button>}
+        {!activity&&<button type="button" className="td-link" onClick={()=>pick(true)}>从待办中选</button>}
+        <button className="td-primary" disabled={busy||!lines.length}>{busy?"保存中…":activity?"记为完成":tomorrow?"加入明天":"添加"}</button>
+      </div>
+    </form>
+    {activity&&recent.size>0&&<div className="td-repeat"><small>近 30 天</small>{[...recent].slice(0,8).map(([title,n])=>
+      <button key={title} disabled={busy||!!draft} onClick={()=>void save([title])}>{title} · {n} 次</button>)}</div>}
+    {section(tomorrow?"明天要做":"待办",planned.map(task=>({task,occ:task.planDate||task.date||day})))}
+    {!tomorrow&&section("必做习惯",plan.required,true)}
+    {!tomorrow&&section("选做习惯",plan.optional,!plan.required.length)}
+    {events}
+    {!tomorrow&&!!done.length&&<details className="td-done"><summary>今天已完成 · {done.length}</summary>{history}</details>}
+    {picker&&<Picker pending={plan.pending} run={run} day={day} close={()=>pick(false)}/>}
+  </>;
 }

@@ -5,7 +5,7 @@ export type TodoData=PrivateTodoState;
 export type Settings=TodoData["settings"];
 export type Snapshot=PrivateTodoSnapshot;
 export interface Entry {task: Task; occ: string}
-export type View = "ideas"|"projects"|"habits"|"stats"|"today" | "upcoming" | "all" | "day" | "history" | "journal" | "week" | "calendar" | "inbox" | "waiting" | "cancelled";
+export type View = "ideas"|"wishes"|"habits"|"tomorrow"|"today" | "upcoming" | "all" | "day" | "history" | "journal" | "calendar" | "waiting" | "cancelled";
 import {lunarMonths,lunarDays,nextLunarOccurrence} from "./lunar-calendar";
 const dayMs = 86400000;
 export const isoDay = (now = Date.now()) => new Date(now + 8 * 3600000).toISOString().slice(0, 10);
@@ -27,7 +27,7 @@ export function urgencyLabel(task: Task, today: string, now: number) {
     if (due < now) return "已过截止";
     if (task.date === today) return "今天到期";
     if (due <= now + dayMs) return "24 小时内到期";
-    if (task.lead > 0 && plusDays(task.date,-task.lead) <= today) return "已到开工日";
+
   }
   return task.priority === "high" ? "高优先级" : "";
 }
@@ -72,7 +72,7 @@ export function nextMonth(month: string, step: number) {
   return start.toISOString().slice(0, 7);
 }
 export function dayEntries(tasks: Task[], day: string): Entry[] {
-  return tasks.filter(t => !t.disposition && !t.daily && t.date === day).map(task => ({task, occ: day}));
+  return tasks.filter(t => !t.disposition && !t.daily && (t.date === day || t.planDate === day)).map(task => ({task, occ: day}));
 }
 export function weekStart(day:string) {
   return plusDays(day,-((new Date(day+"T12:00:00Z").getUTCDay()+6)%7));
@@ -135,7 +135,7 @@ export function eventTime(event:CalendarEvent) {
 type CalendarItem = {key:string;title:string;time:string;timeLabel:string;high:boolean;task?:Task;event?:CalendarEvent};
 export function calendarItems(tasks:Task[],events:CalendarEvent[],day:string,completed:ReadonlySet<string>):CalendarItem[] {
   const items:CalendarItem[]=dayEntries(tasks,day).filter(e=>!completed.has(occurrenceKey(e.task,day))).map(({task})=>({
-    key:"task:"+task.id,title:task.title,time:task.time,timeLabel:task.time || "全天",high:task.priority==="high",task
+    key:"task:"+task.id,title:task.title,time:task.date===day?task.time:"",timeLabel:task.date===day?task.time || "全天":"计划",high:task.priority==="high",task
   }));
   for(const event of eventsOnDay(events,day))items.push({key:"event:"+event.id,title:event.title,time:event.startTime,timeLabel:eventTime(event),high:false,event});
   return items.sort((a,b)=>Number(b.high)-Number(a.high) || a.time.localeCompare(b.time));
@@ -225,14 +225,14 @@ export function taskGroups(state: TodoData, view: View | "undated", today: strin
   }
   if (view === "day") {
     const entries = dayEntries(state.tasks, selected);
-    add("全天", entries.filter(e => !e.task.time)); add("具体时间", entries.filter(e => !!e.task.time));
+    add("全天", entries.filter(e => !e.task.time || e.task.date!==selected)); add("具体时间", entries.filter(e => !!e.task.time && e.task.date===selected));
     return groups;
   }
   if (view === "upcoming") {
     for (const date of [today, plusDays(today, 1)]) {
       add(date === today ? "今天" : "明天", dayEntries(state.tasks, date).filter(e => {
         const due = dueTime(date, e.task.time);
-        return due >= now && due <= now + dayMs;
+        return e.task.date===date && due >= now && due <= now + dayMs;
       }));
     }
     return groups;
@@ -247,7 +247,7 @@ export function taskGroups(state: TodoData, view: View | "undated", today: strin
     }
     const row = {task, occ: task.date};
     if (task.date && dueTime(task.date, task.time) < now) overdue.push(row);
-    else if (task.date===today || (task.planDate ? task.planDate<=today : task.date && plusDays(task.date,-task.lead)<=today))
+    else if (task.date===today || (task.planDate && task.planDate<=today))
       attention.push({...row,occ:task.planDate || task.date});
   }
   add("已过截止", overdue, true); add("该动手了", attention, true); add("每日任务", daily, true);
@@ -269,9 +269,7 @@ export function dayReview(state:TodoData,day:string) {
 export function timing({task: t, occ}: Entry, today: string) {
   if (t.daily) return (occ < today ? dateLabel(occ) + " 待补" : "每天") + (t.time ? " " + t.time : "") + (t.missed === "carry" ? " · 漏做保留" : "");
   if (!t.date) return "未定日期";
-  const start = plusDays(t.date, -t.lead);
-  const prefix = t.lead && today >= start && today < t.date ? (today === start ? "今天开工" : "已到开工日") + " · " : "";
-  return prefix + (t.date === today ? "今天" : dateLabel(t.date,today)) + (t.time ? " " + t.time : " 全天") + "截止";
+  return (t.date === today ? "今天" : dateLabel(t.date,today)) + (t.time ? " " + t.time : " 全天") + "截止";
 }
 export function learnedCategory(text: string, state: TodoData) {
   if (!state.settings.learnDefaults) return null;

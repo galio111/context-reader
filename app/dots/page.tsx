@@ -16,7 +16,7 @@ type Params = Partial<Record<"days"|"invalid"|"day"|"archive"|"section"|"offset"
 const detailStyle={whiteSpace:"pre-wrap",overflowWrap:"anywhere",fontSize:14} as const;
 const guides:Record<Group,string>={
   ...reportNames,
-  tasks:"status 表示本次读取时的状态。每日任务按上海今天判断，oldestPendingOccurrence 是仍待完成的最早一期。leadDays 表示提前开工天数。",
+  tasks:"status 表示本次读取时的状态。每日任务按上海今天判断，oldestPendingOccurrence 是仍待完成的最早一期。planDay 是手动安排的日期，habit.optional 为真时为选做。",
   completions:"occurrenceDay 是原任务所属日期，completedAt 是实际操作时刻，creditedDay 是计入完成的日期。旧导入没有真实完成时间时为 null。ruleSource 说明截止时间和优先级的出处。",
   events:"日历事件只表示安排。空时间表示全天，周日为 0。日程没有完成率。",
   reviews:"每行是一次有效作答。重复复习同一卡片会有多行，已撤销作答排除。answerMeaning 是实际回答，ratingMeaning 是 FSRS 调度等级。activeMs 单位毫秒。before 和 after 是当次作答前后的记忆状态，due 为当时预计的下次复习时间。",

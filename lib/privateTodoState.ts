@@ -2,6 +2,7 @@ export type Idea = {id:string;title:string;created:string;notes?:string;source?:
 export type Project = Idea & {start?:string;end?:string;status:"active"|"paused"|"archived";progressDay?:string};
 export type Signal = "study"|"journal"|"experiment"|"research";
 export type HabitRule = {
+  optional?:boolean; manual?:boolean;
   mode:"daily"|"weekdays"|"weekly"|"monthly"|"interval"|"condition";
   n?:number; weekdays?:number[]; triggered?:string[]; choices?:string[];
   paused?:string; leave?:{from:string;to:string}[];
@@ -47,7 +48,7 @@ export type TodoCompletion = {
   title: string;
   category: string;
   finished: number;
-  auto?:Signal; choice?:string;
+  activity?:boolean; auto?:Signal; choice?:string;
   creditedDay?: string;
   importedWithoutCompletionDate?: true;
   ruleAtCompletion?: Pick<TodoTask, "priority" | "priorityLevel" | "date" | "time">;
@@ -55,7 +56,7 @@ export type TodoCompletion = {
 
 export type PrivateTodoState = {
   version: 1;
-  ideas?:Idea[]; projects?:Project[]; updatedAt?:number;
+  wishes?:Idea[]; ideas?:Idea[]; projects?:Project[]; updatedAt?:number;
   categories: string[];
   tasks: TodoTask[];
   events?: CalendarEvent[];
@@ -99,7 +100,7 @@ const signal = (v:unknown)=>v===undefined || (typeof v==="string" && ["study","j
 const stamp = (v:unknown)=>integer(v,0,8640000000000000);
 function habit(v:unknown){
   if(!object(v)||typeof v.mode!=="string"||!["daily","weekdays","weekly","monthly","interval","condition"].includes(v.mode))return false;
-  return (v.n===undefined||integer(v.n,1,v.mode==="weekly"?7:v.mode==="monthly"?31:3650))
+  return [v.optional,v.manual].every(x=>x===undefined||typeof x==="boolean") && (v.n===undefined||integer(v.n,1,v.mode==="weekly"?7:v.mode==="monthly"?31:3650))
     && (v.threshold===undefined || integer(v.threshold,1,100000))
     && (v.weekdays===undefined||Array.isArray(v.weekdays)&&v.weekdays.every(d=>integer(d,0,6)))
     && (v.mode!=="weekdays"||Array.isArray(v.weekdays)&&v.weekdays.length>0)
@@ -159,7 +160,7 @@ function completion(value: unknown): value is TodoCompletion {
   const rule = value.ruleAtCompletion;
   if (rule !== undefined && (!object(rule) || !["", "low", "normal", "high"].includes(String(rule.priority)) ||
     (rule.priorityLevel !== undefined && rule.priorityLevel !== 2) || !(rule.date === "" || date(rule.date)) || !(rule.time === "" || time(rule.time)))) return false;
-  return signal(value.auto)&&optional(value.choice)&&typeof value.daily === "boolean"
+  return (value.activity===undefined||value.activity===true&&!value.daily)&&signal(value.auto)&&optional(value.choice)&&typeof value.daily === "boolean"
     && value.key === value.taskId + "@" + (value.daily ? value.occ : "once")
     && text(value.title, 4096) && text(value.category, 64, true)
     && (value.creditedDay===undefined || date(value.creditedDay))
@@ -173,7 +174,7 @@ export function isPrivateTodoState(value: unknown): value is PrivateTodoState {
     || !Array.isArray(value.tasks) || !value.tasks.every(task) || !unique(value.tasks.map(t => t.id))
     || (value.events !== undefined && (!Array.isArray(value.events) || !value.events.every(isCalendarEvent) || !unique(value.events.map(event=>event.id))))
     || !Array.isArray(value.history) || !value.history.every(completion) || !unique(value.history.map(h => h.key))) return false;
-  if (!collection(value.ideas)||!collection(value.projects,true)||(value.updatedAt!==undefined&&!stamp(value.updatedAt)))return false;
+  if (!collection(value.wishes)||!collection(value.ideas)||!collection(value.projects,true)||(value.updatedAt!==undefined&&!stamp(value.updatedAt)))return false;
   const tasks=new Map(value.tasks.map(t=>[t.id,t]));
   const checked=new Set<string>();
   for(const task of value.tasks){

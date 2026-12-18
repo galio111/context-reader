@@ -1,3 +1,5 @@
+import {after} from "next/server";
+import {checkWrittenHabits} from "@/lib/todoJournalCheck";
 import { privateTodoAccess,todoResponse,todoAccessFailure } from "@/lib/privateTodoAccess";
 import { requestExternalOrigin } from "@/lib/requestSecurity";
 import { readJsonBody } from "@/lib/limitedBody";
@@ -44,5 +46,9 @@ export async function PUT(req:Request) {
   const revision=await accountFetch<number|null>(experiment?"rpc/save_personal_experiment":"rpc/save_personal_journal",{method:"POST",body:JSON.stringify({
     p_owner:a.id,...(experiment?{}:{p_day:data.day}),p_revision:data.revision,p_edits:data.edits,p_note:data.note,
   })});
+  if(revision)after(async()=>{
+    try{await checkWrittenHabits(a.id,experiment?"experiment":"journal")}
+    catch{console.warn("Todo check-in deferred to next sync")}
+  });
   return revision ? todoResponse({revision}) : todoResponse({error:"这一天已有新版本。请先导出当前草稿，再重新打开核对。"},409);
 }

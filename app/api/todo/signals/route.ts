@@ -3,11 +3,11 @@ import {readPrivateTodo} from "@/lib/privateTodoStore";
 import {protectApiRequest} from "@/lib/requestSecurity";
 import {journalDay,experimentLog} from "@/lib/personalJournalServer";
 import {dayText} from "@/lib/personalJournal";
-import {recentSleep} from "@/lib/personalContext";
+import {journalWritten} from "@/lib/todoJournalCheck";
 import {dotDayStats} from "@/lib/dotArchive";
 import {accountFetch} from "@/lib/accountStore";
 import {isoDay,plusDays} from "@/components/todo/planner-model";
-import {experimentOnDay,type Signals} from "@/components/todo/planning";
+import {experimentOnDay,habitSource,type Signals} from "@/components/todo/planning";
 
 export const dynamic="force-dynamic";
 export async function GET(request:Request){
@@ -19,11 +19,11 @@ export async function GET(request:Request){
   const snapshot=await readPrivateTodo(owner).catch(()=>null);
   if(!snapshot)return todoAccessFailure("unavailable");
   const s=snapshot.state;
-  const enabled=new Set(s.tasks.filter(t=>t.daily&&!t.habit?.paused).map(t=>t.habit?.signal));
+  const enabled=new Set(s.tasks.filter(t=>t.daily&&!t.habit?.paused).map(habitSource));
   const data:Signals={day};
   await Promise.allSettled([
     enabled.has("study")&&dotDayStats(owner,day).then(r=>{data.study=r.validReviewAttempts}),
-    enabled.has("journal")&&journalDay(owner,day).then(r=>{data.journal=dayText(r).trim()?1:null}),
+    enabled.has("journal")&&journalDay(owner,day).then(r=>{data.journal=journalWritten(r)?1:null}),
     enabled.has("experiment")&&experimentLog(owner).then(r=>{data.experiment=experimentOnDay(dayText(r),day)?1:null}),
     enabled.has("research")&&(async()=>{
       const papers=new Set<string>();
@@ -37,9 +37,6 @@ export async function GET(request:Request){
       }
       data.research=papers.size;data.entries=count;
     })(),
-    s.settings.sleepHint&&recentSleep(owner,1,next,day).then(rows=>{
-      const n=rows[0]?.asleep_minutes;data.light=n==null?null:n<360;
-    }),
   ]);
   return todoResponse(data);
 }
