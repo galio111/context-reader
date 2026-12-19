@@ -73,6 +73,7 @@ export function habitSource(t:Task):Signal|undefined {
   if(!t.daily||t.dailyUntil||t.habit?.manual||t.habit?.choices?.length)return;
   if(t.habit?.signal)return t.habit.signal;
   const title=t.title.trim();
+  if(/^(?:单词|背单词|复习单词|单词复习)$/.test(title))return "reviewGoal";
   if(/^(?:写|记)?日记$/.test(title))return "journal";
   if(/^(?:写|记)?实验日志$/.test(title))return "experiment";
 }

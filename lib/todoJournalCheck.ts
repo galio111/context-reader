@@ -14,6 +14,16 @@ export function journalWritten(doc:JournalDay){
   return written || doc.blocks.some(b=>(b.kind==="image"||b.kind==="video")&&b.file);
 }
 
+type ReviewDay={review_checkin:boolean;workload:{rewardTarget:number}|null};
+export function reviewGoalMet(plan?:ReviewDay){
+  // A zero-workload day can earn a streak just by opening the study page.
+  return plan?.review_checkin===true&&(plan.workload?.rewardTarget??0)>0;
+}
+export async function reviewGoal(owner:string,day:string){
+  const [plan]=await accountFetch<ReviewDay[]>("study_days?user_id=eq."+encodeURIComponent(owner)+"&day=eq."+day+"&select=review_checkin,workload&limit=1");
+  return reviewGoalMet(plan)?1:0;
+}
+
 // Also runs from the existing timer so Word sync works with the planner closed.
 export async function checkWrittenHabits(owner?:string,only?:"journal"|"experiment"){
   if(!owner){
@@ -30,6 +40,7 @@ export async function checkWrittenHabits(owner?:string,only?:"journal"|"experime
     const data:Signals={day};
     if(only!=="experiment"&&needed.has("journal")&&journalWritten(await journalDay(owner,day)))data.journal=1;
     if(only!=="journal"&&needed.has("experiment")&&experimentOnDay(dayText(await experimentLog(owner)),day))data.experiment=1;
+    if(!only&&needed.has("reviewGoal"))data.reviewGoal=await reviewGoal(owner,day).catch(()=>null);
     const now=Date.now(),next=applySignals(s,data,now);
     if(next===s||await updatePrivateTodo(owner,snap.revision,track(s,next,now)))return;
   }

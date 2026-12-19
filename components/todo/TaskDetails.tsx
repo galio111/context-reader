@@ -2,7 +2,7 @@
 import type {Task} from "./planner-model";
 import {habitSource} from "./planning";
 import type {HabitRule} from "@/lib/privateTodoState";
-export const signals={study:"单词复习次数",journal:"当日日记",experiment:"当日实验记录",research:"有科研记录的论文数"};
+export const signals={reviewGoal:"每日单词复习目标",study:"单词复习次数",journal:"当日日记",experiment:"当日实验记录",research:"有科研记录的论文数"};
 const modes={daily:"每天",weekdays:"指定星期",weekly:"每周几次",monthly:"每月几次",interval:"每隔几天",condition:"手动触发"};
 export function Materials({text}:{text?:string}){
   return text?<p className="td-material">{text.split(/(https?:\/\/[^\s，。]+)/g).map((s,i)=>i%2?<a key={i} target="_blank" rel="noreferrer" href={s}>{s}</a>:s)}</p>:null;

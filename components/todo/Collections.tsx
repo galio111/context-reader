@@ -88,7 +88,7 @@ export function Habits({state:s,today,run,row,data,complete,restore}:Tools&{data
     }}>删除</button>
     <details className="td-collection"><summary>{t.title}<small>{source&&!receipt?"自动打卡":receipt?(receipt.auto?"自动":"手动")+"完成":habitName(t)}</small></summary>
     {row({task:t,occ:occ||today},"习惯")}
-    {source&&<p className="td-caption">{signals[source]} · {data?.[source]??"未知"}{source==="research"&&data?.entries!=null?" · "+data.entries+" 条科研记录":""}</p>}
+    {source&&<p className="td-caption">{signals[source]} · {source==="reviewGoal"&&data?.reviewGoal!=null?(data.reviewGoal?"已达标":"未达标"):data?.[source]??"未知"}{source==="research"&&data?.entries!=null?" · "+data.entries+" 条科研记录":""}</p>}
     <p>连续 {stats.streak} 天　7 天 {percent(stats.week)}　30 天 {percent(stats.month)}</p>
     <div className="td-heat">{stats.cells.map(c=><button key={c.day} data-hit={c.hit} data-due={c.due} aria-label={c.day+(c.hit?"撤销打卡":"补打卡")} title={c.day} disabled={!c.hit&&!c.due} onClick={()=>c.hit?restore(occurrenceKey(t,c.day)):complete({task:t,occ:c.day},c.day)}>{+c.day.slice(-2)}</button>)}</div>
     <div className="td-actions">

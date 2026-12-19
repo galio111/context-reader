@@ -1,3 +1,4 @@
+import {reviewGoalMet} from "../lib/todoJournalCheck";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {dailyPlan,weekDay} from "../components/todo/daily-plan";
@@ -187,4 +188,18 @@ test("a short daily series uses inclusive dates, one slot per day and no permane
   assert.equal(weekDay(s,plusDays(day,1),plan(0).done).rows.length,1);
   assert.equal(todoReport(s,"upcoming_tasks",now,7).length,2);
   assert.equal(todoReport(s,"habit_summary",now).length,0);
+});
+test("daily vocabulary goal ignores attempts and empty days, respects undo and manual mode",()=>{
+  assert.equal(reviewGoalMet(),false);
+  assert.equal(reviewGoalMet({review_checkin:true,workload:{rewardTarget:0}}),false);
+  assert.equal(reviewGoalMet({review_checkin:false,workload:{rewardTarget:50}}),false);
+  assert.equal(reviewGoalMet({review_checkin:true,workload:{rewardTarget:50}}),true);
+  const s=state([task({title:"单词"}),task({id:"other",title:"背单词",habit:{mode:"daily",manual:true}})]);
+  assert.equal(applySignals(s,{day,study:100,reviewGoal:0},now),s);
+  const signals={day,reviewGoal:1},next=applySignals(s,signals,now);
+  assert.deepEqual(next.history.map(h=>h.auto),["reviewGoal"]);
+  assert.ok(isPrivateTodoState(next));
+  assert.equal(applySignals(next,signals,now),next);
+  const undone=undoRecord(next,"t@"+day);
+  assert.equal(applySignals(undone,signals,now),undone);
 });

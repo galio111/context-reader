@@ -3,7 +3,7 @@ import {readPrivateTodo} from "@/lib/privateTodoStore";
 import {protectApiRequest} from "@/lib/requestSecurity";
 import {journalDay,experimentLog} from "@/lib/personalJournalServer";
 import {dayText} from "@/lib/personalJournal";
-import {journalWritten} from "@/lib/todoJournalCheck";
+import {journalWritten,reviewGoal} from "@/lib/todoJournalCheck";
 import {dotDayStats} from "@/lib/dotArchive";
 import {accountFetch} from "@/lib/accountStore";
 import {isoDay,plusDays} from "@/components/todo/planner-model";
@@ -22,6 +22,7 @@ export async function GET(request:Request){
   const enabled=new Set(s.tasks.filter(t=>t.daily&&!t.habit?.paused).map(habitSource));
   const data:Signals={day};
   await Promise.allSettled([
+    enabled.has("reviewGoal")&&reviewGoal(owner,day).then(value=>{data.reviewGoal=value}),
     enabled.has("study")&&dotDayStats(owner,day).then(r=>{data.study=r.validReviewAttempts}),
     enabled.has("journal")&&journalDay(owner,day).then(r=>{data.journal=journalWritten(r)?1:null}),
     enabled.has("experiment")&&experimentLog(owner).then(r=>{data.experiment=experimentOnDay(dayText(r),day)?1:null}),

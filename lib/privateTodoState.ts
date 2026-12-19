@@ -1,6 +1,6 @@
 export type Idea = {id:string;title:string;created:string;notes?:string;source?:string};
 export type Project = Idea & {start?:string;end?:string;status:"active"|"paused"|"archived";progressDay?:string};
-export type Signal = "study"|"journal"|"experiment"|"research";
+export type Signal = "reviewGoal"|"study"|"journal"|"experiment"|"research";
 export type HabitRule = {
   optional?:boolean; manual?:boolean;
   mode:"daily"|"weekdays"|"weekly"|"monthly"|"interval"|"condition";
@@ -98,7 +98,7 @@ const date = (value: unknown): value is string => {
 };
 
 const optional = (v:unknown,max=4096) => v===undefined || text(v,max,true);
-const signal = (v:unknown)=>v===undefined || (typeof v==="string" && ["study","journal","research","experiment"].includes(v));
+const signal = (v:unknown)=>v===undefined || (typeof v==="string" && ["reviewGoal","study","journal","research","experiment"].includes(v));
 const stamp = (v:unknown)=>integer(v,0,8640000000000000);
 function habit(v:unknown){
   if(!object(v)||typeof v.mode!=="string"||!["daily","weekdays","weekly","monthly","interval","condition"].includes(v.mode))return false;
