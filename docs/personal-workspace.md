@@ -55,7 +55,7 @@ Windows 后台任务 ContextReader-PrivateJournal 每五分钟核对一次。在
 
 初次配置先应用 ops/mainland/personal-journal.sql，再应用 ops/mainland/personal-journal-word-sync.sql，安装实验日志表后应用 ops/mainland/journal-picture.sql。把 ops/mainland/receive-journal.py 安装为 root 所有的 /usr/local/bin/context-reader-journal-receive，同目录安装只读的 journal-word-template.docx 和 journal-word-template.LICENSE。网页先写的每日 Word 使用带内置标题样式、页面尺寸和图片关系的空白模板，供 ClawBot 继续追加。配对的 Windows 公钥沿用 restrict 和这个固定命令，可上传每日快照、读取待回写的日记并确认送达。Windows 需要 Python 3.9 或以上和 OpenSSH。首次安装运行 scripts/install-journal-sync.ps1 -DiaryRoot 本机日记根目录。升级已安装的任务时，在 Windows 执行 scripts/install-journal-sync.ps1 即可沿用原目录、密钥和五分钟计划，并立即触发一轮同步。旧任务升级前仍然只上传。
 
-同步状态保存在 LOCALAPPDATA 下的 ContextReaderJournal。若 Word 和网页在同一轮同步前各自改了同一天，任务会保留本机原件，并在旁边写出带「网站修订」和摘要的 .docx 供核对。需要合并时先另存本地原件，把网站修订副本复制为当天文件，待下一轮确认后再在当天 Word 中合入所需本地内容。Word 正在编辑或文件锁定时，任务等待下一轮。
+同步状态保存在 LOCALAPPDATA 下的 ContextReaderJournal。普通日记和实验日志都支持合并可核实的并行追加。网页续写期间若 ClawBot 在原 Word 末尾添加文字、照片或日记视频，客户端会重新拉取最新修订，按上次确认的文件摘要还原共同版本并核对已有内容。服务端在写入前再次核对修订号和共同版本。合并后的 Word 安装成功才会确认送达。旧回执和网络中断可在下一轮重试。升级时先更新 ops/mainland/personal-journal-word-sync.sql 中的 sync_personal_journal_word，再更新配对设备的普通日记脚本。若两端改动无法确认为追加，任务会保留本机原件，并在旁边写出带「网站修订」和摘要的 .docx 供核对。需要合并时先另存本地原件，把网站修订副本复制为当天文件，待下一轮确认后再在当天 Word 中合入所需本地内容。Word 正在编辑或文件锁定时，任务等待下一轮。
 
 ## 华为手表与健康数据
 
