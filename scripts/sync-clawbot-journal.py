@@ -223,15 +223,18 @@ def experiment_lock(path):
         lock.rmdir()
 
 
-def experiment_append_proposal(path, raw, change):
+def append_proposal(path, raw, change, root=None):
     """Rebase only append-only changes with a byte-verified common Word document."""
     if not change or not change["base"] or not change["note"]:
         return None
-    local = snapshot(path, path.parent, raw, experiment=True)
+    experiment = root is None
+    def read(data):
+        return snapshot(path, path.parent if experiment else root, data, experiment=experiment)
+    local = read(raw)
     blocks = local["blocks"]
     tail_key = None
     if change["base"] == change["original"] and not change["edits"]:
-        common = snapshot(path, path.parent, base64.b64decode(change["source"]), experiment=True)["blocks"]
+        common = read(base64.b64decode(change["source"]))["blocks"]
     else:
         # The previous writer put the complete web continuation in one Word paragraph.
         # Rebuild the receipt before incorporating either side's subsequent additions.
@@ -242,7 +245,7 @@ def experiment_append_proposal(path, raw, change):
         for prefix in dict.fromkeys((previous, "")):
             base = render_word(dict(change, note=prefix))
             if digest(base) == change["base"]:
-                common = snapshot(path, path.parent, base, experiment=True)["blocks"]
+                common = read(base)["blocks"]
                 if prefix:
                     tail_key = common[-1]["id"]
                 break
@@ -292,13 +295,15 @@ def sync(root, state_path, exchange, experiment=None):
                 return
             receipt = stage_change(change)
 
-        if experiment and stage.exists() and path.exists():
+        if stage.exists() and path.exists():
             raw = path.read_bytes()
             local_hash = digest(raw)
             if local_hash not in (receipt["base"], receipt["digest"]):
                 latest = exchange({"op": "pull", "day": day})
+                if latest and latest["day"] != day:
+                    raise ValueError("wrong delivery date")
                 if latest and latest["base"] != local_hash:
-                    proposal = experiment_append_proposal(path, raw, latest)
+                    proposal = append_proposal(path, raw, latest, None if experiment else root)
                     if proposal and exchange(proposal) == "rebased":
                         latest = exchange({"op": "pull", "day": day})
                 # Also recovers a successful rebase whose network reply was lost.

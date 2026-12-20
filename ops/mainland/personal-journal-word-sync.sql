@@ -76,6 +76,25 @@ begin
      end if;
      if expected=msg->>'original' then return '"ok"'; end if;
    end if;
+   if msg->>'op'='push' and msg ? 'appendRevision' then
+     -- The paired client reconstructed the acknowledged Word and verified its
+     -- blocks are an unchanged prefix. Recheck the web side under the row lock.
+     if not d.word_pending or d.revision is distinct from (msg->>'appendRevision')::integer
+        or expected is null or expected is distinct from (msg->>'base') or d.note=''
+        or expected=msg->>'original' then return '"conflict"'; end if;
+     if msg->>'tailKey' is not null and not exists (
+       select from jsonb_array_elements(msg->'blocks') b where b->>'id'=msg->>'tailKey' and b->>'kind'='text'
+       and length(b->>'text')>0 and starts_with(d.note,b->>'text')
+     ) then return '"conflict"'; end if;
+     perform public.ingest_personal_journal(msg);
+     -- The original contains the old continuation. Replace it in place, preserving
+     -- subsequent media, and keep delivery pending until the merged Word is installed.
+     update public.personal_journal_days set word_digest=msg->>'original',web_original=false,
+       edits=case when msg->>'tailKey' is null then '{}'::jsonb else jsonb_build_object(msg->>'tailKey',d.note) end,
+       note=case when msg->>'tailKey' is null then d.note else '' end,
+       revision=d.revision+1 where owner_id=owner and day=target;
+     return '"rebased"';
+   end if;
    if d.word_pending then return '"pending"'; end if;
    if expected is not distinct from (msg->>'original') then return '"ok"'; end if;
    perform public.ingest_personal_journal(msg);
