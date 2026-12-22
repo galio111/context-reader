@@ -1,3 +1,4 @@
+import { parseAdditionalDictionaryExamples } from "./dictionaryExamples";
 import type { DictionaryResult } from "@/types/dictionary";
 import { normalizeDictionarySpelling } from "@/lib/dictionarySpelling";
 import { pronunciationTargetMatches } from "@/lib/pronunciation";
@@ -15,7 +16,7 @@ type DictionaryStreamEvent =
     inputStatus?: "valid" | "inflection" | "ambiguous" | "misspelled";
     suggestedQuery?: string;
   }
-  | { type: "sense"; headword?: string; headwordNote?: string; partOfSpeech?: string; meaning?: string; phonetic?: string; register?: string; usageNote?: string; exampleEnglish?: string; exampleChinese?: string }
+  | { type: "sense"; headword?: string; headwordNote?: string; partOfSpeech?: string; meaning?: string; phonetic?: string; register?: string; usageNote?: string; exampleEnglish?: string; exampleChinese?: string; additionalExamples?: unknown }
   | { type: "verbForms"; pastTense?: string; pastParticiple?: string; presentParticiple?: string }
   | { type: "usage"; value?: string }
   | { type: "collocation"; phrase?: string; meaning?: string; exampleEnglish?: string; value?: string }
@@ -105,6 +106,7 @@ export function parseDictionaryStream(text: string, fallbackQuery: string): Pars
           usageNote: clean(event.usageNote),
           exampleEnglish: clean(event.exampleEnglish),
           exampleChinese: clean(event.exampleChinese),
+          additionalExamples: parseAdditionalDictionaryExamples(event.additionalExamples, clean(event.exampleEnglish)),
         });
         if (result.direction === "cn_to_en" && result.senses.length === 1) {
           result.lemma = meaning;

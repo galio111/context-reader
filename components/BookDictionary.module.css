@@ -931,7 +931,7 @@
 .senses .senseTitle { flex-wrap: wrap; align-items: baseline; }
 .senses .senseTitle p { margin: 0; font-weight: 600; }
 .senses .bridge { font-size: 14px; line-height: 1.55; margin: 4px 0 0; overflow-wrap: anywhere; }
-.senses summary, .moreUsage > summary { cursor: pointer; padding: 7px 0; font-size: 13px; color: inherit; }
-.senses li:has(details) { padding-bottom: 12px; }
+.additionalExamples > summary { cursor: pointer; padding: 7px 0; font-size: 13px; color: inherit; }
+.additionalExamples blockquote + blockquote { margin-top: 6px; }
 .moreUsage { border-top: 1px solid #8596a444; padding-top: 6px; }
-.moreUsage > summary { font-size: 15px; font-weight: 600; }
+.moreUsage > h4 { margin: 9px 0 6px; font-size: 15px; font-weight: 600; }

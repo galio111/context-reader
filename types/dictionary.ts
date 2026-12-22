@@ -1,4 +1,9 @@
-export interface DictionarySense {
+export interface DictionaryExample {
+  exampleEnglish: string;
+  exampleChinese: string;
+}
+
+export interface DictionarySense extends DictionaryExample {
   headword?: string;
   headwordNote?: string;
   partOfSpeech: string;
@@ -6,8 +11,7 @@ export interface DictionarySense {
   phonetic: string;
   register: string;
   usageNote: string;
-  exampleEnglish: string;
-  exampleChinese: string;
+  additionalExamples?: DictionaryExample[];
 }
 
 export interface DictionaryCollocation {

@@ -34,7 +34,7 @@ import {
   STANDALONE_DICTIONARY_HISTORY_KEY,
   type StandaloneDictionaryHistoryItem,
 } from "@/lib/standaloneDictionaryHistory";
-import type { DictionaryResult } from "@/types/dictionary";
+import type { DictionaryExample, DictionaryResult, DictionarySense } from "@/types/dictionary";
 import { normalizeStandaloneDictionaryCacheItem } from "@/lib/dictionaryResultSnapshot";
 import styles from "./BookDictionary.module.css";
 import { groupDictionaryPronunciations, dictionaryPronunciationRows, phoneticComparisonKey } from "@/lib/dictionaryPronunciation";
@@ -175,6 +175,25 @@ function RelatedLookupButton({ query, label, disabled, onLookup }: {
   );
 }
 
+function DictionaryExampleQuote({ exampleEnglish, exampleChinese }: DictionaryExample) {
+  return <blockquote>
+    <span lang="en">{exampleEnglish}</span>
+    {exampleChinese && <em>{exampleChinese}</em>}
+  </blockquote>;
+}
+
+function DictionarySenseExamples({ exampleEnglish, exampleChinese, additionalExamples }: DictionarySense) {
+  return <>
+    {exampleEnglish && <DictionaryExampleQuote exampleEnglish={exampleEnglish} exampleChinese={exampleChinese} />}
+    {!!additionalExamples?.length && (
+      <details className={styles.additionalExamples}>
+        <summary>更多例句（{additionalExamples.length}）</summary>
+        {additionalExamples.map(example => <DictionaryExampleQuote key={example.exampleEnglish} {...example} />)}
+      </details>
+    )}
+  </>;
+}
+
 export function DictionaryResultContent({
   result,
   streaming,
@@ -234,12 +253,7 @@ export function DictionaryResultContent({
                   </div>
                 </div>
                 {sense.usageNote && <p className={styles.translationUsage}>{sense.usageNote}</p>}
-                {sense.exampleEnglish && (
-                  <blockquote>
-                    <span>{sense.exampleEnglish}</span>
-                    {sense.exampleChinese && <em>{sense.exampleChinese}</em>}
-                  </blockquote>
-                )}
+                <DictionarySenseExamples {...sense} />
               </li>
             ))}
                 </ol>
@@ -307,20 +321,15 @@ export function DictionaryResultContent({
                 {sense.register && sense.register !== "常用" && <small>{sense.register}</small>}
               </div>
               {sense.usageNote && <p className={styles.bridge}>{sense.usageNote}</p>}
-              {sense.exampleEnglish && (
-                <details open={index === 0}>
-                  <summary>例句</summary>
-                  <blockquote><span lang="en">{sense.exampleEnglish}</span><em>{sense.exampleChinese}</em></blockquote>
-                </details>
-              )}
+              <DictionarySenseExamples {...sense} />
             </li>
           ))}
         </ol>
       )}
 
       {(result.verbForms || result.collocations.length || result.synonyms.length || result.wordFamily.length || result.commonMistakes.length || result.memoryTip) ? (
-        <details key={result.query} className={styles.moreUsage}>
-          <summary>更多用法与辨析</summary>
+        <section className={styles.moreUsage}>
+          <h4>更多用法与辨析</h4>
           {result.verbForms && (
             <section className={styles.verbForms}>
               <h4>动词变形</h4>
@@ -361,7 +370,7 @@ export function DictionaryResultContent({
               {result.memoryTip && <div><h4>记忆提示</h4><p>{result.memoryTip}</p></div>}
             </footer>
           )}
-        </details>
+        </section>
       ) : null}
 
       {streaming && <div className={styles.streamTail} role="status"><i aria-hidden="true" />正在继续生成词条</div>}
