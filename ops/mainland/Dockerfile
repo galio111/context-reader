@@ -30,6 +30,8 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/ops/mainland/start-mainland-app.mjs ./start-mainland-app.mjs
 RUN mkdir -p /app/.next/cache/images && chown -R nextjs:nodejs /app/.next/cache
+COPY --from=builder /app/scripts/regenerate-study-dictionary.mjs /app/dictionary-worker.mjs
+RUN mkdir -p /app/dictionary-jobs && chown nextjs:nodejs /app/dictionary-jobs && chmod 700 /app/dictionary-jobs
 USER nextjs
 EXPOSE 3000
 CMD ["node", "start-mainland-app.mjs"]

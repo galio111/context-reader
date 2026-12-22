@@ -1,4 +1,5 @@
 // Execute inside the mainland application container through study-dictionary-batch.py.
+import { existsSync, writeFileSync, readFileSync, renameSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 
@@ -8,6 +9,8 @@ const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 assert.equal(internal, 'http://supabase-api:8000');
 assert.ok(serviceKey);
 const [, , mode, expectedRelease, expectedCount, expectedSelection, checkpoint] = process.argv;
+const web = process.env.DICTIONARY_JOB_OWNER;
+const paused = () => web && existsSync('pause');
 const stamp = new Date().toISOString();
 const normalize = query => query.trim().replace(/\s+/g, ' ').normalize('NFKC').toLocaleLowerCase('en');
 const say = (event, extra = {}) => console.log(JSON.stringify({ event, ...extra }));
@@ -49,6 +52,7 @@ async function main() {
   const owners = await database('/rest/v1/personal_todo_workspace?singleton=eq.true&select=owner_id');
   assert.equal(owners.length, 1);
   const owner = owners[0].owner_id;
+  if (web) assert.equal(owner, web);
   assert.match(owner, /^[0-9a-f-]{36}$/);
   const app = await (await fetch(origin + '/api/connectivity', { signal: AbortSignal.timeout(15000) })).json();
   assert.equal(app.backendMode, 'mainland_internal');
@@ -70,6 +74,16 @@ async function main() {
     target.original.push(row);
     targets.set(key, target);
   }
+  if (web && mode === 'run' && existsSync('before.json')) {
+    const prior = JSON.parse(readFileSync('before.json', 'utf8'));
+    assert.equal(prior.owner, owner);
+    const ids = new Set(prior.vocabulary.map(row => row.object_key));
+    for (const [key, target] of targets) {
+      target.original = target.original.filter(row => ids.has(row.object_key));
+      target.cardIds = target.original.map(row => row.object_key);
+      if (!target.cardIds.length) targets.delete(key);
+    }
+  }
   const selection = createHash('sha256').update(JSON.stringify(
     [...targets].map(([query, { cardIds }]) => [query, cardIds])
   )).digest('hex');
@@ -78,17 +92,25 @@ async function main() {
       cards: [...targets.values()].reduce((total, item) => total + item.cardIds.length, 0) });
     return;
   }
+  if (web && (targets.size !== Number(expectedCount) || selection !== expectedSelection)) {
+    say('changed');
+    throw Error('vocabulary changed');
+  }
   assert.ok(Number(expectedCount) > 0 && targets.size === Number(expectedCount), 'target count changed since review');
   assert.equal(selection, expectedSelection, 'vocabulary selection changed since review');
-  if (mode === 'backup') {
+  if (mode === 'backup' || (web && mode === 'run' && !existsSync('before.json'))) {
     const cache = await pageRows(owner, 'preferences', {
       select: 'object_key,payload,server_version', object_key: 'like.standalone-dictionary-cache:*',
     });
     const keys = new Set([...targets.keys()].map(query => 'standalone-dictionary-cache:' + encodeURIComponent(query)));
     const backup = JSON.stringify({ capturedAt: stamp, owner, vocabulary: [...targets.values()].flatMap(t => t.original),
       dictionaryCache: cache.filter(row => keys.has(row.object_key)) });
-    await new Promise(resolve => process.stdout.write(backup + '\n', resolve));
-    return;
+    if (!web) {
+      await new Promise(resolve => process.stdout.write(backup + '\n', resolve));
+      return;
+    }
+    writeFileSync('before.tmp', backup, { mode: 0o600, flush: true });
+    renameSync('before.tmp', 'before.json');
   }
   assert.equal(mode, 'run');
   assert.ok(Number.isFinite(Date.parse(checkpoint)), 'missing backup checkpoint');
@@ -127,7 +149,10 @@ async function main() {
     signal: AbortSignal.timeout(20000) })).json();
   assert.equal(session.account?.profile?.userId, owner);
   const balance = session.account.usage?.find(item => item.metricKey === 'lookup_generation');
-  if (balance && Number.isFinite(balance.remaining)) assert.ok(balance.remaining >= pending.length, 'daily usage too low');
+  if (balance && Number.isFinite(balance.remaining) && balance.remaining < pending.length) {
+    say('quota');
+    throw Error('daily usage too low');
+  }
   say('started', { total: targets.size, resumed, plan: session.account.plan?.id, concurrency: 4, startedAt: stamp });
 
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -184,20 +209,20 @@ async function main() {
     totals[status.status] = (totals[status.status] || 0) + 1;
     count++;
     if (status.status !== 'updated') say('entry-needs-review', { index, ...status });
-    if (count <= 3 || count % 25 === 0) say('progress', { completed: count, total: entries.length, counts: totals });
+    if (web || count <= 3 || count % 25 === 0) say('progress', { completed: count, total: entries.length, counts: totals });
     if (['http-401', 'http-403', 'http-429'].includes(status.status)) fatal = true;
     return status.status;
   }
 
-  const pilotSize = Math.min(3, pending.length);
+  const pilotSize = web ? 0 : Math.min(3, pending.length);
   for (let i = 0; i < pilotSize; i++) assert.equal(await handle(pending[i]), 'updated', 'pilot update failed');
   let cursor = pilotSize;
   async function worker() {
-    while (!fatal && cursor < pending.length) {
+    while (!fatal && !paused() && cursor < pending.length) {
       const index = cursor++;
       await handle(pending[index]);
       await sleep(200);
-      if (count >= 25 && (totals.updated || 0) / count < 0.9) fatal = true;
+      if (count - resumed >= 25 && (totals.updated || 0) / count < 0.9) fatal = true;
     }
   }
   await Promise.all(Array.from({ length: 4 }, worker));

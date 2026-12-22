@@ -6,7 +6,8 @@ import "./cet/cet.css";
 import { CetSelect } from "./cet/CetSelect";
 import styles from "./StudyPanel.module.css";
 
-export function StudySettings({value, save, onSaved, order, motion, paused, onPause, onProfile}: {
+export function StudySettings({batch, value, save, onSaved, order, motion, paused, onPause, onProfile}: {
+  batch?: React.ReactNode;
   value:Settings;save:(settings:Partial<Settings>)=>Promise<StudySnapshot>;onSaved:(snapshot:StudySnapshot)=>void;
   order:"ordered"|"random";motion:boolean;
   paused:boolean;onPause:()=>void;onProfile:()=>void;
@@ -42,6 +43,7 @@ export function StudySettings({value, save, onSaved, order, motion, paused, onPa
     </div></div>;
   }
   return <section className={styles.surface}>
+    {batch}
     <h2>复习安排</h2>
     {number("reviewsPerDay","清积压时每日复习",300,"个旧词",30)}
     <div className={styles.settingRow}><label htmlFor="study-extra">今天额外复习</label><div className={styles.fieldUnit}><input id="study-extra" key={String(draft.reviewExtraDay)+":"+String(draft.reviewExtraCount)} type="number" min="0" max="300" defaultValue={draft.reviewExtraDay===shanghaiDay(new Date())?draft.reviewExtraCount??0:0}

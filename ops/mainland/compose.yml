@@ -177,6 +177,7 @@ services:
 
   app:
     volumes:
+      - dictionary-jobs:/app/dictionary-jobs
       - next-image-cache:/app/.next/cache/images
     build:
       context: ../..
@@ -235,6 +236,7 @@ networks:
     driver: bridge
 
 volumes:
+  dictionary-jobs:
   next-image-cache:
   postgres-data:
   supabase-postgres-data:

@@ -182,9 +182,10 @@ function DictionaryExampleQuote({ exampleEnglish, exampleChinese }: DictionaryEx
   </blockquote>;
 }
 
-function DictionarySenseExamples({ exampleEnglish, exampleChinese, additionalExamples }: DictionarySense) {
+function DictionarySenseExamples({ exampleEnglish, exampleChinese, additionalExamples, patterns }: DictionarySense) {
   return <>
     {exampleEnglish && <DictionaryExampleQuote exampleEnglish={exampleEnglish} exampleChinese={exampleChinese} />}
+    {!!patterns?.length && <p className={styles.patterns}><small>常见搭配</small> {patterns.join(" · ")}</p>}
     {!!additionalExamples?.length && (
       <details className={styles.additionalExamples}>
         <summary>更多例句（{additionalExamples.length}）</summary>
@@ -300,16 +301,19 @@ export function DictionaryResultContent({
 
       {result.usageGuide && (
         <section className={styles.usage}>
-          <h4>{result.usageGuide.length > 65 ? "用法辨析" : "核心理解"}</h4>
+          <h4>{result.essence ? "核心感觉" : result.usageGuide.length > 65 ? "用法辨析" : "核心理解"}</h4>
+          {result.essence && <p className={styles.essence}>{result.essence}</p>}
           <p>{result.usageGuide}</p>
         </section>
       )}
 
       {result.senses.length > 0 && (
+        <>
+        <h4 className={styles.meanings}>含义与用法</h4>
         <ol className={styles.senses}>
           {result.senses.map((sense, index) => (
             <li key={`${result.query}-${sense.partOfSpeech}-${sense.meaning}-${index}`}>
-              {(sense.headwordNote || (sense.headword && (result.inputStatus === "ambiguous" || sense.headword !== result.lemma))) && (
+              {(index === 0 || sense.headword !== result.senses[index - 1].headword || sense.headwordNote !== result.senses[index - 1].headwordNote) && (sense.headwordNote || (sense.headword && (result.inputStatus === "ambiguous" || sense.headword !== result.lemma))) && (
                 <div className={styles.senseOrigin}>
                   {sense.headword && <b>{sense.headword}</b>}
                   {sense.headwordNote && <span>{sense.headwordNote}</span>}
@@ -325,30 +329,12 @@ export function DictionaryResultContent({
             </li>
           ))}
         </ol>
+        </>
       )}
 
       {(result.verbForms || result.collocations.length || result.synonyms.length || result.wordFamily.length || result.commonMistakes.length || result.memoryTip) ? (
         <section className={styles.moreUsage}>
           <h4>更多用法与辨析</h4>
-          {result.verbForms && (
-            <section className={styles.verbForms}>
-              <h4>动词变形</h4>
-              <dl>
-                <div><dt>过去式</dt><dd>{result.verbForms.pastTense}</dd></div>
-                <div><dt>过去分词</dt><dd>{result.verbForms.pastParticiple}</dd></div>
-                <div><dt>现在分词</dt><dd>{result.verbForms.presentParticiple}</dd></div>
-              </dl>
-            </section>
-          )}
-
-
-          {result.collocations.length > 0 && (
-            <section className={styles.details}>
-              <h4>常见搭配</h4>
-              <ul>{result.collocations.map((item) => <li key={item.phrase}><strong className={styles.relatedHeading}><span>{item.phrase}</span><RelatedLookupButton query={item.phrase} label="搭配" disabled={streaming} onLookup={onUseSuggestion} /></strong><span>{item.meaning}</span>{item.exampleEnglish && <em>{item.exampleEnglish}</em>}</li>)}</ul>
-            </section>
-          )}
-
           {(result.synonyms.length > 0 || result.wordFamily.length > 0) && (
             <div className={styles.twoColumns}>
               {result.synonyms.length > 0 && <section><h4>近义词差别</h4>{result.synonyms.map((item) => (
@@ -362,6 +348,20 @@ export function DictionaryResultContent({
               ))}</section>}
               {result.wordFamily.length > 0 && <section><h4>词族</h4>{result.wordFamily.map((item) => <p key={`${item.word}-${item.partOfSpeech}`}><strong className={styles.relatedHeading}><span>{item.word}</span><RelatedLookupButton query={item.word} label="词族" disabled={streaming} onLookup={onUseSuggestion} /></strong>{item.partOfSpeech} · {item.meaning}</p>)}</section>}
             </div>
+          )}
+
+          {result.collocations.length > 0 && (
+            <section className={styles.details}>
+              <h4>常见搭配</h4>
+              <ul>{result.collocations.map((item) => <li key={item.phrase}><strong className={styles.relatedHeading}><span>{item.phrase}</span><RelatedLookupButton query={item.phrase} label="搭配" disabled={streaming} onLookup={onUseSuggestion} /></strong><span>{item.meaning}</span>{item.exampleEnglish && <em>{item.exampleEnglish}</em>}</li>)}</ul>
+            </section>
+          )}
+
+          {result.verbForms && (
+            <section className={styles.verbForms}>
+              <h4>动词变形</h4>
+              <p>过去式 {result.verbForms.pastTense} · 过去分词 {result.verbForms.pastParticiple} · 现在分词 {result.verbForms.presentParticiple}</p>
+            </section>
           )}
 
           {(result.commonMistakes.length > 0 || result.memoryTip) && (

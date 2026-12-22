@@ -50,8 +50,8 @@ test("a completed new lookup replays after remount with no model/quota request; 
     const query=JSON.parse(String(init?.body)).query;
     return new Response([
       JSON.stringify({type:"head",query,lemma:query,direction:"en_to_cn",inputStatus:"valid"}),
-      JSON.stringify({type:"usage",value:"原本有的东西，过一段时间还留得住。"}),
-      JSON.stringify({type:"sense",partOfSpeech:"noun",meaning:"完整释义",usageNote:"water retention → 水分留在体内",exampleEnglish:"The full example.",exampleChinese:"完整例句",additionalExamples:[{exampleEnglish:"The full example.",exampleChinese:"重复例句"},{exampleEnglish:"Oats aid water retention in the soil.",exampleChinese:"燕麦有助于土壤保水。"},{exampleEnglish:"The lid improves heat retention.",exampleChinese:"盖子有助于保温。"},{exampleEnglish:"An unneeded fourth example.",exampleChinese:"超出上限"}]}),
+      JSON.stringify({type:"usage",essence:"把东西留住。",value:"原本有的东西，过一段时间还留得住。"}),
+      JSON.stringify({type:"sense",partOfSpeech:"noun",meaning:"完整释义",patterns:["water retention","heat retention"],usageNote:"water retention → 水分留在体内",exampleEnglish:"The full example.",exampleChinese:"完整例句",additionalExamples:[{exampleEnglish:"The full example.",exampleChinese:"重复例句"},{exampleEnglish:"Oats aid water retention in the soil.",exampleChinese:"燕麦有助于土壤保水。"},{exampleEnglish:"The lid improves heat retention.",exampleChinese:"盖子有助于保温。"},{exampleEnglish:"An unneeded fourth example.",exampleChinese:"超出上限"}]}),
       JSON.stringify({type:"sense",partOfSpeech:"noun",meaning:"留任",usageNote:"staff retention → 员工留下来",exampleEnglish:"Better pay improved staff retention.",exampleChinese:"加薪提高了员工留任率。"}),
       JSON.stringify({type:"synonym",word:"preservation",difference:"侧重保护"}),
       ...(complete?[JSON.stringify({type:"done"})]:[]),
@@ -73,6 +73,9 @@ test("a completed new lookup replays after remount with no model/quota request; 
     await waitFor(()=>assert.ok(ui.getByRole("button",{name:"retention"})));
     await user.click(ui.getByRole("button",{name:"retention"}));
     await waitFor(()=>assert.ok(ui.getByText("完整例句")));
+    assert.ok(ui.getByText("核心感觉"));
+    assert.equal(ui.getByText("把东西留住。").closest("details"),null);
+    assert.equal(ui.getByText(/water retention · heat retention/).closest("details"),null);
     assert.ok(ui.getByText("原本有的东西，过一段时间还留得住。"));
     assert.ok(ui.getByText("staff retention → 员工留下来"));
     assert.equal(ui.getByText("完整例句").closest("details"),null);

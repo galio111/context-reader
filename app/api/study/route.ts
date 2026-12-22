@@ -40,6 +40,10 @@ export async function GET(request: Request) {
   try {
     const userId = await owner(request);
     const query = new URL(request.url).searchParams;
+    if (query.has("dictionaryBatch")) {
+      const { dictionaryBatch } = await import("@/lib/studyDictionaryBatch");
+      return result(request, await dictionaryBatch(userId));
+    }
     if (query.has("entry")) {
       const id = query.get("entry") ?? "";
       if (!id || id.length > 500) throw new StudyError("这个词条已移除。", 404, "state_changed");
@@ -61,6 +65,13 @@ export async function POST(request: Request) {
       throw new StudyError("请求格式不正确。");
     }
     const op = body.op;
+    if (op === "dictionaryBatch") {
+      if (request.headers.get("X-Context-Account") !== userId) throw new StudyError("请刷新账号后重试。", 409);
+      const { dictionaryBatch } = await import("@/lib/studyDictionaryBatch");
+      const status = await dictionaryBatch(userId, body);
+      if (!status) throw new StudyError("此账号无法更新词典。", 403);
+      return result(request, status);
+    }
     if (op === "sentence_study") {
       if (typeof body.id !== "string" || !/^sentence-[a-f0-9]{64}$/.test(body.id) || typeof body.enabled !== "boolean") throw new StudyError("好句或背诵选项无效。");
       const { setSentenceStudyEnabled, SavedSentenceWriteError } = await import("@/lib/savedSentencesServer");

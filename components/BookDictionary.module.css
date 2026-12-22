@@ -935,3 +935,7 @@
 .additionalExamples blockquote + blockquote { margin-top: 6px; }
 .moreUsage { border-top: 1px solid #8596a444; padding-top: 6px; }
 .moreUsage > h4 { margin: 9px 0 6px; font-size: 15px; font-weight: 600; }
+.usage .essence { margin-bottom: 8px; font-weight: 650; font-size: 1.08em; }
+.result .meanings { margin: 22px 0 12px; }
+.meanings + .senses { margin-top: 0; }
+.senses .patterns, .verbForms p { font-size: 14px; line-height: 1.65; margin: 8px 0 0; overflow-wrap: anywhere; }

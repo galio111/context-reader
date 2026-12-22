@@ -16,9 +16,9 @@ type DictionaryStreamEvent =
     inputStatus?: "valid" | "inflection" | "ambiguous" | "misspelled";
     suggestedQuery?: string;
   }
-  | { type: "sense"; headword?: string; headwordNote?: string; partOfSpeech?: string; meaning?: string; phonetic?: string; register?: string; usageNote?: string; exampleEnglish?: string; exampleChinese?: string; additionalExamples?: unknown }
+  | { type: "sense"; headword?: string; headwordNote?: string; partOfSpeech?: string; meaning?: string; phonetic?: string; register?: string; patterns?: unknown; usageNote?: string; exampleEnglish?: string; exampleChinese?: string; additionalExamples?: unknown }
   | { type: "verbForms"; pastTense?: string; pastParticiple?: string; presentParticiple?: string }
-  | { type: "usage"; value?: string }
+  | { type: "usage"; essence?: string; value?: string }
   | { type: "collocation"; phrase?: string; meaning?: string; exampleEnglish?: string; value?: string }
   | { type: "wordFamily"; word?: string; partOfSpeech?: string; meaning?: string; value?: string }
   | { type: "synonym"; word?: string; difference?: string; value?: string }
@@ -103,6 +103,7 @@ export function parseDictionaryStream(text: string, fallbackQuery: string): Pars
           meaning,
           phonetic: clean(event.phonetic),
           register: clean(event.register) || "常用",
+          patterns: Array.isArray(event.patterns) ? event.patterns.map(clean).filter(Boolean).slice(0, 2) : undefined,
           usageNote: clean(event.usageNote),
           exampleEnglish: clean(event.exampleEnglish),
           exampleChinese: clean(event.exampleChinese),
@@ -116,6 +117,7 @@ export function parseDictionaryStream(text: string, fallbackQuery: string): Pars
         break;
       }
       case "usage":
+        result.essence = clean(event.essence);
         result.usageGuide = clean(event.value);
         break;
       case "verbForms":

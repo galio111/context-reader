@@ -10,6 +10,7 @@ export interface DictionarySense extends DictionaryExample {
   meaning: string;
   phonetic: string;
   register: string;
+  patterns?: string[];
   usageNote: string;
   additionalExamples?: DictionaryExample[];
 }
@@ -51,6 +52,7 @@ export interface DictionaryResult {
   suggestedQuery: string;
   senses: DictionarySense[];
   verbForms: DictionaryVerbForms | null;
+  essence?: string;
   usageGuide: string;
   collocations: DictionaryCollocation[];
   wordFamily: DictionaryWordFamilyItem[];
