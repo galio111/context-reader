@@ -487,6 +487,19 @@ The mutable bootstrap checkout at `/opt/context-reader/ops/mainland` is not a re
 
 The isolated `ops/vercel-overseas-fetcher/` project has its own Vercel deployment lifecycle and may expose only `api/fetch.mjs`. Never deploy the repository root or full Next.js app to that project. Its server-only token must be rotated independently and installed only in ignored Vercel/mainland runtime environments. Changing the mainland caller still requires this complete versioned release workflow; changing only the relay does not authorize an application, database, or legacy Vercel deployment.
 
+## 批量更新背词词典
+
+在正式站应用已采用新词典规则后，可以用 `scripts/study-dictionary-batch.py` 批量重新生成站主背词列表的独立词条。将该脚本与同目录的 `regenerate-study-dictionary.mjs` 一并安装到服务器的 root 专用目录。在健康的正式应用容器运行期间执行以下命令。
+
+```sh
+sudo python3 study-dictionary-batch.py plan RELEASE_ID
+sudo python3 study-dictionary-batch.py start RELEASE_ID --expect-count QUERY_COUNT
+sudo python3 study-dictionary-batch.py status JOB_ID
+sudo python3 study-dictionary-batch.py resume JOB_ID
+```
+
+预览只读取数量。启动前把目标词卡和对应的词典快照备份到服务器的 `/var/lib/context-reader/dictionary-batches/JOB_ID`。任务在 systemd 后台通过正常登录态词典接口运行，每次生成按现有规则记入用量。任务校验云端保存结果、词卡 ID、创建时间、卡片模式和 Anki 关联。试跑 3 条通过后再以四路并发继续。恢复命令先核对词卡范围，再按备份时间跳过已有完整新版例句的词。失败日志和备份含账号数据，仅站主运维权限可读。应用容器切换会中断在途任务，发布前应检查是否有批量任务在运行。
+
 ## Parallel-session behavior
 
 Development may run in parallel in separate branches/worktrees. Production integration is deliberately serialized:
