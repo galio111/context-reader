@@ -69,6 +69,7 @@ async function harness() {
   const storage = { getItem: (key: string) => key === "context-reader:local-account-owner:v1" ? owner : null };
   const overrides: Record<string, unknown> = {
     react: React,
+    "./LearningLookup": { default: () => null },
     "./LoadingStatus": { LoadingStatus: ({ children }: { children: React.ReactNode }) => <span role="status">{children}</span> },
     "@/lib/accountUsageNavigation": { openAccountUsage() {}, isQuotaMessage: () => false },
     "@/components/PronunciationButtons": { PronunciationButtons: () => null },

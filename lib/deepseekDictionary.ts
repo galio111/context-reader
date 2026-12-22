@@ -1,3 +1,4 @@
+import { dictionaryTeaching } from "@/lib/dictionaryTeaching";
 import { isLookupPhrase } from "./latinWords";
 import {anyTextKey} from '@/lib/modelSettings';
 import { fetchWithProviderFailover as fetchConfiguredProvider, responseModel, providerName } from "@/lib/providerFailover";
@@ -25,11 +26,12 @@ const dictionaryPrompt = `你是给中文母语英语学习者使用的双向深
 3. 英文输入使用 direction="en_to_cn"；中文输入使用 direction="cn_to_en"。query 必须原样保留用户输入。
 4. 英译中时，lemma 是英文原形；phonetic 必须是用户实际输入 query 的 IPA，绝不能改成 lemma 的 IPA；phoneticFor 必须原样返回 query，用来明确音标归属，无法确认当前词形的音标时二者都留空。senses.meaning 是准确中文释义。先判断英文输入：真实表达用 inputStatus="valid"；正常词形变化用 "inflection"；如果同一拼写既是某词的词形变化、又是另一个独立词头（例如 fell 同时是 fall 的过去式，也是独立动词 fell 和名词 fell），必须用 "ambiguous"，并把两组常用义项都返回；明显拼写错误用 "misspelled" 并填写 suggestedQuery。拼错时不得编造内容，其他学习字段全部返回空值。
 5. 中译英时，中文 query 才是词头。lemma 仅保存第一候选英文，phonetic 保存第一候选的 IPA，phoneticFor 保存第一候选英文，inputStatus 固定为 "valid"，suggestedQuery 为空。senses 按实际需要返回 1-4 个自然英文候选，不得默认只有一种，也不得为了凑数制造生硬近义词。中文词语能表示多种词性时（如“绑架”可作动词和名词），必须先按词性归类，再在各词性内给候选；同词性的候选必须相邻。每个候选的 meaning 是英文表达，phonetic 是该表达的 IPA，partOfSpeech 是准确英文词性，register 用中文写语域，usageNote 用一两句中文说明什么场景下选它，并提供一组自然英中例句。
-6. 英译中必须保持深度词典的完整度：义项按常用中文含义区分，每个义项带自然英中例句。每个 sense 都填写 headword；歧义词还要用 headwordNote 标明“fall 的过去式”或“独立词头 fell”等关系，同一 headword 的义项连续排列。usageGuide 解释核心用法、语气和易混点；常见搭配返回 3-6 项；有合理内容时返回词族 2-5 项和近义词辨析 2-5 项；确有易错点时返回；memoryTip 返回可信且不牵强的记忆提示。不要因为流式界面而省略这些板块。
+6. 英译中必须保持深度词典的完整度：义项按常用中文含义区分，每个义项带自然英中例句。每个 sense 都填写 headword；歧义词还要用 headwordNote 标明“fall 的过去式”或“独立词头 fell”等关系，同一 headword 的义项连续排列。usageGuide 写下文要求的核心理解；常见搭配返回 3-6 项；有合理内容时返回词族 2-5 项和近义词辨析 2-5 项；确有易错点时返回；memoryTip 返回可信且不牵强的记忆提示。不要因为流式界面而省略这些板块。
 7. 英译中若词头或常见义项可作动词，verbForms 返回过去式、过去分词、现在分词；不是动词则为 null。中译英始终为 null。
 8. 中译英的 usageGuide 只需简短比较各候选之间的选择差别，不重复逐项说明；collocations、wordFamily、synonyms 和 memoryTip 返回空数组或空字符串。
 9. commonMistakes 仅在确有常见中式英语或选词误区时返回 0-3 条。
 10. 英译中增加 pronunciations 数组：用 en-US、en-GB 分别给出有把握的 IPA；partOfSpeech 只能为 noun、verb、adjective、adverb 或 other。按实际读音及词义区分，不得只按词性推断。同一词性也可能因词义异读（如 bass：音乐名词/形容词均为 /beɪs/，鱼类名词为 /bæs/）。存在词义异读时用 meaning 写简短中文义项标签，同一词义的两种口音使用相同标签；同音义项可共用一组，只有一个读法时不添加标签。record 等词性异读仍分别保留。senses.phonetic 和 headwordNote 中的音标必须与该义项的读法一致，不得把某个名词读法套给所有名词。英美差异必须有可靠词典依据，统一音标记号体系，不得为了区分口音制造细微差别，不确定的口音音标留空。每个 IPA 都必须属于用户查询的当前拼写，不能用原形音标。不能可靠确认时留空数组，不得猜造。中译英留空数组。
+${dictionaryTeaching}
 返回结构：
 {"query":"","lemma":"","phonetic":"","phoneticFor":"","pronunciations":[{"accent":"en-US","partOfSpeech":"other","phonetic":"","meaning":""}],"direction":"en_to_cn","inputStatus":"valid","suggestedQuery":"","senses":[{"headword":"","headwordNote":"","partOfSpeech":"","meaning":"","phonetic":"","register":"","usageNote":"","exampleEnglish":"","exampleChinese":""}],"verbForms":{"pastTense":"","pastParticiple":"","presentParticiple":""},"usageGuide":"","collocations":[{"phrase":"","meaning":"","exampleEnglish":""}],"wordFamily":[{"word":"","partOfSpeech":"","meaning":""}],"synonyms":[{"word":"","difference":""}],"commonMistakes":[""],"memoryTip":""}`;
 

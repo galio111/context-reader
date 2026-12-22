@@ -23,6 +23,7 @@ test("a completed new lookup replays after remount with no model/quota request; 
   const source=readFileSync(new URL("../components/BookDictionary.tsx",import.meta.url),"utf8");
   const output=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText;
   const modules:Record<string,unknown>={"react":React,
+    "./LearningLookup": { default: () => null },
     "./LoadingStatus":{LoadingStatus:({children}:{children:React.ReactNode})=><span role="status">{children}</span>},
     "@/lib/accountUsageNavigation":{openAccountUsage(){},isQuotaMessage(){return false;}},
     "@/components/PronunciationButtons":{PronunciationButtons:()=>null},
@@ -49,7 +50,10 @@ test("a completed new lookup replays after remount with no model/quota request; 
     const query=JSON.parse(String(init?.body)).query;
     return new Response([
       JSON.stringify({type:"head",query,lemma:query,direction:"en_to_cn",inputStatus:"valid"}),
-      JSON.stringify({type:"sense",partOfSpeech:"noun",meaning:"完整释义",exampleEnglish:"The full example.",exampleChinese:"完整例句"}),
+      JSON.stringify({type:"usage",value:"原本有的东西，过一段时间还留得住。"}),
+      JSON.stringify({type:"sense",partOfSpeech:"noun",meaning:"完整释义",usageNote:"water retention → 水分留在体内",exampleEnglish:"The full example.",exampleChinese:"完整例句"}),
+      JSON.stringify({type:"sense",partOfSpeech:"noun",meaning:"留任",usageNote:"staff retention → 员工留下来",exampleEnglish:"Better pay improved staff retention.",exampleChinese:"加薪提高了员工留任率。"}),
+      JSON.stringify({type:"synonym",word:"preservation",difference:"侧重保护"}),
       ...(complete?[JSON.stringify({type:"done"})]:[]),
     ].join("\n")+"\n");
   };
@@ -69,6 +73,14 @@ test("a completed new lookup replays after remount with no model/quota request; 
     await waitFor(()=>assert.ok(ui.getByRole("button",{name:"retention"})));
     await user.click(ui.getByRole("button",{name:"retention"}));
     await waitFor(()=>assert.ok(ui.getByText("完整例句")));
+    assert.ok(ui.getByText("原本有的东西，过一段时间还留得住。"));
+    assert.ok(ui.getByText("staff retention → 员工留下来"));
+    assert.equal(ui.getByText("完整例句").closest("details")?.open,true);
+    const second=ui.getByText("加薪提高了员工留任率。").closest("details")!;
+    assert.equal(second.open,false);
+    await user.click(second.querySelector("summary")!);
+    assert.equal(second.open,true);
+    assert.equal(ui.getByText("更多用法与辨析").closest("details")?.open,false);
     assert.equal(calls.length,1,"historical replay must not hit the generation API");
     await user.clear(ui.getByRole("combobox"));await user.type(ui.getByRole("combobox"),"militia");
     await user.click(ui.getByRole("button",{name:"深度查询"}));
@@ -89,4 +101,24 @@ test("a completed new lookup replays after remount with no model/quota request; 
     cleanup();globalThis.fetch=originalFetch;await learning.flushLearningStorage();
     const storage=learning.getLearningStorage();if(learning.isLearningStorage(storage))storage.close();dom.window.close();
   }
+});
+
+test("study hints reveal only distinct English examples and fall back to the saved card",async()=>{
+  const {renderToStaticMarkup}=await import("react-dom/server");
+  const source=readFileSync(new URL("../components/StudyDictionaryHint.tsx",import.meta.url),"utf8");
+  const output=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText;
+  const example="The trailer created a buzz before the movie even opened.";
+  const senses=[example,example,"  "].map(exampleEnglish=>({exampleEnglish,exampleChinese:"中文答案",usageNote:"中文解释"}));
+  const modules:Record<string,unknown>={
+    "./useStudyDictionary":{useStudyDictionary:()=>({result:{senses},loading:false})},
+    "./LoadingStatus":{LoadingStatus:()=>null},
+    "./StudyPanel.module.css":{default:{}},
+  };
+  const Hint=runInNewContext(output+"\nexports.StudyDictionaryHint",{exports:{},React,require:(key:string)=>modules[key]});
+  const renderHint=(visible:boolean)=>renderToStaticMarkup(<Hint visible={visible} entry={{exampleEnglish:"We heard a buzz."}} onToggle={()=>{}}/>);
+  assert.doesNotMatch(renderHint(false),/trailer|中文答案|中文解释/);
+  assert.equal(renderHint(true).split(example).length,2);
+  assert.doesNotMatch(renderHint(true),/中文答案|中文解释|We heard/);
+  senses.splice(0,2);
+  assert.match(renderHint(true),/We heard a buzz/);
 });
