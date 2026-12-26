@@ -2,6 +2,12 @@
 
 ## Current production release
 
+版本 20261226T234809，父版 20261226T231723，应用源码 2dd5d7c14c03fdf5988d711f8337ccb775f71acf。数据库单独执行了 5d8f9d799dbdea9cbb9a9adb1a4872b7d39221ac 中优化后的 study-forms.sql。恢复时以此提交为准。启用 context-reader-study-refill.timer，回退应用时先停补题定时器。公网、目录和 mainland_internal 已核实，匿名会话、同步、管理、学习数据均 401。两版镜像保留，健康、备份、恢复、清理均成功。
+
+架构 187、核心 90、专项 11、契约 11 通过。发布期间验证登录阅读三项 deepseek-flash，发布后核对 104 道待抽取题中有 11 道 AI 长句。65 天 520 题回滚演练通过。未写入真实作答。未实测 Windows。
+
+## Previous fixed forms release
+
 版本 20261226T231723，父版 20261226T202948，应用源码 68f226601fbf96e802e76ab2b6ed00346608c40a。公网及目录核对通过，mainland_internal。已执行 study-forms.sql 和 study-passages.sql。保留本版和父版镜像，磁盘占用 69%，健康、备份、恢复验证最近结果成功。匿名会话、同步、管理、学习数据均 401。
 
 架构 187、核心 90、发布契约 11、专项 11 通过。切换前登录阅读、查词、全文翻译核实 deepseek-flash。切换后已验证登录学习数据、出题说明及旧版 3 条记录分离。未开启正式小测，判分与换卷用回滚事务验证。未实测 Windows。
