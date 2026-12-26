@@ -137,14 +137,17 @@ begin
      and not exists(select 1 from public.study_form_items i where i.owner_id=p_owner and i.kind='context' and i.selected is null and i.word=e.word)
      and not exists(select 1 from public.study_generated g where g.owner_id=p_owner and g.word=e.word and g.created_at>now()-interval '7 days')
    ), targets as materialized (
-    select * from ranked where (tier,pos,r) in ((1,'noun',1),(1,'adjective',1),(2,'noun',1),(2,'verb',1),(2,'adjective',1),(3,'noun',1),(3,'noun',2),(3,'verb',1))
+    select ranked.*,coalesce(previous.choices,array[]::text[]) previous_choices from ranked
+    left join lateral (
+      select i.choices from public.study_form_items i
+      where i.owner_id=p_owner and i.word=ranked.word and i.kind='fixed' order by i.day desc limit 1
+    ) previous on true
+    where (tier,pos,r) in ((1,'noun',1),(1,'adjective',1),(2,'noun',1),(2,'verb',1),(2,'adjective',1),(3,'noun',1),(3,'noun',2),(3,'verb',1))
    ), built as materialized (
     select t.*,array(select a.meaning from (
       select distinct e.meaning from eligible e where e.pos=t.pos and e.tier=t.tier
       and e.word not in (select word from targets)
-      and not exists(select 1 from (select choices from public.study_form_items i
-       where i.owner_id=p_owner and i.word=t.word and i.kind='fixed' order by day desc limit 1) prev
-       where e.meaning=any(prev.choices))
+      and not (e.meaning=any(t.previous_choices))
       and not exists(select 1 from jsonb_array_elements(t.senses) sense where
         position(e.meaning in (sense->>'meaning'))>0 or position((sense->>'meaning') in e.meaning)>0)
      ) a order by (length(a.meaning)/6=length(t.meaning)/6) desc,random() limit 3) wrong from targets t
