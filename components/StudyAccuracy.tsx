@@ -1,22 +1,22 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import type {Example} from "@/lib/studyAccuracy";
-import {nextCheck,summarize,type Check,type Score,type Kind} from "@/lib/studyAccuracy";
+import {comparableScores,summarize,type Check,type Report,type Kind} from "@/lib/studyAccuracy";
 import {studyHistoryDays} from "@/lib/studyPresentation";
 import styles from "./StudyPanel.module.css";
 const labels:Record<Kind,[string,string]>={
  daily:["每日复习正确率","每词每天首次复习，自评答对含犹豫后答对。排除首次学习和撤销。"],
- fixed:["固定难度测试正确率","每日同一组 8 词，四选一，每词只记首次作答。重复练习可能提升分数。"],
+ fixed:["固定难度测试正确率","每天 8 个新考词，难度低、中、高各 2、3、3 题。完成整组才计入趋势。"],
  delay:["延迟回忆正确率","上次作答距今次至少 168 小时，按每日首次复习的自评计算。"],
- context:["陌生语境理解正确率","已学词的补充例句，排除原句和主例句。每句只测一次，可能在词典中见过。"]
+ context:["陌生语境理解正确率","在 24–45 词的新句中判断已学词的含义。每个目标词和句子只测一次。"]
 };
 const endpoint="/api/study/accuracy";
-type Report={days:Score[];seen:string[]};
+
 export function StudyAccuracy({today}:{today:string}){
  const [selected,select]=useState("");
  const dayKey=selected||today;
  const question=useRef<HTMLDivElement>(null);
  const [data,set]=useState<Report>(),[error,warn]=useState(""),[busy,wait]=useState(false);
+ const [correct,reveal]=useState("");
  const [test,ask]=useState<Check>(),[chosen,pick]=useState(""),[retry,reload]=useState(0);
  useEffect(()=>{
   const c=new AbortController();
@@ -32,27 +32,25 @@ export function StudyAccuracy({today}:{today:string}){
  const days=studyHistoryDays([],today,14).map(d=>d.day);
  async function start(kind:Check["kind"]){
   if(!data)return;
-  wait(true);warn("");pick("");select("");
+  wait(true);warn("");select("");
   try{
-   let examples:Example[]=[];
-   if(kind==="context"){
-    const res=await fetch(endpoint+"?examples=1",{cache:"no-store"});
-    if(!res.ok)throw Error();
-    examples=await res.json();
-   }
-   const next=nextCheck(kind,examples,new Set(data.seen),today);
-   ask(next??undefined);
-   if(!next)warn(kind==="fixed"?"今日 8 题已完成":"暂无未测的补充例句，需要已学词的词典例句和足够的备选释义。");
-  }catch{warn("读取例句失败，请重试。");}finally{wait(false);}
+   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({op:"draw",kind})});
+   if(!r.ok)throw Error();
+   const next:Check|{done:true}|{empty:true}=await r.json();
+   pick("");reveal("");
+   if("question" in next){ask(next);return;}
+   ask(undefined);
+   warn("done" in next?"今天 8 题已完成。":kind==="fixed"?"当前可用词不足以按原比例组卷，请继续学习或明天再试。":"暂无符合条件的新长句，已做过的题不会重复。");
+  }catch{warn("出题失败，请重试。");}finally{wait(false);}
  }
  async function answer(value:string){
   if(!test||busy||chosen)return;
   wait(true);warn("");
   try{
-   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind:test.kind,question:test.question,choice:value})});
+   const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({op:"answer",question:test.question,choice:value})});
    if(r.status===409){ask(undefined);warn("这道题已作答或已更新，请开始下一题。");reload(n=>n+1);return;}
    if(!r.ok)throw Error();
-   set(await r.json());pick(value);
+   const result=await r.json();set(result.report);reveal(result.answer);pick(value);
   }catch{warn("未确认保存，请重新提交。");}
   finally{wait(false);}
  }
@@ -61,10 +59,11 @@ export function StudyAccuracy({today}:{today:string}){
    {days.slice().reverse().map(day=><option key={day} value={day}>{day===today?"今天":day.slice(5).replace("-"," 月 ")+" 日"}</option>)}
   </select></div>
   <div className={styles.accuracy}>{(Object.keys(labels) as Kind[]).map(kind=>{
-   const rows=data?.days??[],now=summarize(rows,kind,dayKey,dayKey),period=summarize(rows,kind,days[0],today);
+   const all=data?.days??[],rows=comparableScores(all),now=summarize(all,kind,dayKey,dayKey),period=summarize(rows,kind,days[0],today);
    return <article key={kind}>
     <h3>{labels[kind][0]}</h3>
     <div><strong>{now.percent===null?"—":now.percent+"%"}</strong> {!data?(error?"数据不可用":"读取中…"):now.total?now.hits+" / "+now.total+" 答对":(dayKey===today?"今天":dayKey.slice(5))+"暂无记录"}</div>
+    {kind==="fixed"&&now.total>0&&now.total<8&&<small>已答 {now.total} / 8，暂不计入趋势</small>}
     <div className={styles.accuracyBars}>{days.map(day=>{
      const d=summarize(rows,kind,day,day);
      const tip=day.slice(5)+" · "+(d.total?d.hits+"/"+d.total+" 正确，"+d.percent+"%":"无记录");
@@ -75,12 +74,19 @@ export function StudyAccuracy({today}:{today:string}){
     {(kind==="fixed"||kind==="context")&&<button disabled={!data||busy} onClick={()=>void start(kind)}>{kind==="fixed"?"固定难度小测":"新语境小测"}</button>}
    </article>;
   })}</div>
+  <details className={styles.checkInfo}>
+   <summary>题目如何选取？成绩如何比较？</summary>
+   <p>固定难度按首次入池时的 FSRS 难度分档，低于 6、6 到不足 9、9 及以上。每套 4 个名词、2 个动词、2 个形容词，抽题时距上次复习至少 24 小时。分档只控制题目构成，不能保证每套完全等难。</p>
+   <p>语境题来自独立长句题库。两项测试不共用目标词。只记首次提交，收起再打开继续未答题。四选一盲猜也有 25% 的机会答对，建议连看多套完整成绩。</p>
+   {!!data?.legacy&&<p>旧版的 {data.legacy} 条作答已保留，不计入新版统计。</p>}
+  </details>
   {error&&<p role="status">{error} {error==="读取失败"&&<button onClick={()=>reload(n=>n+1)}>重试</button>}</p>}
   {test&&<div ref={question} className={styles.check}>
-    <b>{test.word}</b>　{test.sentence?"在下句中是什么意思？":"最接近哪个意思？"}
-    {test.sentence&&<p lang="en">{test.sentence}</p>}
+    <small>{test.kind==="fixed"?"第 "+test.slot+" / 8 题 · "+({noun:"名词",verb:"动词",adjective:"形容词"}[test.pos??""]??""):"语境理解"}</small>
+    <br/><b>{test.word}</b>　{test.sentence?"在下句中是什么意思？":"最接近哪个意思？"}
+    {test.sentence&&<p lang="en">{test.sentence.split(/(\b[A-Za-z]+\b)/).map((part,i)=>part.toLowerCase()===test.word?<strong key={i}>{part}</strong>:part)}</p>}
     <div>{test.choices.map(c=><button key={c} disabled={busy||!!chosen} onClick={()=>void answer(c)}>{c}</button>)}</div>
-    {chosen&&<p role="status">{chosen===test.answer?"答对了":"你选了「"+chosen+"」，正确答案是「"+test.answer+"」"}　<button disabled={busy} onClick={()=>void start(test.kind)}>下一题</button></p>}
+    {chosen&&<p role="status">{chosen===correct?"答对了":"你选了「"+chosen+"」，正确答案是「"+correct+"」"}　<button disabled={busy} onClick={()=>void start(test.kind)}>{test.kind==="fixed"&&test.slot===8?"完成本组":"下一题"}</button></p>}
     <button disabled={busy} onClick={()=>ask(undefined)}>收起</button>
   </div>}
  </section>;

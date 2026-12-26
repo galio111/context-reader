@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {insertJournalPicture,removeJournalPicture} from "../lib/journalPicture";
 import {emptyDay,journalCounts} from "../lib/personalJournal";
 import {openJournalVisit,hasJournalVisit} from "../lib/journalVisits";
-import {summarize,nextCheck} from "../lib/studyAccuracy";
+import {summarize,comparableScores} from "../lib/studyAccuracy";
 
 import JSZip from "jszip";
 import sharp from "sharp";
@@ -25,25 +25,11 @@ test("visit expires after five minutes",t=>{
  t.mock.timers.enable({apis:["Date"],now:1});
  const key=openJournalVisit("a");t.mock.timers.tick(300001);assert.equal(hasJournalVisit("a",key),false);
 });
-test("weighted totals, missing values and fixed check exhaustion",async()=>{
+test("weighted totals, missing values and incomplete tests",async()=>{
  const day="2026-12-25";
  assert.equal(summarize([],"delay",day,day).percent,null);
  assert.equal(summarize([{day,kind:"daily",total:1,hits:0},{day:"2026-12-26",kind:"daily",total:9,hits:9}],"daily",day,"2026-12-26").percent,90);
- const seen=new Set<string>();
- for(let i=0;i<8;i++){
-  const check=await nextCheck("fixed",[],seen,day);
-  assert.ok(check?.choices.includes(check.answer));seen.add(check!.question);
- }
- assert.equal(await nextCheck("fixed",[],seen,day),null);
-});
-
-test("context quiz discards answered examples and never duplicates the right choice",()=>{
- const examples=["树枝","上升","依赖","季节","上升","树枝的末端"].map((answer,i)=>({
-   question:String(i),word:"word"+i,answer,pos:"n",sentence:"Example "+i
- }));
- const check=nextCheck("context",examples,new Set(["0"]),"2026-12-26");
- assert.equal(check?.question,"1");
- assert.equal(check?.answer,"上升");
- assert.equal(new Set(check?.choices).size,4);
- assert.equal(nextCheck("context",examples.slice(0,2),new Set(),"2026-12-26"),null);
+ const rows=comparableScores([{day,kind:"fixed",total:7,hits:7},{day,kind:"fixed",total:8,hits:5},{day,kind:"context",total:1,hits:0}]);
+ assert.equal(summarize(rows,"fixed",day,day).total,8);
+ assert.equal(summarize(rows,"context",day,day).percent,0);
 });
