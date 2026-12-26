@@ -82,6 +82,109 @@ $$;
 revoke all on function public.study_recent_words(uuid),public.study_ready(uuid) from public,anon,authenticated;
 grant execute on function public.study_recent_words(uuid),public.study_ready(uuid) to service_role;
 
+create table if not exists public.study_readings(
+ id uuid primary key default gen_random_uuid(), owner_id uuid not null,word text not null,
+ sentence text not null, prompt text not null, meaning text not null,
+ translation text not null, reasoning text not null,
+ created_at timestamptz not null default now(), opened_at timestamptz, revealed_at timestamptz,
+ assisted boolean not null default false, grade int check(grade between 1 and 4), graded_at timestamptz,
+ check(word~'^[a-z]+$' and cardinality(regexp_split_to_array(trim(sentence),'\s+')) between 36 and 45),
+ check((grade is null)=(graded_at is null) and (grade is null or revealed_at is not null)));
+create unique index if not exists study_reading_sentence on public.study_readings(owner_id,lower(regexp_replace(sentence,'[^a-zA-Z]','','g')));
+create unique index if not exists study_reading_pending on public.study_readings(owner_id) where opened_at is not null and grade is null;
+create unique index if not exists study_reading_word on public.study_readings(owner_id,word) where grade is null;
+alter table public.study_readings enable row level security;
+revoke all on public.study_readings from public,anon,authenticated;
+grant select,update(opened_at,revealed_at,assisted,grade,graded_at) on public.study_readings to service_role;
+create or replace function public.study_read_available(p_owner uuid)
+returns table(id uuid,created_at timestamptz)
+language sql stable security invoker set search_path=pg_catalog,public as $$
+ select r.id,r.created_at from public.study_readings r join public.study_recent_words(p_owner) l using(word)
+ where r.owner_id=p_owner and r.opened_at is null
+ and not exists(select 1 from public.study_form_items f where f.owner_id=p_owner and
+ (f.sentence=r.sentence or (f.word=r.word and greatest(f.day,public.study_learning_day_v7(f.answered_at))>public.study_learning_day_v7(now())-30)))
+ and not exists(select 1 from public.study_readings prev where prev.owner_id=p_owner and prev.word=r.word
+ and public.study_learning_day_v7(prev.graded_at)>public.study_learning_day_v7(now())-30)
+ and not exists(select 1 from public.user_data_objects u where u.user_id=p_owner and u.kind='vocabulary'
+ and u.deleted_at is null and lower(trim(u.payload->'dictionaryResult'->>'lemma'))=r.word
+ and position(lower(r.sentence) in lower(u.payload::text))>0)
+$$;
+
+-- An extra recall, never an FSRS event. Do not touch existing cards or daily plans.
+create table if not exists public.study_rechecks(
+ owner_id uuid not null,source_id uuid primary key,word text not null,meaning text not null,
+ added_at timestamptz not null default now(),reviewed_at timestamptz,remembered boolean);
+alter table public.study_rechecks enable row level security;
+revoke all on public.study_rechecks from public,anon,authenticated;
+grant select,insert,update(reviewed_at,remembered) on public.study_rechecks to service_role;
+
+create or replace function public.study_recheck_next(p_owner uuid)
+returns jsonb language sql stable security invoker set search_path=pg_catalog,public as $$
+ with d as (select public.study_learning_day_v7(now()) today)
+ select jsonb_build_object('id',q.source_id,'word',q.word,'meaning',q.meaning)
+ from public.study_rechecks q cross join d
+ where q.owner_id=p_owner and q.reviewed_at is null and q.added_at between now()-interval '7 days' and now()-interval '12 hours'
+ and public.study_learning_day_v7(q.added_at)<today
+ and (select count(*) from public.study_rechecks z where z.owner_id=p_owner and public.study_learning_day_v7(z.reviewed_at)=today)<3
+ and exists(select 1 from public.study_recent_words(p_owner) w where w.word=q.word and w.reviewed<q.added_at)
+ and not exists(
+  select 1 from public.study_cards c join public.user_data_objects u on c.user_id=u.user_id and u.object_key=c.entry_id
+  where c.user_id=p_owner and not c.suspended and u.deleted_at is null and lower(trim(u.payload->'dictionaryResult'->>'lemma'))=q.word
+    and (c.memory->>'due')::timestamptz<public.study_day_start_v7(today+1))
+ order by q.added_at,q.source_id limit 1
+$$;
+create or replace function public.study_form_recheck(p_owner uuid,p_id uuid,p_known boolean)
+returns boolean language plpgsql security invoker set search_path=pg_catalog,public as $$
+begin
+ if not public.personal_todo_owner_active(p_owner) then return false;end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_owner::text,172));
+ update public.study_rechecks set remembered=p_known,reviewed_at=now()
+ where owner_id=p_owner and source_id=p_id and reviewed_at is null and p_id::text=public.study_recheck_next(p_owner)->>'id';
+ return found;
+end $$;
+revoke all on function public.study_recheck_next(uuid),public.study_form_recheck(uuid,uuid,boolean) from public,anon,authenticated;
+grant execute on function public.study_recheck_next(uuid),public.study_form_recheck(uuid,uuid,boolean) to service_role;
+
+drop function if exists public.study_form_read(uuid,text,uuid,int,boolean);
+create or replace function public.study_form_read(p_owner uuid,p_action text,p_id uuid default null,p_grade int default null,p_help boolean default false,p_forgot boolean default false)
+returns jsonb language plpgsql security invoker set search_path=pg_catalog,public as $$
+declare r public.study_readings%rowtype;
+begin
+ if not public.personal_todo_owner_active(p_owner) then return null;end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_owner::text,172));
+ if p_action='draw' then
+  select * into r from public.study_readings where owner_id=p_owner and opened_at is not null and grade is null;
+  if r.id is null then
+   update public.study_readings set opened_at=now() where owner_id=p_owner and id=(
+    select a.id from public.study_read_available(p_owner) a order by a.created_at desc,random() limit 1)
+   returning * into r;
+  end if;
+  if r.id is null then return jsonb_build_object('empty',true);end if;
+ elsif p_action='help' then
+  update public.study_readings set assisted=true where owner_id=p_owner and id=p_id and opened_at is not null
+    and grade is null and revealed_at is null returning * into r;
+ elsif p_action='reveal' then
+  update public.study_readings set revealed_at=coalesce(revealed_at,now()),assisted=assisted or p_help
+    where owner_id=p_owner and id=p_id and opened_at is not null and grade is null returning * into r;
+ elsif p_action='grade' and p_grade between 1 and 4 then
+  update public.study_readings set grade=p_grade,graded_at=now(),assisted=assisted or p_help
+    where owner_id=p_owner and id=p_id and grade is null and revealed_at is not null returning * into r;
+  if r.id is not null and p_forgot then
+   insert into public.study_rechecks(owner_id,source_id,word,meaning) values(p_owner,r.id,r.word,r.meaning) on conflict do nothing;
+  end if;
+  if r.id is null then
+   select * into r from public.study_readings where owner_id=p_owner and id=p_id and grade=p_grade;
+  end if;
+ end if;
+ if r.id is null then return null;end if;
+ return jsonb_build_object('question',r.id,'kind','context','sentence',r.sentence,'word',r.word,
+ 'prompt',r.prompt,'assisted',r.assisted,'grade',r.grade,'choices','[]'::jsonb,'slot',1)
+ ||case when r.revealed_at is null then '{}'::jsonb else
+ jsonb_build_object('reference',jsonb_build_object('translation',r.translation,'meaning',r.meaning,'reasoning',r.reasoning)) end;
+end $$;
+revoke all on function public.study_read_available(uuid),public.study_form_read(uuid,text,uuid,int,boolean,boolean) from public,anon,authenticated;
+grant execute on function public.study_read_available(uuid),public.study_form_read(uuid,text,uuid,int,boolean,boolean) to service_role;
+
 -- A single canonical lemma per owner. Keep its difficulty at admission even
 -- when later FSRS reviews change the card. Recheck eligibility at draw time.
 create or replace function public.study_form_draw(p_owner uuid,p_kind text)
@@ -135,7 +238,8 @@ begin
     ) h using(word)
     where (h.last_day is null or h.last_day<=d-21)
      and not exists(select 1 from public.study_form_items i where i.owner_id=p_owner and i.kind='context' and i.selected is null and i.word=e.word)
-     and not exists(select 1 from public.study_generated g where g.owner_id=p_owner and g.word=e.word and g.created_at>now()-interval '7 days')
+     and not exists(select 1 from public.study_readings g where g.owner_id=p_owner and g.word=e.word
+       and (public.study_learning_day_v7(g.graded_at)>d-21 or (g.grade is null and (g.opened_at is not null or g.created_at>now()-interval '7 days'))))
    ), targets as materialized (
     select ranked.*,coalesce(previous.choices,array[]::text[]) previous_choices from ranked
     left join lateral (
@@ -174,6 +278,10 @@ begin
  where owner_id=p_owner and id=p_id and selected is null and p_choice=any(choices)
   and (kind='context' or day=public.study_learning_day_v7(now()))
  returning answer into result;
+ if result is not null and result<>p_choice then
+  insert into public.study_rechecks(owner_id,source_id,word,meaning)
+   select p_owner,id,word,answer from public.study_form_items where owner_id=p_owner and id=p_id and kind='fixed' on conflict do nothing;
+ end if;
  if result is null then
   select answer into result from public.study_form_items where id=p_id and owner_id=p_owner and selected=p_choice;
  end if;
@@ -186,11 +294,19 @@ returns jsonb language sql stable security invoker set search_path=pg_catalog,pu
   select day,kind,total,hits from public.study_accuracy(p_owner) where kind in ('daily','delay')
   union all
   select public.study_learning_day_v7(answered_at),kind,count(*),count(*)filter(where selected=answer)
-   from public.study_form_items where owner_id=p_owner and selected is not null group by 1,2
+   from public.study_form_items where owner_id=p_owner and selected is not null and kind='fixed' group by 1,2
+  union all
+  select public.study_learning_day_v7(graded_at),'context',count(*),count(*)filter(where grade>=3)
+   from public.study_readings where owner_id=p_owner and grade is not null and not assisted group by 1
+ ), levels as (
+  select public.study_learning_day_v7(graded_at) as day,assisted,grade,count(*) n from public.study_readings
+   where owner_id=p_owner and grade is not null group by 1,2,3
  )
  select jsonb_build_object('today',public.study_learning_day_v7(now()),'nextDayAt',public.study_day_start_v7(public.study_learning_day_v7(now())+1),'days',(select coalesce(jsonb_agg(scores),'[]') from scores),
-  'ready', (select jsonb_build_object('ai',count(created_at),'total',count(*)) from public.study_ready(p_owner)),
-  'legacy',(select count(*) from public.study_checks where owner_id=p_owner))
+  'recheck',public.study_recheck_next(p_owner),
+  'levels',(select coalesce(jsonb_agg(levels),'[]') from levels),
+  'ready', (select jsonb_build_object('ai',count(*),'total',count(*)) from public.study_read_available(p_owner)),
+  'legacy',(select count(*) from public.study_checks where owner_id=p_owner)+(select count(*) from public.study_form_items where owner_id=p_owner and kind='context' and selected is not null))
 $$;
 revoke all on function public.study_form_report(uuid),public.study_form_draw(uuid,text),public.study_form_answer(uuid,uuid,text) from public,anon,authenticated;
 grant execute on function public.study_form_report(uuid),public.study_form_draw(uuid,text),public.study_form_answer(uuid,uuid,text) to service_role;

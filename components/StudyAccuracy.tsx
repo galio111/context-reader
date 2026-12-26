@@ -1,17 +1,18 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {comparableScores,scoreTip,summarize,type Check,type Report,type Kind} from "@/lib/studyAccuracy";
+import {ReadingCheck,Recheck} from "./StudyReadingCheck";
+import {readingBreakdown,comparableScores,scoreTip,summarize,type Check,type Report,type Kind} from "@/lib/studyAccuracy";
 import {studyHistoryDays} from "@/lib/studyPresentation";
 import styles from "./StudyPanel.module.css";
 const labels:Record<Kind,[string,string]>={
  daily:["每日复习正确率","每词每天首次复习，自评答对含犹豫后答对。排除首次学习和撤销。"],
  fixed:["固定难度测试正确率","每天 8 题，优先考新词。难度低、中、高各 2、3、3 题。完成整组才计入趋势。"],
  delay:["延迟回忆正确率","上次作答距今次至少 168 小时，按每日首次复习的自评计算。"],
- context:["陌生语境理解正确率","根据近期复习提前准备 32–45 词的 AI 长句，每句只考一次。"]
+ context:["陌生语境独立理解率","读长句，先想再翻答案。独立自评达到基本理解或完全理解计入分子。"]
 };
 const endpoint="/api/study/accuracy";
 
-export function StudyAccuracy({today:snapshotDay}:{today:string}){
+export function StudyAccuracy({today:snapshotDay,owner=""}:{today:string;owner?:string}){
  const [selected,select]=useState("");
  const [preview,show]=useState<{kind:Kind;day:string}>();
  const pending=useRef<AbortController|null>(null);
@@ -43,6 +44,7 @@ export function StudyAccuracy({today:snapshotDay}:{today:string}){
  },[test]);
  const days=studyHistoryDays([],today,14).map(d=>d.day);
  const dayKey=days.includes(selected)?selected:today;
+ const breakdown=readingBreakdown(data?.levels,dayKey);
  async function start(kind:Check["kind"]){
   if(!data)return;
   wait(true);warn("");select("");
@@ -77,42 +79,51 @@ export function StudyAccuracy({today:snapshotDay}:{today:string}){
    const all=data?.days??[],rows=comparableScores(all),now=summarize(all,kind,dayKey,dayKey),period=summarize(rows,kind,days[0],today);
    return <article key={kind}>
     <h3>{labels[kind][0]}</h3>
-    <div><strong>{now.percent===null?"—":now.percent+"%"}</strong> {!data?(error?"数据不可用":"读取中…"):now.total?now.hits+" / "+now.total+" 答对":(dayKey===today?"今天":dayKey.slice(5))+"暂无记录"}</div>
+    <div><strong>{now.percent===null?"—":now.percent+"%"}</strong> {!data?(error?"数据不可用":"读取中…"):now.total?now.hits+" / "+now.total+(kind==="context"?" 达标":" 答对"):(dayKey===today?"今天":dayKey.slice(5))+"暂无记录"}</div>
     {kind==="fixed"&&now.total>0&&now.total<8&&<small>已答 {now.total} / 8，暂不计入趋势</small>}
     <div className={styles.accuracyBars} role="group" aria-label={labels[kind][0]+"历史"} onPointerLeave={()=>show(undefined)}>
      {days.map((day,index)=>{
       const d=summarize(all,kind,day,day);
-      const tip=scoreTip(day,kind,d);
+      const helped=kind==="context"?readingBreakdown(data?.levels,day).assisted:0;
+      const tip=scoreTip(day,kind,d)+(helped?" · 辅助 "+helped+" 题":"");
       const active=preview?.kind===kind&&preview.day===day;
       const partial=kind==="fixed"&&d.total>0&&d.total<8;
       return <button type="button" key={day} aria-pressed={day===dayKey} aria-label={tip}
        onPointerEnter={()=>show({kind,day})} onFocus={()=>show({kind,day})}
        onBlur={()=>show(undefined)} onClick={()=>{select(day);show({kind,day});}}
        onKeyDown={e=>{if(e.key==="Escape")show(undefined);}}>
-       <span data-active={active} data-partial={partial}><i style={{height:d.total?Math.max(3,d.percent!)+"%":0}}/></span>
+       <span data-active={active} data-partial={partial} data-helped={!!helped}><i style={{height:d.total?Math.max(3,d.percent!)+"%":0}}/></span>
        {active&&<span role="tooltip" className={styles.scoreTip} style={{left:"clamp(min(110px, 50%), "+((index+.5)/days.length*100)+"%, max(50%, 100% - 110px))"}}>{tip}</span>}
       </button>;
      })}
     </div>
     <small>近 14 天　{!data?"—":period.total?period.percent+"% · "+period.hits+" / "+period.total:"暂无记录"}</small>
     <p>{labels[kind][1]}</p>
-    {kind==="context"&&data?.ready&&<small>待抽取 {data.ready.total} 题 · 其中 AI 长句 {data.ready.ai} 题</small>}
+    {kind==="context"&&data&&<>
+     <small>独立自评　完全 {breakdown.counts[3]} · 基本 {breakdown.counts[2]} · 局部 {breakdown.counts[1]} · 未懂 {breakdown.counts[0]}</small>
+     <small>划词辅助　{breakdown.assisted?breakdown.helpedHits+" / "+breakdown.assisted+" 达标":"暂无记录"} · 另计</small>
+     <small>已备好 {data.ready?.ai??0} 道开放题</small>
+    </>}
     {(kind==="fixed"||kind==="context")&&<button disabled={!data||busy} onClick={()=>void start(kind)}>{kind==="fixed"?"固定难度小测":"新语境小测"}</button>}
    </article>;
   })}</div>
+  {data?.recheck&&<Recheck key={data.recheck.id} item={data.recheck} update={set}/>}
   <details className={styles.checkInfo}>
    <summary>题目如何选取？成绩如何比较？</summary>
    <p>固定难度按首次入池时的 FSRS 难度分档，低于 6、6 到不足 9、9 及以上。每套 4 个名词、2 个动词、2 个形容词，抽题时距上次复习至少 24 小时。分档只控制题目构成，不能保证每套完全等难。</p>
-   <p>固定卷同档新词不足时，至少隔 21 个学习日再考旧词，换掉上次的干扰项。语境题优先使用后台预生成的长句，另有 24–29 词的备用题。语境抽题时避开近 30 个学习日考过的词，旧词换新句。只记首次提交，收起再打开继续未答题。四选一盲猜也有 25% 的机会答对，建议连看多套完整成绩。</p>
+   <p>固定卷同档新词不足时，至少隔 21 个学习日再考旧词，换掉上次的干扰项。固定卷错词和标记未记住的目标词，次日起满 12 小时可提前复核，跳过已复习和当天到期的词。语境题用预生成的 36–45 词长句，目标为 B2+ 至 C1，模型估计难度。语境抽题时避开近 30 个学习日考过的词，旧词换新句。只记首次提交，收起再打开继续未答题。固定卷四选一盲猜也有 25% 的机会答对，建议连看多套完整成绩。</p>
    {!!data?.legacy&&<p>旧版的 {data.legacy} 条作答已保留，不计入新版统计。</p>}
   </details>
   {error&&<p role="status">{error} {error==="读取失败"&&<button onClick={()=>reload(n=>n+1)}>重试</button>}</p>}
   {test&&<div ref={question} className={styles.check}>
-    <small>{test.kind==="fixed"?"第 "+test.slot+" / 8 题 · "+({noun:"名词",verb:"动词",adjective:"形容词"}[test.pos??""]??""):"语境理解 · "+test.sentence?.trim().split(/\s+/).length+" 词"}</small>
-    <br/><b>{test.word}</b>　{test.sentence?"在下句中是什么意思？":"最接近哪个意思？"}
-    {test.sentence&&<p lang="en">{test.sentence.split(/(\b[A-Za-z]+\b)/).map((part,i)=>part.toLowerCase()===test.word?<strong key={i}>{part}</strong>:part)}</p>}
+    {test.kind==="context"?<ReadingCheck key={test.question} test={test} owner={owner} busy={busy} wait={wait}
+     update={(item,report)=>{ask(item);if(report){pending.current?.abort();select("");set(report);}}}
+     next={()=>void start("context")} refresh={()=>reload(n=>n+1)}/>:<>
+    <small>第 {test.slot} / 8 题 · {({noun:"名词",verb:"动词",adjective:"形容词"}[test.pos??""]??"")}</small>
+    <br/><b>{test.word}</b>　最接近哪个意思？
     <div>{test.choices.map(c=><button key={c} disabled={busy||!!chosen} onClick={()=>void answer(c)}>{c}</button>)}</div>
     {chosen&&<p role="status">{chosen===correct?"答对了":"你选了「"+chosen+"」，正确答案是「"+correct+"」"}　<button disabled={busy} onClick={()=>void start(test.kind)}>{test.kind==="fixed"&&test.slot===8?"完成本组":"下一题"}</button></p>}
+    </>}
     <button disabled={busy} onClick={()=>ask(undefined)}>收起</button>
   </div>}
  </section>;

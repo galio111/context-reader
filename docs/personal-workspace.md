@@ -103,3 +103,7 @@ ChatGPT 连接需重新授权并单独勾选「实验日志正文」。使用 `r
 先执行 ops/mainland/study-forms.sql，保留 study-passages.sql 的静态备用题。上线后将 context-reader-study-refill.service 和同名 timer 安装到 /etc/systemd/system，daemon-reload 后 enable --now 定时器。回退时先停 timer。任务路径随 current 切换，依赖本机 Docker、Python 3 和 .env.runtime 中的 DEEPSEEK_API_KEY。无新增公网端点。每十分钟扫描一次，近 48 小时有复习或小测作答时优先用最近复习的英文词元。每个上海自然日最多预扣 12 批，每批最多 5 词，出题与打乱选项盲审各至多一次。只把英文词和新生成题目发给 DeepSeek Flash，使用现有 API 余额。AI 可用题低于 60 时补充，达到后给当天复习留少量更新空间，90 题暂停。监控 systemctl list-timers、journalctl -u context-reader-study-refill 与 study_generation_budget。无答案下发，AI 审核仍可能误判。
 
 取题只读库存后锁定题目。固定卷新词优先，同档不足时选择至少隔 21 天的最久未考词，排除上次干扰项，保留 2/3/3 与 4/2/2 配额。语境题按目标词避开近 30 天的测试，同一句不复用。冷却按上海自然日计算。重复目标词的成绩也纳入统计，解读跨版本趋势时注意题型与难度变化。
+
+### 2026-12-27 学习日与语境自评
+
+日界沿用 docs/study-workload-v7.sql 的 study_learning_day_v7，当前为北京时间 01 时。按顺序执行 media-accuracy.sql、study-forms.sql，再一次性执行 study-day-alignment.sql 处理切换当晚错位的卷次。补题预算仍按自然日。定时器仍使用 current 下的 study-refill.py，新题从 study_readings 取，旧选择式题不混入自评。划词复用 LearningLookup，翻开前使用单独计数。后台只生成题目、参考答案、翻译和解析，开放题无需提交个人回答。自评 1 到 4，独立档 3 和 4 计入达标率。目标 B2+ 至 C1 由模型审题估计，非标准化定级。答错固定题或主动勾选忘词才进入 study_rechecks。隔一个学习日且至少 12 小时，7 天内可选复核，每天最多 3 个，排除当天已到期和后续已复习的词。不触碰 FSRS、同步版本或任务量。以上仅学习测评的派生信息，不包含新的个人正文。

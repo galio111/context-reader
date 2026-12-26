@@ -21,7 +21,9 @@ function readAppearance(): Appearance {
   catch { return normalizePreferences(fallback); }
 }
 
-export default function LearningLookup({ owner, title }: { owner: string; title: string }) {
+export default function LearningLookup({ owner, title, onLookup }: { owner: string; title: string; onLookup?:()=>void }) {
+  const notify = useRef(onLookup);
+  notify.current=onLookup;
   const marker = useRef<HTMLSpanElement>(null);
   const box = useRef<HTMLElement>(null);
   const [pinned, setPinned] = useState(false);
@@ -59,6 +61,7 @@ export default function LearningLookup({ owner, title }: { owner: string; title:
         const selected = selectedLearningText(root);
         if (!selected) return;
         last = range.getRangeAt(0).cloneRange();
+        notify.current?.();
         setLookup({ selected, serial: ++serial.current, target: root.closest("dialog") ?? document.body });
       }, delay);
     };

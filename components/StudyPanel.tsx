@@ -482,7 +482,7 @@ export function StudyPanel({visible,onClose,onSource,notice,homeLink,requestedTa
             completed?<div className={styles.empty}><StudyIcon name="check"/><h2>今天的计划，完成了</h2><p>已完成 {progress.finished} 个词{snapshot.today.reward_points>0?" · "+snapshot.today.reward_points+" 点已到账":""}。</p>{due>0&&<p>其余到期词会按每日计划分批安排。</p>}<button className={styles.primary} onClick={onClose}>去阅读<StudyIcon name="arrow"/></button><button onClick={()=>selectTab("rewards")}>查看奖励</button></div>:
             <div className={styles.empty}><StudyIcon name="cards"/><h2>稍后再巩固</h2><p>{queueProgress.waiting.length} 个词待复习 · 约 {Math.max(1,Math.ceil((Math.min(...queueProgress.waiting.map(c=>Date.parse(c.memory.due)))-now.getTime())/60000))} 分钟后继续</p>{queueProgress.blockedNew>0&&<p>复习完成后，可以继续学新词。</p>}<button className={styles.primary} onClick={onClose}>先去阅读<StudyIcon name="arrow"/></button></div>}
           </article>}
-          {tab==="data"&&learningSnapshot&&<StudyStats snapshot={learningSnapshot}/>}
+          {tab==="data"&&learningSnapshot&&<StudyStats owner={owner} snapshot={learningSnapshot}/>}
           {tab==="rewards"&&<StudyRewards snapshot={snapshot} busy={busy||!authoritative} onRedeem={(voucher,choice)=>void run(async()=>{
             accept(await api<StudySnapshot>({op:"redeemVoucher",milestone:voucher.milestone,unit:voucher.unit,choice}));
             setMessage("已记录兑换");

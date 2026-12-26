@@ -1,7 +1,6 @@
 """Owner-only timer. Never called from the quiz request path."""
 import json
 import pathlib
-import random
 import re
 import subprocess
 import urllib.request
@@ -17,17 +16,17 @@ with owner as (
  select o.*,l.* from owner o cross join lateral study_recent_words(o.id) l
 ), stock as materialized (
  select o.id,count(r.created_at) ai,count(*) filter(where (r.created_at at time zone 'Asia/Shanghai')::date=o.d) fresh
- from owner o left join lateral study_ready(o.id) r on true group by o.id
+ from owner o left join lateral study_read_available(o.id) r on true group by o.id
 ), candidates as (
  select l.word,l.id,l.d from learned l join stock s using(id)
  where s.ai<90 and (s.ai<60 or (s.fresh<12 and (l.reviewed at time zone 'Asia/Shanghai')::date=l.d))
  and (l.reviewed>now()-interval '48 hours' or exists(
-   select 1 from study_form_items f where f.owner_id=l.id and f.answered_at>now()-interval '48 hours'))
+   select 1 from study_form_items f where f.owner_id=l.id and f.answered_at>now()-interval '48 hours') or exists(select 1 from study_readings r where r.owner_id=l.id and r.graded_at>now()-interval '48 hours'))
  and not exists(select 1 from study_form_items f where f.owner_id=l.id and f.word=l.word
    and greatest(f.day,study_learning_day_v7(f.answered_at))>study_learning_day_v7(now())-30)
  and not exists(select 1 from study_prior_targets t where t.owner_id=l.id and t.word=l.word)
- and not exists(select 1 from study_generated g where g.owner_id=l.id and g.word=l.word
-    and not exists(select 1 from study_form_items f where f.owner_id=l.id and f.sentence=g.sentence))
+ and not exists(select 1 from study_readings r where r.owner_id=l.id and r.word=l.word
+    and (r.grade is null or study_learning_day_v7(r.graded_at)>study_learning_day_v7(now())-30))
  order by (l.reviewed>now()-interval '24 hours') desc,random()
  limit (select least(5,90-ai) from stock)
 ), batch as (
@@ -52,7 +51,7 @@ def sql(query):
 
 def complete(key, instructions, data):
     body = dict(model='deepseek-flash', thinking={'type':'disabled'},
-                response_format={'type':'json_object'}, max_tokens=1800,
+                response_format={'type':'json_object'}, max_tokens=2800,
                 messages=[{'role':'system','content':instructions},
                           {'role':'user','content':json.dumps(data,ensure_ascii=False)}])
     req = urllib.request.Request('https://api.deepseek.com/chat/completions',
@@ -61,46 +60,44 @@ def complete(key, instructions, data):
         return json.loads(json.load(res)['choices'][0]['message']['content'])['items']
 
 
+FIELDS = ('word','sentence','prompt','translation','meaning','reasoning')
+
+
 def valid(row, words):
-    if not isinstance(row,dict) or not all(isinstance(row.get(k),str) for k in ('word','sentence','answer')):
+    if not isinstance(row,dict) or not all(isinstance(row.get(k),str) for k in FIELDS):
         return False
-    word, sentence, wrong = row['word'],row['sentence'],row.get('wrong')
-    if not isinstance(wrong,list) or len(wrong)!=3 or word not in words:
-        return False
-    options=[row['answer'],*wrong]
+    word,sentence=row['word'],row['sentence']
     tokens=re.findall(r"[A-Za-z]+(?:[-'][A-Za-z]+)*",sentence.lower())
-    return (32<=len(sentence.split())<=45 and 32<=len(tokens)<=45 and tokens.count(word)==1
-            and bool(re.fullmatch(r"""[A-Z][a-zA-Z ,;:'"-]{100,490}\.""",sentence))
-            and all(isinstance(v,str) and re.fullmatch('[一-鿿]{2,14}',v) for v in options)
-            and len(set(options))==4)
+    links=set(tokens).intersection("although though despite whereas while unless because since whether even those only yet however before after until if once without rather instead".split())
+    clauses=set(tokens).intersection("who whose whom which that what when where how why".split())
+    return (word in words and 36<=len(sentence.split())<=45 and 36<=len(tokens)<=45
+            and tokens.count(word)==1 and links and clauses and len(links|clauses)>=2
+            and bool(re.fullmatch(r"""[A-Z][a-zA-Z ,;:'"-]{120,490}\.""",sentence))
+            and all(lo<=len(row[k])<=hi and re.search('[一-鿿]',row[k])
+                    for k,lo,hi in [('prompt',9,110),('translation',25,230),('reasoning',16,220),('meaning',2,40)])
+            and row['prompt'].endswith(('？','?')) and not re.search(r'[ABCD][.、)]|什么意思|何意',row['prompt']))
 
 
 def generate(key, words):
-    rows=complete(key,'''为每个英文词写一道原创英语阅读词义辨析题。只返回 JSON
-    {"items":[{"word":"原词","sentence":"...","answer":"正确中文义","wrong":["干扰义","干扰义","干扰义"]}]}。
-    一题一个完整自然的英文长句，36到42个以空格分隔的英语单词，仅用 ASCII 英文字母和基本标点，
-    句号结尾。原词必须独立原样出现且只出现一次，不变形。采用学术、报道、社会科学等多样题材，
-    运用嵌套从句和因果、让步或转折，答案需结合前后文推断，不直接下定义。四项均为2到14个纯汉字，
-    词性相同，长度接近，干扰项合理但在此语境下明确错误，利用一词多义，保证唯一解。至少两个干扰项与句子主题相关，
-    可以误导只读局部的读者，避免三个干扰项全属于同一无关领域。''',words)
-    questions=[]
+    rows=complete(key,'''每个词写一道中高难度英语深度阅读题，目标 B2+ 至 C1，原创，题材多样。只输出 JSON
+    {"items":[{"word":"原词","sentence":"英文句子","prompt":"中文开放问题？","translation":"整句准确中文翻译","meaning":"目标词在此处的中文义","reasoning":"直接回答问题并指出英文线索与逻辑"}]}。
+    每题一个信息密度高的英文长难句，目标45个词。必须展开三个分句，每个分句约15个单词，必须有明确的限定条件或反事实推理。不要压缩细节，只用 ASCII 字母、空格和基本标点，句号结尾，独立原词只出现一次，不变形。
+    每句至少包含一个从句标记 which, who, that, what, how 等，同时至少一个逻辑标记 although, whereas, unless, while, because, despite, if 等。
+    使用嵌套从句、让步、条件、隐含因果或范围限制，主题多样，不堆砌生僻词。问题用简洁自然的中文，不得翻译出目标词。问题必须围绕目标词所在的核心逻辑，
+    必须整合至少两处分散信息才能作答，不能仅凭词义回答，不要备选项、是非题或泄露答案。reasoning先用中文答题，再结合原句关键词解释。不得输出额外字段。''',words)
+    good={}
     for row in rows:
-        if not valid(row,words) or any(q['word']==row['word'] for q in questions):
-            continue
-        choices=[row['answer'],*row['wrong']]
-        random.shuffle(choices)
-        questions.append(dict(word=row['word'],sentence=row['sentence'],choices=choices))
-    if not questions:
+        if valid(row,words):
+            good[row['word']]={k:row[k] for k in FIELDS}
+    if not good:
         return []
-    checks=complete(key,'''独立为每道英语阅读题选择语境中唯一正确的中文选项，逐字抄写。
-    如果英文不自然、缺少复杂从句、干扰项不合理、词性不一致、多个选项可接受或无解，answer 留空。
-    仅返回 JSON {"items":[{"word":"原词","answer":"选项原文"}]}。''',questions)
-    accepted=[]
-    for q in questions:
-        row=next(r for r in rows if valid(r,words) and r['word']==q['word'])
-        if [c.get('answer') for c in checks if isinstance(c,dict) and c.get('word')==q['word']]==[row['answer']]:
-            accepted.append({k:row[k] for k in ('word','sentence','answer','wrong')})
-    return accepted
+    checks=complete(key,'''作为严格的英语阅读审题人，独立推断每句逻辑并核对参考答案。只输出 JSON
+    {"items":[{"word":"原词","level":"B2+或C1或reject","pass":true}]}。
+    只接受中等偏难至难的自然英文，必须有真实从句和跨分句推理。若只认目标词就能作答、问题泄题或含混、
+    明显过易或不通顺、翻译或词义有实质错误、reasoning没有回答问题或没指出依据，pass 必须为 false。''',list(good.values()))
+    return [row for word,row in good.items() if
+            [c.get('pass') is True and c.get('level') in ('B2+','C1')
+             for c in checks if isinstance(c,dict) and c.get('word')==word]==[True]]
 
 
 def main():
@@ -117,10 +114,10 @@ def main():
     payload=json.dumps(rows,ensure_ascii=False).encode().hex()
     count=sql(f"""
     with saved as (
-     insert into study_generated(owner_id,word,sentence,answer,distractors)
-     select '{owner}',a.word,a.sentence,a.answer,a.wrong from
+     insert into study_readings(owner_id,word,sentence,prompt,translation,meaning,reasoning)
+     select '{owner}',a.word,a.sentence,a.prompt,a.translation,a.meaning,a.reasoning from
        jsonb_to_recordset(convert_from(decode('{payload}','hex'),'UTF8')::jsonb)
-       as a(word text,sentence text,answer text,wrong text[])
+       as a(word text,sentence text,prompt text,translation text,meaning text,reasoning text)
      join study_recent_words('{owner}') l using(word)
      where personal_todo_owner_active('{owner}')
      on conflict do nothing returning 1
