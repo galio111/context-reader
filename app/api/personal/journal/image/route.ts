@@ -10,6 +10,9 @@ import {journalDay,experimentLog} from "@/lib/personalJournalServer";
 import {privateTodoAccess,todoResponse,todoAccessFailure} from "@/lib/privateTodoAccess";
 import {protectApiRequest,requestExternalOrigin} from "@/lib/requestSecurity";
 
+// Adjacent insertions share a Word package. Only reuse an immutable digest
+// after verifying the owner, visit and current revision below.
+let latest:{owner:string;digest:string;bytes:Buffer}|undefined;
 export async function POST(req: Request) {
   const blocked = protectApiRequest(req);
   if (blocked) return blocked;
@@ -38,7 +41,8 @@ export async function POST(req: Request) {
     if(photo.data.length>16*1024*1024) photo=await sharp(photo.data).resize(1900,1900,{fit:"inside"}).png().toBuffer({resolveWithObject:true});
   } catch (e) { return todoResponse({}, e instanceof RequestBodyTooLargeError ? 413 : 415); }
   let original: Buffer | null = null;
-  if (doc.original) {
+  if(doc.original && latest?.owner===owner.id && latest.digest===doc.original) original=latest.bytes;
+  else if (doc.original) {
     const [file] = await accountFetch<{content:string}[]>("personal_journal_files?select=content&owner_id=eq."+owner.id+"&digest=eq."+doc.original);
     if (!file) throw Error("Missing original journal");
     original = Buffer.from(file.content.slice(2),"hex");
@@ -60,6 +64,7 @@ export async function POST(req: Request) {
     });
   }
   const originalDigest = digestOf(word);
+  latest=word.length<=32*1024*1024?{owner:owner.id,digest:originalDigest,bytes:word}:undefined;
   const media:Record<string,string> = {};
   for (const hash of [digest,originalDigest]) media[hash] = "/api/personal/journal/file/"+hash+(experiment
     ? "?experiment="+experimentFileProof(owner.id,hash) : "?media="+journalMediaProof(visit,hash));

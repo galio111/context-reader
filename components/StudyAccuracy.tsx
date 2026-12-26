@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import type {Example} from "@/lib/studyAccuracy";
 import {nextCheck,summarize,type Check,type Score,type Kind} from "@/lib/studyAccuracy";
 import {studyHistoryDays} from "@/lib/studyPresentation";
@@ -13,6 +13,9 @@ const labels:Record<Kind,[string,string]>={
 const endpoint="/api/study/accuracy";
 type Report={days:Score[];seen:string[]};
 export function StudyAccuracy({today}:{today:string}){
+ const [selected,select]=useState("");
+ const dayKey=selected||today;
+ const question=useRef<HTMLDivElement>(null);
  const [data,set]=useState<Report>(),[error,warn]=useState(""),[busy,wait]=useState(false);
  const [test,ask]=useState<Check>(),[chosen,pick]=useState(""),[retry,reload]=useState(0);
  useEffect(()=>{
@@ -23,10 +26,13 @@ export function StudyAccuracy({today}:{today:string}){
   }).catch(()=>{if(!c.signal.aborted)warn("读取失败");});
   return ()=>c.abort();
  },[retry,today]);
+ useEffect(()=>{
+  if(test)question.current?.scrollIntoView({block:"center",behavior:"instant"});
+ },[test]);
  const days=studyHistoryDays([],today,14).map(d=>d.day);
  async function start(kind:Check["kind"]){
   if(!data)return;
-  wait(true);warn("");pick("");
+  wait(true);warn("");pick("");select("");
   try{
    let examples:Example[]=[];
    if(kind==="context"){
@@ -51,16 +57,18 @@ export function StudyAccuracy({today}:{today:string}){
   finally{wait(false);}
  }
  return <section className={styles.surface}>
-  <div className={styles.sectionHead}><h2>记忆与应用</h2><span>今日 · 近 14 天走势</span></div>
+  <div className={styles.sectionHead}><h2>记忆与应用</h2><select className={styles.scoreDate} value={dayKey} aria-label="查看每日正确率" onChange={e=>select(e.target.value)}>
+   {days.slice().reverse().map(day=><option key={day} value={day}>{day===today?"今天":day.slice(5).replace("-"," 月 ")+" 日"}</option>)}
+  </select></div>
   <div className={styles.accuracy}>{(Object.keys(labels) as Kind[]).map(kind=>{
-   const rows=data?.days??[],now=summarize(rows,kind,today,today),period=summarize(rows,kind,days[0],today);
+   const rows=data?.days??[],now=summarize(rows,kind,dayKey,dayKey),period=summarize(rows,kind,days[0],today);
    return <article key={kind}>
     <h3>{labels[kind][0]}</h3>
-    <div><strong>{now.percent===null?"—":now.percent+"%"}</strong> {!data?(error?"数据不可用":"读取中…"):now.total?now.hits+" / "+now.total:"今日暂无记录"}</div>
+    <div><strong>{now.percent===null?"—":now.percent+"%"}</strong> {!data?(error?"数据不可用":"读取中…"):now.total?now.hits+" / "+now.total+" 答对":(dayKey===today?"今天":dayKey.slice(5))+"暂无记录"}</div>
     <div className={styles.accuracyBars}>{days.map(day=>{
      const d=summarize(rows,kind,day,day);
      const tip=day.slice(5)+" · "+(d.total?d.hits+"/"+d.total+" 正确，"+d.percent+"%":"无记录");
-     return <span key={day} title={tip} role="img" aria-label={tip}><i style={{height:d.total?Math.max(6,d.percent!)+"%":0}}/></span>;
+     return <span key={day} data-selected={day===dayKey} title={tip} role="img" aria-label={tip}><i style={{height:d.total?Math.max(3,d.percent!)+"%":0}}/></span>;
     })}</div>
     <small>近 14 天　{!data?"—":period.total?period.percent+"% · "+period.hits+" / "+period.total:"暂无记录"}</small>
     <p>{labels[kind][1]}</p>
@@ -68,7 +76,7 @@ export function StudyAccuracy({today}:{today:string}){
    </article>;
   })}</div>
   {error&&<p role="status">{error} {error==="读取失败"&&<button onClick={()=>reload(n=>n+1)}>重试</button>}</p>}
-  {test&&<div className={styles.check}>
+  {test&&<div ref={question} className={styles.check}>
     <b>{test.word}</b>　{test.sentence?"在下句中是什么意思？":"最接近哪个意思？"}
     {test.sentence&&<p lang="en">{test.sentence}</p>}
     <div>{test.choices.map(c=><button key={c} disabled={busy||!!chosen} onClick={()=>void answer(c)}>{c}</button>)}</div>

@@ -36,3 +36,14 @@ test("weighted totals, missing values and fixed check exhaustion",async()=>{
  }
  assert.equal(await nextCheck("fixed",[],seen,day),null);
 });
+
+test("context quiz discards answered examples and never duplicates the right choice",()=>{
+ const examples=["树枝","上升","依赖","季节","上升","树枝的末端"].map((answer,i)=>({
+   question:String(i),word:"word"+i,answer,pos:"n",sentence:"Example "+i
+ }));
+ const check=nextCheck("context",examples,new Set(["0"]),"2026-12-26");
+ assert.equal(check?.question,"1");
+ assert.equal(check?.answer,"上升");
+ assert.equal(new Set(check?.choices).size,4);
+ assert.equal(nextCheck("context",examples.slice(0,2),new Set(),"2026-12-26"),null);
+});

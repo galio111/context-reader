@@ -334,8 +334,15 @@
 .batch > div { display: flex; gap: 8px; flex-wrap: wrap; }
 .batch progress { display: block; margin-top: 14px; width: 100%; height: 9px; accent-color: var(--study-accent); }
 
-.accuracy{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px;margin-top:14px}
+.accuracy{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
 .accuracy article,.check{background:var(--study-soft);border-radius:14px;padding:16px;color:var(--study-muted);font-size:13px;line-height:1.6}
+.accuracy article{display:flex;align-items:flex-start;flex-direction:column}
+.accuracy article p{margin:8px 0 12px}
+.accuracy article button{margin-top:auto}
+.accuracyBars{width:100%}
+.accuracyBars span[data-selected=true]{outline:1px solid var(--study-muted);outline-offset:1px}
+.scoreDate{min-height:44px;padding:0 10px;background:var(--study-soft);color:var(--study-ink);border:1px solid var(--study-line);border-radius:10px;cursor:pointer}
+@media(max-width:700px){.accuracy{grid-template-columns:1fr}}
 .accuracy h3,.check b{font-size:16px;color:var(--study-ink);margin:0}
 .accuracy strong{font-size:30px;font-variant-numeric:tabular-nums;color:var(--study-accent);margin-right:6px}
 .accuracyBars{display:flex;gap:4px;height:48px;margin:8px 0}
