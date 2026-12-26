@@ -23,11 +23,20 @@ snapshot.state.tasks.push(...["准备实验报告","整理文献","确认汇报�
 snapshot.state.tasks.push({...task,id:"late",date:dayAfter(-2),title:"取回打印的资料"});
 snapshot.state.events=[{id:"ended",frequency:"once",title:"已过的日程",startDate:dayAfter(-2),endDate:"",startTime:"",endTime:"",weekdays:[],monthDay:1,color:"#345678"}];
 snapshot.state.tasks.find(t=>t.id==="focus-2").sortOrder=1;
+const pictures=new Map();
 const backend = createServer(async (req,res) => {
   const url = new URL(req.url,"http://localhost");
   res.setHeader("content-type","application/json");
   if (url.pathname === "/auth/v1/user") return res.end(JSON.stringify({id:"bfe3f945-e2b6-4104-9d47-20413df49a30",aud:"authenticated"}));
   if (url.pathname === "/rest/v1/rpc/personal_todo_owner_active") return res.end("true");
+  if(url.pathname==="/rest/v1/todo_note_images"){
+    if(req.method==="POST"){
+      const chunks=[];for await(const chunk of req)chunks.push(chunk);
+      const row=JSON.parse(Buffer.concat(chunks).toString());pictures.set(row.digest,row);
+      res.statusCode=201;return res.end();
+    }
+    return res.end(JSON.stringify([pictures.get(url.searchParams.get("digest").slice(3))]));
+  }
   if (url.pathname === "/rest/v1/personal_todo_workspace") {
     if (req.method === "PATCH") {
       assert.equal(url.searchParams.get("revision"), "eq."+snapshot.revision);
@@ -169,9 +178,25 @@ try {
   };
   await toggleCollection("用照片记录季节变化");
   await page.locator(".td-collection summary").first().click();
+  await page.locator('.td-collection input[type="file"]').setInputFiles("public/lanyard/lanyard.png");
+  await page.waitForFunction(()=>document.querySelector('img[alt="备注图片"]')?.naturalWidth>0);
+  await click("放大查看备注图片");
+  await page.getByRole("dialog",{name:"图片预览"}).waitFor();
+  await page.getByRole("dialog",{name:"图片预览"}).getByText("关闭").click();
   await click("移到心愿清单");
   await page.getByText("已移到心愿清单",{exact:true}).waitFor();
   await navigate("心愿清单");
+  await page.locator(".td-collection summary").first().click();
+  await page.waitForFunction(()=>document.querySelector('img[alt="备注图片"]')?.naturalWidth>0);
+  await page.locator(".td-collection textarea").evaluate(async el=>{
+    const blob=await (await fetch("/lanyard/card-atlas.webp")).blob();
+    const data=new DataTransfer();data.items.add(new File([blob],"paste.webp",{type:"image/webp"}));
+    el.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}));
+  });
+  await page.waitForFunction(()=>document.querySelectorAll('img[alt="备注图片"]').length===2);
+  await page.locator(".td-collection").getByText("保存",{exact:true}).click();
+  await page.getByText("已保存",{exact:true}).waitFor();
+  assert.equal(snapshot.state.wishes[0].images.length,2);
   await page.getByLabel("想做的事…").fill("沿海骑行");
   await click("添加");
   await page.getByText(/沿海骑行/).first().waitFor();

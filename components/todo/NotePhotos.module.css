@@ -1,0 +1,10 @@
+.note{grid-column:1/-1;min-width:0}
+.note small{margin-left:10px}
+.gallery{display:flex;flex-wrap:wrap;gap:10px;padding-block:8px}
+.gallery>div{display:grid;justify-items:center}
+.gallery button,.note button{cursor:pointer;min-height:44px}
+.gallery button img{display:block;object-fit:cover;width:84px;height:84px;border-radius:8px}
+.zoom{margin:auto;background:transparent;border:0;padding:0;cursor:zoom-out}
+.zoom::backdrop{background:#080b11e8}
+.zoom img{max-width:92vw;max-height:84dvh;object-fit:contain;display:block}
+.zoom button{background:white;color:#222;display:block;margin:0 0 6px auto;border-radius:8px;padding:6px 14px}

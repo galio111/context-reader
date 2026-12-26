@@ -3,7 +3,7 @@ import { createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 
 const derive = promisify(scrypt);
-const idleLimit = 24 * 60 * 60 * 1000;
+const idleLimit = 5 * 60 * 1000;
 type Visit = { owner: string; mediaId: string; lastSeen: number };
 const runtime = globalThis as typeof globalThis & { journalVisits?: Map<string, Visit> };
 const visits = runtime.journalVisits ??= new Map<string, Visit>();

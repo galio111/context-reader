@@ -6,7 +6,7 @@ import { readJsonBody } from "@/lib/limitedBody";
 import { validDay, validJournalEdit } from "@/lib/personalJournal";
 import { accountFetch } from "@/lib/accountStore";
 import { experimentFileProof, hasJournalVisit, journalMediaProof } from "@/lib/journalVisits";
-import { journalDates, journalDay, experimentLog } from "@/lib/personalJournalServer";
+import { journalIndex, journalDates, journalDay, experimentLog } from "@/lib/personalJournalServer";
 
 export async function GET(req: Request) {
   const owner = await privateTodoAccess();
@@ -15,6 +15,12 @@ export async function GET(req: Request) {
   const experiment = searchParams.get("scope") === "experiment";
   const key = req.headers.get("x-journal-visit") || "";
   if (!experiment && !hasJournalVisit(owner.id, key)) return todoResponse({error: "请先输入日记密码。"}, 423);
+  if (!experiment && searchParams.has("index")) {
+    const docs=await journalIndex(owner.id);
+    const hashes=new Set(docs.flatMap(d=>d.blocks.flatMap(b=>b.kind==="image"&&b.file?[b.file]:[])));
+    const small=await accountFetch<{digest:string;preview:string}[]>("journal_thumbnails?select=digest,preview&owner_id=eq."+owner.id+"&limit=500").catch(()=>[]);
+    return todoResponse({docs,thumbs:Object.fromEntries(small.filter(t=>hashes.has(t.digest)).map(t=>[t.digest,"data:image/webp;base64,"+t.preview]))});
+  }
   const day = searchParams.get("day");
   if (!experiment && !validDay(day)) return todoResponse({error: "日期无效。"}, 400);
   if (experiment && searchParams.has("since")) {

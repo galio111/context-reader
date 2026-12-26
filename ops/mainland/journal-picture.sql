@@ -16,9 +16,13 @@ begin
  end if;
  if current_revision is distinct from p_revision then return null; end if;
  insert into public.personal_journal_files(owner_id,digest,mime,content) values
- (p_owner,encode(sha256(pic),'hex'),'image/png',pic),
  (p_owner,new_original,'application/vnd.openxmlformats-officedocument.wordprocessingml.document',word)
  on conflict do nothing;
+ if pic is not null then
+ insert into public.personal_journal_files(owner_id,digest,mime,content) values
+ (p_owner,encode(sha256(pic),'hex'),case when get_byte(pic,0)=255 then 'image/jpeg' else 'image/png' end,pic)
+ on conflict do nothing;
+ end if;
  if p_day='experiment' then
    update public.personal_experiment_log set word_digest=coalesce(word_digest,case when not web_original then original end),
      web_original=true,original=new_original,

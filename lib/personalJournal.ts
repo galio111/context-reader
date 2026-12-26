@@ -26,3 +26,10 @@ export function validJournalEdit(input:unknown, experiment=false):input is Pick<
   return (experiment ? d.day==="experiment" : validDay(d.day))&&Number.isSafeInteger(d.revision)&&d.revision>=0&&typeof d.note==="string"&&d.note.length<=300000&&
     !!d.edits&&typeof d.edits==="object"&&!Array.isArray(d.edits)&&Object.entries(d.edits).every(([k,v])=>/^[0-9a-f]{32}-[1-9][0-9]{0,5}$/.test(k)&&typeof v==="string"&&v.length<=300000);
 }
+
+export function journalCounts(doc:JournalDay) {
+  return {
+    words:dayText(doc).match(/[\p{L}\p{N}]/gu)?.length ?? 0,
+    images:doc.blocks.filter(b=>b.kind==="image").length
+  };
+}

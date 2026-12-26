@@ -79,31 +79,61 @@ export function JournalGate({children,title="日记专区"}: {children: ReactNod
   const [reset, setReset] = useState(0);
 
   useEffect(() => {
-    function forget() {
-      lifecycle.current++;
-      if (visit.current) release(visit.current);
-      visit.current = "";
-      waiting.current.splice(0).forEach(resolve => resolve(""));
-    }
-    function lock() {
-      forget();
-      flushSync(() => { setOpened(false); setLocked(true); setReset(n => n + 1); });
+    const storage = "journal.return";
+    let pending = false;
+    let active=true;
+    function remember() {
+      if (!visit.current) return;
+      void fetch(endpoint,{method:"PUT",keepalive:true,headers:{"x-journal-visit":visit.current}}).catch(()=>{});
+      try { sessionStorage.setItem(storage,JSON.stringify([visit.current,Date.now()])); } catch {}
     }
     function conceal() {
-      if (document.visibilityState !== "hidden") return;
-      forget();
-      // Keep an unsaved draft mounted behind the keypad while the tab is away.
-      flushSync(() => { setLocked(true); setReset(n => n + 1); });
+      lifecycle.current++;
+      remember();
+      flushSync(() => setLocked(true));
     }
-    function restore(event: PageTransitionEvent) { if (event.persisted) lock(); }
-    document.addEventListener("visibilitychange", conceal);
-    window.addEventListener("pagehide", lock);
-    window.addEventListener("pageshow", restore);
+    async function restore() {
+      if (!active || document.hidden || pending) return;
+      let key="", left=0;
+      try { [key,left]=JSON.parse(sessionStorage.getItem(storage) || "[]"); } catch {}
+      if (!key || Date.now()-left>=300000) {
+        if (key) release(key);
+        visit.current="";
+        setReset(n=>n+1);
+        return;
+      }
+      const before=lifecycle.current;
+      pending=true;
+      const res=await fetch(endpoint,{method:"PUT",headers:{"x-journal-visit":key},cache:"no-store"}).catch(()=>null);
+      pending=false;
+      if (before!==lifecycle.current) { if(document.hidden)return; if(!visit.current)void restore(); return; }
+      if (!res?.ok) { visit.current=""; return; }
+      visit.current=key;
+      setOpened(true); setLocked(false);
+      waiting.current.splice(0).forEach(resolve=>resolve(key));
+    }
+    function visibility() { if(document.hidden) conceal(); else void restore(); }
+    function show(e:PageTransitionEvent){if(e.persisted) void restore();}
+    void restore();
+    const pulse = window.setInterval(()=>{
+      if (!document.hidden && visit.current) {
+        void fetch(endpoint,{method:"PUT",headers:{"x-journal-visit":visit.current}}).then(r=>{
+          if(r.status===423) setLocked(true);
+        }).catch(()=>{});
+      }
+    },60000);
+    document.addEventListener("visibilitychange",visibility);
+    window.addEventListener("pagehide",conceal);
+    window.addEventListener("pageshow",show);
     return () => {
-      document.removeEventListener("visibilitychange", conceal);
-      window.removeEventListener("pagehide", lock);
-      window.removeEventListener("pageshow", restore);
-      forget();
+      active=false;
+      window.clearInterval(pulse);
+      document.removeEventListener("visibilitychange",visibility);
+      window.removeEventListener("pagehide",conceal);
+      window.removeEventListener("pageshow",show);
+      if(!document.hidden) remember();
+      lifecycle.current++;
+      waiting.current.splice(0).forEach(resolve=>resolve(""));
     };
   }, []);
 
@@ -116,6 +146,7 @@ export function JournalGate({children,title="日记专区"}: {children: ReactNod
       response.status === 429 ? "尝试次数过多，请稍后再试。" : "暂时无法验证，请重试。");
     const {visit: key} = await response.json();
     if (before !== lifecycle.current) { release(key); return; }
+    lifecycle.current++;
     visit.current = key;
     setOpened(true); setLocked(false); setGeneration(n => n + 1);
     waiting.current.splice(0).forEach(resolve => resolve(key));

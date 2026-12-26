@@ -70,7 +70,7 @@ const fixtures = createServer((req, res) => {
     req.setEncoding("utf8").on("data",chunk=>raw+=chunk).on("end",()=>{
       const v=JSON.parse(raw), day=v.p_day;
       for (const [value,mime] of [[v.p_picture,"image/png"],[v.p_word,"application/vnd.openxmlformats-officedocument.wordprocessingml.document"]]) {
-        const bytes=Buffer.from(value,"base64");pastedFiles.set(hash(bytes),{mime,content:"\\x"+bytes.toString("hex")});
+        if(!value)continue; const bytes=Buffer.from(value,"base64");pastedFiles.set(hash(bytes),{mime,content:"\\x"+bytes.toString("hex")});
       }
       const doc={day,note:v.p_note,edits:{},original:hash(Buffer.from(v.p_word,"base64")),blocks:v.p_blocks,revision:v.p_revision+1};
       if(day==="experiment") Object.assign(experimentDoc,doc);
@@ -241,7 +241,7 @@ try {
     failDay = first;
     await choose(first);
     await page.getByRole("alert").filter({hasText: "无法读取"}).waitFor();
-    await expectDay(third);
+    await expectDay(first); // The last confirmed local copy remains visible.
     failDay = null;
     await page.getByRole("alert").filter({hasText: "无法读取"}).getByRole("button", {name: "重试"}).click();
     await expectDay(first);
@@ -283,6 +283,14 @@ try {
     const selectedResponse=await selected;
     assert.equal(selectedResponse.status(),200);
     assert.equal((await selectedResponse.json()).doc.blocks.filter(b=>b.kind==="image").length,2);
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll("figure img")).filter(img=>img.naturalWidth>0).length===2);
+    page.once("dialog",d=>d.accept());
+    const removed=page.waitForResponse(r=>r.url().includes("remove="));
+    await page.getByRole("button",{name:"删除图片"}).first().click();
+    const afterDelete=await (await removed).json();
+    assert.equal(afterDelete.doc.blocks.filter(b=>b.kind==="image").length,1);
+    assert.ok(!afterDelete.doc.blocks.some(b=>b.id===pic.id));
+    await page.getByText("图片已删除").waitFor();
     assert.equal(await page.evaluate(() => window.lostJournal), false);
     await choose(first);
     await expectDay(first);
@@ -310,6 +318,10 @@ try {
     await page.getByRole("button",{name:"编辑此处"}).click();
     await expectDay(second);
     assert.deepEqual(await note.evaluate(el=>[el.selectionStart,el.selectionEnd]),[2,6]);
+    await page.reload();
+    await expectDay(second);
+    await page.evaluate(()=>sessionStorage.removeItem("journal.return"));
+    await page.route("**/api/personal/journal/visit",route=>route.request().method()==="PUT"?route.fulfill({status:423,json:{}}):route.continue());
     await page.reload();
     await page.getByText("请输入日记密码").waitFor();
     assert.equal(await note.count(), 0);

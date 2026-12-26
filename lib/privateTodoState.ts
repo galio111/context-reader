@@ -1,4 +1,4 @@
-export type Idea = {id:string;title:string;created:string;notes?:string;source?:string};
+export type Idea = {id:string;title:string;created:string;notes?:string;images?:string[];source?:string};
 export type Project = Idea & {start?:string;end?:string;status:"active"|"paused"|"archived";progressDay?:string};
 export type Signal = "reviewGoal"|"study"|"journal"|"experiment"|"research";
 export type HabitRule = {
@@ -29,7 +29,7 @@ export type TodoTask = {
   deadlineHistory?: {from: string; to: string; fromTime: string; toTime: string; changed: number}[];
   sortOrder?: number;
   projectId?:string; milestone?:boolean; dependsOn?:string; waitingFor?:string;
-  scene?:string; energy?:string; notes?:string;
+  scene?:string; energy?:string; notes?:string;images?:string[];
   steps?:{title:string;done:boolean}[];
   actualMinutes?:number; remainingMinutes?:number;
   habit?:HabitRule; changes?:ChangeLog[]; organized?:boolean;
@@ -111,9 +111,12 @@ function habit(v:unknown){
     && (v.leave===undefined||Array.isArray(v.leave)&&v.leave.every(r=>object(r)&&date(r.from)&&date(r.to)&&r.from<=r.to))
     && signal(v.signal)&&(v.paused===undefined||date(v.paused))&&(v.muted===undefined||date(v.muted));
 }
+function validImages(v:unknown){
+  return v===undefined || Array.isArray(v)&&v.length<=30&&v.every(id=>typeof id==="string"&&/^[0-9a-f]{64}$/.test(id))&&new Set(v).size===v.length;
+}
 function collection(v:unknown,project=false){
   return v===undefined || Array.isArray(v) && v.every(i=>object(i)&&text(i.id,160)&&text(i.title,4096)&&date(i.created)
-    && optional(i.notes,32000)&&optional(i.source)
+    && validImages(i.images)&&optional(i.notes,32000)&&optional(i.source)
     && (!project || ((i.status==="active"||i.status==="paused"||i.status==="archived")
       && (i.start===undefined||date(i.start))&&(i.end===undefined||date(i.end))
       && (!i.start||!i.end||i.start<=i.end)&&(i.progressDay===undefined||date(i.progressDay)))))&&unique(v.map(i=>i.id));
@@ -126,7 +129,7 @@ function task(value: unknown): value is TodoTask {
     && integer(value.lead, 0, 3650) && typeof value.daily === "boolean" && missed(value.missed)
     && ["", "high", "normal", "low"].includes(String(value.priority)) && typeof value.priority === "string"
     && [value.projectId,value.dependsOn,value.energy,value.scene].every(v=>optional(v,160))
-    && optional(value.notes,32000)&&optional(value.waitingFor)
+    && validImages(value.images)&&optional(value.notes,32000)&&optional(value.waitingFor)
     && [value.milestone,value.organized].every(v=>v===undefined||typeof v==="boolean")
     && [value.actualMinutes,value.remainingMinutes].every(v=>v===undefined||integer(v,0,5256000))
     && (value.steps===undefined||Array.isArray(value.steps)&&value.steps.every(i=>object(i)&&text(i.title,4096)&&typeof i.done==="boolean"))

@@ -1,5 +1,6 @@
 "use client";
 import {useEffect, useRef, useState, type FormEvent, type ReactNode} from "react";
+import {Gallery} from "./NotePhotos";
 import {HabitFields} from "./TaskDetails";
 import {categoryColor,categoryPalette,priorityCode} from "./daily-plan";
 import {dueTime,isoDay,plusDays,defaultUrgentColor,priorityLabels,priorityChoice,priorityFields, type Task, type Settings, type CategoryRename} from "./planner-model";
@@ -58,6 +59,7 @@ export function InlineEditor({task,categories, save, cancel}: {state:import("./p
     </div>
     </details>
     {!draft.daily && <>
+      <Gallery images={draft.images??[]}/>
       <label>备注<textarea maxLength={32000} rows={2} value={draft.notes||""} onChange={e=>update("notes",e.target.value)}/></label>
       <label>任务状态<select value={draft.disposition||""} onChange={e=>update("disposition",(e.target.value||undefined) as Task["disposition"])}><option value="">待执行</option><option value="waiting">等待中</option><option value="cancelled">已取消</option></select></label>
     </>}

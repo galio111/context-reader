@@ -65,4 +65,4 @@ export async function middleware(request: NextRequest) {
 }
 
 // These handlers apply the API and owner guards before reading the original request stream.
-export const config = { matcher: ["/((?!(?:api/personal/journal/image|api/todo)/?$).*)"], runtime: "nodejs" };
+export const config = { matcher: ["/((?!(?:api/personal/journal/image|api/todo/photo|api/todo)/?$).*)"], runtime: "nodejs" };

@@ -49,3 +49,12 @@ export async function searchJournal(owner: string, query: string, before: string
   }
   return {matches, next: before};
 }
+
+export async function journalIndex(owner:string) {
+  const docs:JournalDay[]=[];
+  for(let offset=0;;offset+=100) {
+    const rows=await accountFetch<JournalDay[]>("personal_journal_days?select=day,revision,original,blocks,edits,note&owner_id=eq."+owner+"&order=day.desc&limit=100&offset="+offset);
+    docs.push(...rows);
+    if(rows.length<100) return docs;
+  }
+}

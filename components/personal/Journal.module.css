@@ -46,3 +46,7 @@
 .menuItems :is(a,button):hover,.menu summary:hover {background:var(--rail)}
 .menuItems .archiveButton {display:none}
 @media(max-width:700px){.menuItems .archiveButton{display:flex}}
+.count{font-variant-numeric:tabular-nums;margin-right:auto;white-space:nowrap}
+.photo{position:relative}
+.photo button{position:absolute;right:6px;top:6px;background:var(--page);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;min-height:44px}
+@media(max-width:700px){.count{font-size:12px}.count~input[type=search]{width:9em;flex:1;min-width:7em}}

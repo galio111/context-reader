@@ -60,15 +60,16 @@ export async function insertJournalPicture(doc: JournalDay, original: Buffer | n
     }
     const digest = digestOf(image);
     const id = "cr" + randomUUID().replaceAll("-","");
-    const filename = "cr-" + digest + ".png";
-    zip.file("word/media/" + filename, image);
+    const ext=image[0]===255?"jpeg":"png";
+    const filename = "cr-" + digest + "."+ext;
+    zip.file("word/media/" + filename, image,{compression:"STORE"});
     const rel = rels.window.document.createElementNS(relNamespace,"Relationship");
     rel.setAttribute("Id",id); rel.setAttribute("Type",R+"/image"); rel.setAttribute("Target","media/"+filename);
     rels.window.document.documentElement.appendChild(rel);
     const typeRoot = types.window.document.documentElement;
-    if (!Array.from(typeRoot.children).some(el => el.getAttribute("Extension")?.toLowerCase() === "png")) {
+    if (!Array.from(typeRoot.children).some(el => el.getAttribute("Extension")?.toLowerCase() === ext)) {
       const entry = types.window.document.createElementNS(typeRoot.namespaceURI,"Default");
-      entry.setAttribute("Extension","png"); entry.setAttribute("ContentType","image/png"); typeRoot.appendChild(entry);
+      entry.setAttribute("Extension",ext); entry.setAttribute("ContentType","image/"+ext); typeRoot.appendChild(entry);
     }
     const scale = Math.min(1, 560 / width);
     const cx = Math.round(width*scale*9525), cy = Math.round(height*scale*9525);
@@ -89,4 +90,42 @@ export async function insertJournalPicture(doc: JournalDay, original: Buffer | n
   } finally {
     main.window.close(); rels.window.close(); types.window.close();
   }
+}
+
+// Preserve paragraph positions for pending text edits. Match the occurrence even
+// when several drawings share the same Word relationship or paragraph.
+export async function removeJournalPicture(doc:JournalDay,original:Buffer|null,id:string) {
+  const target=doc.blocks.find(b=>b.id===id && b.kind==="image");
+  if(!target?.file || !original) throw Error("Missing image");
+  const zip=await JSZip.loadAsync(original);
+  const main=new JSDOM(await zip.file("word/document.xml")!.async("string"),{contentType:"application/xml"});
+  const rels=new JSDOM(await zip.file(relationships)!.async("string"),{contentType:"application/xml"});
+  try {
+    const document=main.window.document;
+    const p=Array.from(document.getElementsByTagNameNS(W,"body")[0].children).filter(e=>e.namespaceURI===W&&e.localName==="p")[target.p];
+    let skip=doc.blocks.slice(0,doc.blocks.indexOf(target)).filter(b=>b.p===target.p&&b.file===target.file&&b.kind==="image").length;
+    for(const im of Array.from(p.getElementsByTagNameNS(A,"blip"))) {
+      const rid=im.getAttributeNS(R,"embed");
+      const links=Array.from(rels.window.document.documentElement.children);
+      const link=links.find(e=>e.getAttribute("Id")===rid);
+      const path=link?.getAttribute("Target");
+      if(!path || !/^media\/[^/]+$/.test(path)) continue;
+      const file=zip.file("word/"+path);
+      if(!file || digestOf(await file.async("nodebuffer"))!==target.file) continue;
+      if(skip>0){skip--;continue;}
+      let drawing:Element|null=im;
+      while(drawing && drawing.localName!=="drawing") drawing=drawing.parentElement;
+      if(!drawing || drawing.getElementsByTagNameNS(A,"blip").length!==1) break;
+      drawing.remove();
+      if(!Array.from(document.getElementsByTagNameNS(A,"blip")).some(e=>e.getAttributeNS(R,"embed")===rid)){
+        link?.remove();
+        if(path.startsWith("media/cr-") && !links.some(e=>e!==link&&e.getAttribute("Target")===path)) zip.remove("word/"+path);
+      }
+      zip.file("word/document.xml",main.serialize());
+      zip.file(relationships,rels.serialize());
+      const word=await zip.generateAsync({type:"nodebuffer",compression:"DEFLATE"});
+      return {word,blocks:doc.blocks.filter(b=>b!==target),note:doc.note,digest:target.file};
+    }
+    throw Error("Cannot identify drawing safely");
+  } finally {main.window.close();rels.window.close();}
 }

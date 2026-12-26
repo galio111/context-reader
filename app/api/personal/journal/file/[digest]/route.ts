@@ -1,6 +1,12 @@
 import { allowsExperimentFile, allowsJournalMedia, hasJournalVisit } from "@/lib/journalVisits";
 import { privateTodoAccess,todoPrivateHeaders,todoResponse,todoAccessFailure } from "@/lib/privateTodoAccess";
 import { accountFetch } from "@/lib/accountStore";
+import sharp from "sharp";
+const previews=new Map<string,Buffer>();
+let size=0;
+function previewResponse(data:Buffer){
+  return new Response(new Uint8Array(data),{headers:{...todoPrivateHeaders,"Content-Type":"image/webp"}});
+}
 export async function GET(req:Request,{params}:{params:Promise<{digest:string}>}) {
   const a=await privateTodoAccess();
   if(a.kind!=="owner") return todoAccessFailure(a.kind);
@@ -12,9 +18,25 @@ export async function GET(req:Request,{params}:{params:Promise<{digest:string}>}
     allowsJournalMedia(a.id, digest, searchParams.get("media") || "");
   const experiment = allowsExperimentFile(a.id, digest, searchParams.get("experiment") || "");
   if (!experiment && !embedded && !hasJournalVisit(a.id, req.headers.get("x-journal-visit") || "")) return todoResponse({}, 423);
+  const preview=searchParams.has("preview"), key=a.id+":"+digest;
+  const cached=preview && previews.get(key);
+  if(cached) return previewResponse(cached);
   const [file]=await accountFetch<{mime:string;content:string}[]>("personal_journal_files?select=mime,content&owner_id=eq."+a.id+"&digest=eq."+digest);
   if(!file) return todoResponse({},404);
   const bytes=Buffer.from(file.content.slice(2),"hex");
+  if(preview && file.mime.startsWith("image/")){
+    try {
+      const small=await sharp(bytes).rotate().resize(1080,1080,{fit:"inside",withoutEnlargement:true}).webp({quality:80,effort:2}).toBuffer();
+      if(!previews.has(key)){
+        previews.set(key,small); size+=small.length;
+        while(size>48*1024*1024 || previews.size>512){
+          const oldest=previews.keys().next().value!;
+          size-=previews.get(oldest)!.length; previews.delete(oldest);
+        }
+      }
+      return previewResponse(small);
+    } catch { /* Serve the original when conversion is unsupported. */ }
+  }
   const headers=new Headers({...todoPrivateHeaders,"Content-Type":file.mime,"X-Content-Type-Options":"nosniff","Accept-Ranges":"bytes"});
   const range=req.headers.get("range");
   if(range) {

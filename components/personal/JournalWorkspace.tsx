@@ -3,12 +3,31 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { detachedEdits, journalFields, validDay, type JournalDay } from "@/lib/personalJournal";
+import { journalCounts, detachedEdits, journalFields, validDay, type JournalDay } from "@/lib/personalJournal";
 import { useJournalAccess } from "./JournalGate";
 import {experimentHits, type JournalSearchPage} from "@/lib/experimentSearch";
 import s from "./Journal.module.css";
 
 type JournalData = {dates: string[]; doc: JournalDay; media: Record<string, string>};
+
+// Reduce large camera uploads before crossing the network. Keep small clipboard
+// screenshots lossless, and fall back to the server decoder on unsupported inputs.
+async function uploadBody(file:File){
+  if(file.type!=="image/jpeg" || file.size<900000 || file.size>32*1024*1024)return file;
+  try{
+    const bitmap=await createImageBitmap(file);
+    try{
+      const factor=Math.min(1,2560/Math.max(bitmap.width,bitmap.height));
+      const canvas=document.createElement("canvas");
+      canvas.width=Math.max(1,Math.round(bitmap.width*factor));
+      canvas.height=Math.max(1,Math.round(bitmap.height*factor));
+      canvas.getContext("2d")!.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,"image/jpeg",0.91));
+      if(blob && blob.size<file.size)return blob;
+    }finally{bitmap.close();}
+  }catch{}
+  return file;
+}
 
 export function JournalWorkspace({today,experiment=false}: {today: string;experiment?:boolean}) {
   const {request, generation} = useJournalAccess(experiment);
@@ -42,6 +61,56 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const index=useRef(new Map<string,JournalDay>());
+  const [indexed,setIndexed]=useState(0);
+  const [pending,setPending]=useState<string[]>([]);
+  const [removing,setRemoving]=useState("");
+  const thumbs=useRef<Record<string,string>>({});
+  const photos=useRef(new Map<string,string>());
+  const fetching=useRef(new Set<string>());
+  const [,paint]=useState(0);
+  const warm=useCallback((entry?:JournalDay,limit=8)=>{
+    if(experiment || !entry) return;
+    for(const b of entry.blocks.filter(b=>b.kind==="image").slice(0,limit)){
+      const hash=b.file;
+      if(!hash || photos.current.has(hash)||fetching.current.has(hash)) continue;
+      fetching.current.add(hash);
+      void request("/api/personal/journal/file/"+hash+"?preview=1").then(async r=>{
+        if(!r.ok)return;
+        const blob=await r.blob();
+        if(!fetching.current.has(hash)) return;
+        const url=URL.createObjectURL(blob);
+        photos.current.set(hash,url);
+        const img=new Image();img.src=url;
+        while(photos.current.size>96){
+          const first=photos.current.keys().next().value!;
+          URL.revokeObjectURL(photos.current.get(first)!); photos.current.delete(first);
+        }
+        paint(n=>n+1);
+      }).catch(()=>{}).finally(()=>{fetching.current.delete(hash);if(!photos.current.has(hash))paint(n=>n+1);});
+    }
+  },[request,experiment]);
+  useEffect(()=>{
+    const urls=photos.current,queue=fetching.current;
+    return ()=>{queue.clear();urls.forEach(url=>URL.revokeObjectURL(url));urls.clear();};
+  },[]);
+  useEffect(()=>{
+    if(experiment)return;
+    const controller=new AbortController();
+    void request(endpoint+"?index=1",{signal:controller.signal}).then(async r=>{
+      if(!r.ok)return;
+      const {docs,thumbs:small}:{docs:JournalDay[];thumbs:Record<string,string>}=await r.json();
+      if(controller.signal.aborted)return;
+      thumbs.current=small;
+      for(const url of Object.values(small).slice(0,96)){
+        const img=new Image();img.src=url;
+      }
+      for(const d of docs) if((index.current.get(d.day)?.revision??-1)<=d.revision) index.current.set(d.day,d);
+      setIndexed(n=>n+1);
+      for(const d of docs.filter(d=>d.blocks.some(b=>b.kind==="image")).slice(0,4))warm(d,2);
+    }).catch(()=>{});
+    return ()=>controller.abort();
+  },[experiment,endpoint,generation,request,warm]);
   function changeDraft(value: JournalDay | null) {
     currentDraft.current = value;
     setDraft(value);
@@ -60,6 +129,7 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
         if (!r.ok) throw Error();
         const {revision} = await r.json();
         const stored = {...snapshot,revision};
+        index.current.set(stored.day,stored);
         savedDoc.current = stored;
         setData(previous => previous?.doc.day === stored.day ? {...previous,doc:stored,
           dates:previous.dates.includes(stored.day) ? previous.dates : [...previous.dates,stored.day].sort().reverse()} : previous);
@@ -94,11 +164,20 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
         }
       }
       try {
+        const cached=!experiment && index.current.get(day);
+        if(cached && savedDoc.current && savedDoc.current.day!==day){
+          savedDoc.current=cached;
+          setData(old=>old && {...old,doc:cached,media:{}});
+          insertion.current={field:"note",offset:cached.note.length};
+          warm(cached);
+        }
         const response = await request(experiment?endpoint:endpoint+"?day="+day, {signal: controller.signal});
         if (!response.ok) throw new Error();
         const result: JournalData = await response.json();
         if (controller.signal.aborted) return;
         if (savedDoc.current?.day === day && savedDoc.current.revision > result.doc.revision) return;
+        index.current.set(day,result.doc);
+        warm(result.doc);
         savedDoc.current = result.doc;
         setData(result);
         // Unlocking again refreshes attachment links and keeps the draft's original revision.
@@ -113,7 +192,7 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
     }
     void load();
     return () => controller.abort();
-  }, [day, request, generation, attempt, endpoint, experiment, save]);
+  }, [day, request, generation, attempt, endpoint, experiment, save,warm]);
 
   useEffect(() => {
     if (!experiment) return;
@@ -148,6 +227,20 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
   },[endpoint,experiment,request]);
 
   const doc = draft ?? data?.doc;
+  const otherCounts=useMemo(()=>{
+    if(!indexed)return null;
+    const result={images:0,words:0};
+    for(const d of index.current.values()) if(d.day!==day){
+      const count=journalCounts(d);
+      result.images+=count.images;result.words+=count.words;
+    }
+    return result;
+  },[indexed,day]);
+  const totals=useMemo(()=>{
+    if(!otherCounts || !doc || doc.day!==day)return null;
+    const count=journalCounts(doc);
+    return {words:otherCounts.words+count.words,images:otherCounts.images+count.images};
+  },[otherCounts,doc,day]);
   const searching = !!term;
   const hits = useMemo(() => doc && searching ? experimentHits(journalFields(doc), term) : [], [doc, searching, term]);
   const active=hits.length?Math.min(position,hits.length-1):0;
@@ -327,9 +420,28 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
     setSaveError(false);
     setMessage("");
   }
+  function removeImage(id:string){
+    if(readOnly || upload.current || !confirm("从日记和 Word 中删除这张图片？"))return;
+    setRemoving(id);setUploading(true);
+    upload.current=(async()=>{
+      if(!await save())return;
+      const base=savedDoc.current!;
+      const q=new URLSearchParams({day:base.day,revision:String(base.revision),remove:id});
+      const r=await request("/api/personal/journal/image?"+q,{method:"POST"});
+      if(!r.ok)throw Error();
+      const next=await r.json();
+      savedDoc.current=next.doc;index.current.set(base.day,next.doc);
+      setData(old=>old && {...old,doc:next.doc});
+      setMessage("图片已删除");
+    })().catch(()=>setMessage("未确认删除，请刷新核对。")).finally(()=>{
+      upload.current=null;setRemoving("");setUploading(false);
+    });
+  }
   function addImages(files: File[], field: string, offset: number) {
     if (!doc || readOnly || upload.current || !files.length) return;
     const targetDay = doc.day;
+    const previews=files.map(file=>URL.createObjectURL(file));
+    setPending(previews);
     setUploading(true);
     upload.current = (async () => {
       if (!await save()) return;
@@ -339,21 +451,29 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
         const base = savedDoc.current;
         if (!base || base.day !== targetDay) return;
         const q = new URLSearchParams({day:targetDay,revision:String(base.revision),field:anchor,offset:String(position)});
-        const response = await request("/api/personal/journal/image?"+q,{method:"POST",body:file});
+        const response = await request("/api/personal/journal/image?"+q,{method:"POST",body:await uploadBody(file)});
         if (!response.ok) {
           setMessage(response.status === 409 ? "已有新版本，重新打开后再粘贴图片。" : response.status === 413
             ? "这张图片超过 32 MB，请缩小后重试。" : response.status === 415 ? "无法读取这张图片，请使用 PNG 或 JPEG。" : "图片未确认保存，请刷新核对。");
           return;
         }
         const next: Pick<JournalData,"doc"|"media"> = await response.json();
+        const added=next.doc.blocks.find(b=>b.kind==="image"&&!base.blocks.some(old=>old.id===b.id));
+        if(!experiment && added?.file && !photos.current.has(added.file) && photos.current.size<96 && file.size<4000000 && /^(image\/(png|jpeg|webp|gif))$/.test(file.type)){
+          photos.current.set(added.file,URL.createObjectURL(file));
+        }
+        warm(next.doc);
+        index.current.set(targetDay,next.doc);
+        setPending(list=>list.slice(1));
         savedDoc.current = next.doc;
         setData(previous => previous && {...previous,doc:next.doc,media:{...previous.media,...next.media},
           dates:previous.dates.includes(targetDay) ? previous.dates : [...previous.dates,targetDay].sort().reverse()});
-        anchor = next.doc.blocks.find(b => b.kind === "image" && !base.blocks.some(old => old.id === b.id))?.id ?? "note";
+        anchor = added?.id ?? "note";
+        insertion.current={field:anchor,offset:0};
         position = 0;
       }
       setMessage("图片已保存");
-    })().catch(() => setMessage("图片未确认保存，请刷新核对。")).finally(() => {upload.current = null;setUploading(false);});
+    })().catch(() => setMessage("图片未确认保存，请刷新核对。")).finally(() => {previews.forEach(url=>URL.revokeObjectURL(url));setPending([]);upload.current = null;setUploading(false);});
   }
   async function download() {
     if (!doc || switching) return;
@@ -375,6 +495,7 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
   }}>
     <header className={s.tools} ref={tools} aria-label={title}>
       <div className={s.findBar} role="search">
+        {!experiment&&<small className={s.count}>共 {totals?totals.words.toLocaleString():"…"} 字 · {totals?totals.images+pending.length-Number(!!removing):"…"} 张图片</small>}
         <details className={s.menu} ref={menu} onBlur={e=>{
           if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false;
         }} onKeyDown={e=>{if(e.key==="Escape"){e.currentTarget.open=false;e.currentTarget.querySelector("summary")?.focus();}}}>
@@ -433,7 +554,7 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
       <label className={s.date}>选择日期<input type="date" aria-label="选择日记日期" value={day} onChange={e => selectDay(e.target.value)}/></label>
       {months.map(month => <details key={month} open={month === day.slice(0, 7) || undefined}>
         <summary>{month.replace("-", " 年 ")} 月</summary>
-        {archive.filter(d => d.startsWith(month)).map(d => <a href={"/journal?day=" + d} onClick={e => dayClick(e, d)} key={d} aria-current={d === day ? "page" : undefined}>{d.slice(8)} 日</a>)}</details>)}
+        {archive.filter(d => d.startsWith(month)).map(d => <a onPointerEnter={()=>warm(index.current.get(d))} onFocus={()=>warm(index.current.get(d))} href={"/journal?day=" + d} onClick={e => dayClick(e, d)} key={d} aria-current={d === day ? "page" : undefined}>{d.slice(8)} 日</a>)}</details>)}
     </aside>}<section className={s.desk}>
       {failed && <p className={s.status} role="alert">无法读取 {day} 的日记。 {retry}</p>}
       <div className={s.paper} aria-busy={switching && !failed}><header>{!experiment&&<time dateTime={doc.day}>{doc.day.replace("-", " 年 ").replace("-", " 月 ")} 日</time>}<h1>{experiment?"实验日志":"日记"}</h1></header>
@@ -454,10 +575,13 @@ export function JournalWorkspace({today,experiment=false}: {today: string;experi
         addImages(files,area instanceof HTMLTextAreaElement ? area.dataset.field ?? "note" : "note",
           area instanceof HTMLTextAreaElement ? area.selectionStart : doc.note.length);
       }}>
-        {doc.blocks.map(b => b.kind === "image" ? <figure key={b.id}><img loading="lazy" alt={experiment?"实验照片":"日记照片"} src={b.file ? data.media[b.file] : undefined}/></figure> :
+        {doc.blocks.map(b => b.kind === "image" ? b.id===removing?null:<figure className={s.photo} key={b.id}>
+          <img loading={experiment?"lazy":"eager"} alt={experiment?"实验照片":"日记照片"} src={b.file ? photos.current.get(b.file) ?? (fetching.current.has(b.file)?thumbs.current[b.file]:experiment?data.media[b.file]:data.media[b.file] && data.media[b.file]+"&preview=1") : undefined}/>
+          {!experiment&&<button type="button" onClick={()=>removeImage(b.id)}>删除图片</button>}</figure> :
           b.kind === "video" ? <video key={b.id} controls preload="metadata" src={b.file ? data.media[b.file] : undefined}/> :
           searching?marked(b.id,doc.edits[b.id]??b.text??"",b.kind==="heading"?s.matchHeading:s.matchText):<textarea data-field={b.id} key={b.id} className={b.kind === "heading" ? s.heading : s.paragraph} aria-label={(experiment?"实验日志":"日记")+(b.kind==="heading"?"小标题":"段落")} rows={1} value={doc.edits[b.id] ?? b.text ?? ""} onChange={e => edit(b.id, e.target.value)}/>)}
         {detachedEdits(doc).map(([k, v]) => searching?marked(k,v,s.matchText):<textarea data-field={k} className={s.paragraph} key={k} aria-label="保留的网页修订" value={v} rows={1} onChange={e => edit(k, e.target.value)}/>)}
+        {pending.map(url=><figure key={url}><img alt="正在插入" src={url}/></figure>)}
         {searching?marked("note",doc.note,s.matchText):<textarea data-field="note" className={s.note} aria-label={experiment?"实验日志正文":"日记正文"} placeholder={doc.blocks.length ? "继续写……" : experiment?"写下实验记录……":"写下今天的事……"} rows={5} value={doc.note} onChange={e => { changeDraft({...currentDraft.current ?? savedDoc.current ?? doc, note: e.target.value}); setSaveError(false); setMessage(""); }}/>}
       </fieldset></div><p role="status" className={s.status}>{switching ? (failed ? "" : "正在读取 " + day + "…") : uploading ? "正在保存图片…" : saving ? "正在自动保存…" : message || (dirty ? "等待自动保存…" : "")}{saveError && <button type="button" onClick={()=>void save()}>重试</button>}</p></section></div>
   </main>;

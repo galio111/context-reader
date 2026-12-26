@@ -2,6 +2,7 @@
 import {useState,type ReactNode} from "react";
 import {type Entry,type Task,type TodoData,type View,occurrenceKey,plusDays,nextHabit} from "./planner-model";
 import {completeCollection,undoRecord,habitStats,habitSource,type Signals} from "./planning";
+import {NotePhotos,Gallery} from "./NotePhotos";
 import {newTask} from "./PlanViews";
 
 import {Materials,habitName,signals} from "./TaskDetails";
@@ -37,20 +38,21 @@ export function Ideas({state:s,today,run,wishes}:Tools&{wishes:boolean}){
    <details className="td-collection"><summary>{i.title}<small>{i.created.slice(5)}</small></summary>
    <form className="td-inline" key={JSON.stringify(i)} onSubmit={e=>{
      e.preventDefault();
+     if(e.currentTarget.querySelector("button:disabled"))return;
      const data=new FormData(e.currentTarget),action=(e.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
      if(action==="remove"&&!confirm("删除这条"+label+"？"))return;
-     const item={...i,title:String(data.get("title")).trim(),notes:String(data.get("notes")),source:String(data.get("source"))};
+     const item={...i,images:data.getAll("images").map(String),title:String(data.get("title")).trim(),notes:String(data.get("notes")),source:String(data.get("source"))};
      void run(v=>{
        check(v[field]?.find(x=>x.id===i.id),i);
        const rest=v[field]!.filter(x=>x.id!==i.id);
        if(action==="remove")return {...v,[field]:rest};
-       if(action==="plan")return {...v,[field]:rest,tasks:[...v.tasks,{...newTask(item.title,today),planDate:plusDays(today,1),notes:[item.notes,item.source].filter(Boolean).join("\n")}]};
+       if(action==="plan")return {...v,[field]:rest,tasks:[...v.tasks,{...newTask(item.title,today),planDate:plusDays(today,1),images:item.images,notes:[item.notes,item.source].filter(Boolean).join("\n")}]};
        if(action==="wish")return {...v,[field]:rest,wishes:[item,...v.wishes||[]]};
        return {...v,[field]:v[field]!.map(x=>x.id===i.id?item:x)};
      },action==="plan"?"已加入明天的计划":action==="wish"?"已移到心愿清单":action==="remove"?"已删除":"已保存");
    }}>
      <label>{label}<input name="title" required defaultValue={i.title} maxLength={4096}/></label>
-     <label>备注<textarea name="notes" defaultValue={i.notes} maxLength={26000}/></label>
+     <NotePhotos notes={i.notes} initial={i.images}/>
      <label>来源或链接<input name="source" defaultValue={i.source} maxLength={4096}/></label>
      <div className="td-actions"><button>保存</button><button value="plan">安排到明天</button>{!wishes&&<button value="wish">移到心愿清单</button>}<button value="remove">删除</button></div>
    </form><Materials text={i.source}/>
@@ -59,7 +61,7 @@ export function Ideas({state:s,today,run,wishes}:Tools&{wishes:boolean}){
   {finished.map(h=><div key={h.key} className="td-idea-row td-checked">
     <button type="button" className="td-tick" role="checkbox" aria-checked={true} aria-label={"恢复「"+h.title+"」"}
       onClick={()=>void run(v=>undoRecord(v,h.key),"已恢复到"+(wishes?"心愿清单":"灵感池"))}><svg viewBox="0 0 20 20" aria-hidden><path d="M4 10l4 4 8-9" pathLength="1"/></svg></button>
-    <div className="td-idea-past"><strong>{h.title}</strong><small>{h.occ.slice(5)}</small></div>
+    <div className="td-idea-past"><strong>{h.title}</strong><Gallery images={h.collection?.item.images??[]}/><small>{h.occ.slice(5)}</small></div>
   </div>)}
  </details>}
  </>;
