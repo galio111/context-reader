@@ -21,14 +21,14 @@ grant select,insert on public.todo_note_images,public.study_checks to service_ro
 create or replace function public.study_accuracy(p_owner uuid) returns table(day date,kind text,total bigint,hits bigint)
 language sql stable security invoker set search_path=pg_catalog,public as $$
  with ranked as (
-  select (reviewed_at at time zone 'Asia/Shanghai')::date d, rating>1 ok,
+  select public.study_learning_day_v7(reviewed_at) d, rating>1 ok,
    reviewed_at-(previous->>'last_review')::timestamptz gap,
-   row_number() over(partition by card_id,(reviewed_at at time zone 'Asia/Shanghai')::date order by reviewed_at,id) n
-  from public.study_reviews where user_id=p_owner and not undone and reviewed_at>=date_trunc('day',now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai'-interval '89 days'
+   row_number() over(partition by card_id,public.study_learning_day_v7(reviewed_at) order by reviewed_at,id) n
+  from public.study_reviews where user_id=p_owner and not undone and reviewed_at>=public.study_day_start_v7(public.study_learning_day_v7(now())-89)
  ), attempts as (
   select d,'daily'::text k,ok from ranked where n=1 and gap>interval '0'
   union all select d,'delay',ok from ranked where n=1 and gap>=interval '7 days'
-  union all select (answered_at at time zone 'Asia/Shanghai')::date,kind,correct from public.study_checks where owner_id=p_owner
+  union all select public.study_learning_day_v7(answered_at),kind,correct from public.study_checks where owner_id=p_owner
  ) select d,k,count(*),count(*) filter(where ok) from attempts group by d,k
 $$;
 revoke all on function public.study_accuracy(uuid) from public,anon,authenticated;

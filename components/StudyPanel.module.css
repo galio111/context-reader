@@ -340,13 +340,18 @@
 .accuracy article p{margin:8px 0 12px}
 .accuracy article button{margin-top:auto}
 .accuracyBars{width:100%}
-.accuracyBars span[data-selected=true]{outline:1px solid var(--study-muted);outline-offset:1px}
+.dayHint{display:block;color:var(--study-muted);font-size:12px;line-height:1.6}
 .scoreDate{min-height:44px;padding:0 10px;background:var(--study-soft);color:var(--study-ink);border:1px solid var(--study-line);border-radius:10px;cursor:pointer}
 @media(max-width:700px){.accuracy{grid-template-columns:1fr}}
 .accuracy h3,.check b{font-size:16px;color:var(--study-ink);margin:0}
 .accuracy strong{font-size:30px;font-variant-numeric:tabular-nums;color:var(--study-accent);margin-right:6px}
-.accuracyBars{display:flex;gap:4px;height:48px;margin:8px 0}
-.accuracyBars span{flex:1;background:var(--study-line);border-radius:4px;display:flex;align-items:end}
+.accuracyBars{position:relative;display:flex;height:48px;margin:8px 0;isolation:isolate}
+.dialog .accuracy .accuracyBars button{position:static;display:flex;flex:1;min-width:0;min-height:0;height:100%;background:transparent;padding:0 2px;margin:0;border:0;border-radius:4px;transition:none;transform:none;overflow:visible}
+.accuracyBars button>span:first-child{flex:1;height:100%;background:var(--study-line);border-radius:4px;display:flex;align-items:end}
+.accuracyBars button[aria-pressed=true]>span:first-child{outline:1px solid var(--study-muted);outline-offset:1px}
+.accuracyBars button>span[data-active=true]{outline:2px solid var(--study-accent);outline-offset:1px}
+.accuracyBars span[data-partial=true] i{opacity:.5}
+.accuracyBars .scoreTip{position:absolute;bottom:calc(100% + 7px);width:max-content;max-width:100%;translate:-50% 0;pointer-events:none;padding:6px 9px;box-sizing:border-box;background:var(--study-ink);color:var(--study-surface);font-size:12px;line-height:1.5;border-radius:8px;box-shadow:0 3px 10px #0002;font-variant-numeric:tabular-nums;white-space:normal;z-index:2}
 .accuracyBars i{width:100%;border-radius:4px;background:var(--study-accent)}
 .accuracy article:nth-child(even) i{background:var(--study-chart)}
 .check{margin-top:12px;font-size:16px;color:var(--study-ink)}

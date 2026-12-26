@@ -24,7 +24,7 @@ with owner as (
  and (l.reviewed>now()-interval '48 hours' or exists(
    select 1 from study_form_items f where f.owner_id=l.id and f.answered_at>now()-interval '48 hours'))
  and not exists(select 1 from study_form_items f where f.owner_id=l.id and f.word=l.word
-   and greatest(f.day,(f.answered_at at time zone 'Asia/Shanghai')::date)>l.d-30)
+   and greatest(f.day,study_learning_day_v7(f.answered_at))>study_learning_day_v7(now())-30)
  and not exists(select 1 from study_prior_targets t where t.owner_id=l.id and t.word=l.word)
  and not exists(select 1 from study_generated g where g.owner_id=l.id and g.word=l.word
     and not exists(select 1 from study_form_items f where f.owner_id=l.id and f.sentence=g.sentence))

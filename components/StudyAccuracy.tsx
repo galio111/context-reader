@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {comparableScores,summarize,type Check,type Report,type Kind} from "@/lib/studyAccuracy";
+import {comparableScores,scoreTip,summarize,type Check,type Report,type Kind} from "@/lib/studyAccuracy";
 import {studyHistoryDays} from "@/lib/studyPresentation";
 import styles from "./StudyPanel.module.css";
 const labels:Record<Kind,[string,string]>={
@@ -11,25 +11,38 @@ const labels:Record<Kind,[string,string]>={
 };
 const endpoint="/api/study/accuracy";
 
-export function StudyAccuracy({today}:{today:string}){
+export function StudyAccuracy({today:snapshotDay}:{today:string}){
  const [selected,select]=useState("");
- const dayKey=selected||today;
+ const [preview,show]=useState<{kind:Kind;day:string}>();
+ const pending=useRef<AbortController|null>(null);
  const question=useRef<HTMLDivElement>(null);
  const [data,set]=useState<Report>(),[error,warn]=useState(""),[busy,wait]=useState(false);
+ const today=data?.today??snapshotDay;
  const [correct,reveal]=useState("");
  const [test,ask]=useState<Check>(),[chosen,pick]=useState(""),[retry,reload]=useState(0);
  useEffect(()=>{
   const c=new AbortController();
+  pending.current=c;
   fetch(endpoint,{signal:c.signal,cache:"no-store"}).then(async r=>{
    if(!r.ok)throw Error();const report=await r.json();
-   if(!c.signal.aborted){set(report);warn("");}
+   if(!c.signal.aborted){set(report);warn(old=>old==="读取失败"?"":old);}
   }).catch(()=>{if(!c.signal.aborted)warn("读取失败");});
   return ()=>c.abort();
- },[retry,today]);
+ },[retry,snapshotDay]);
+ useEffect(()=>{
+  if(!data?.nextDayAt)return;
+  const remaining=Date.parse(data.nextDayAt)-Date.now();
+  const refresh=()=>{if(!document.hidden)reload(n=>n+1);};
+  const timer=window.setTimeout(refresh,remaining>0?remaining+300:60000);
+  document.addEventListener("visibilitychange",refresh);
+  return ()=>{window.clearTimeout(timer);document.removeEventListener("visibilitychange",refresh);};
+ },[data?.nextDayAt,retry]);
+ useEffect(()=>{select("");show(undefined);warn(old=>old==="今天 8 题已完成。"?"":old);},[today]);
  useEffect(()=>{
   if(test)question.current?.scrollIntoView({block:"center",behavior:"instant"});
  },[test]);
  const days=studyHistoryDays([],today,14).map(d=>d.day);
+ const dayKey=days.includes(selected)?selected:today;
  async function start(kind:Check["kind"]){
   if(!data)return;
   wait(true);warn("");select("");
@@ -40,6 +53,7 @@ export function StudyAccuracy({today}:{today:string}){
    pick("");reveal("");
    if("question" in next){ask(next);return;}
    ask(undefined);
+   if("done" in next)reload(n=>n+1);
    warn("done" in next?"今天 8 题已完成。":kind==="fixed"?"当前可用词不足以按原比例组卷，请继续学习或明天再试。":"暂时没有可用长句。后台会定时补题，请稍后再试。");
   }catch{warn("出题失败，请重试。");}finally{wait(false);}
  }
@@ -50,25 +64,36 @@ export function StudyAccuracy({today}:{today:string}){
    const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({op:"answer",question:test.question,choice:value})});
    if(r.status===409){ask(undefined);warn("这道题已作答或已更新，请开始下一题。");reload(n=>n+1);return;}
    if(!r.ok)throw Error();
-   const result=await r.json();set(result.report);reveal(result.answer);pick(value);
+   const result=await r.json();pending.current?.abort();select("");set(result.report);reveal(result.answer);pick(value);
   }catch{warn("未确认保存，请重新提交。");}
   finally{wait(false);}
  }
  return <section className={styles.surface}>
   <div className={styles.sectionHead}><h2>记忆与应用</h2><select className={styles.scoreDate} value={dayKey} aria-label="查看每日正确率" onChange={e=>select(e.target.value)}>
-   {days.slice().reverse().map(day=><option key={day} value={day}>{day===today?"今天":day.slice(5).replace("-"," 月 ")+" 日"}</option>)}
+   {days.slice().reverse().map(day=><option key={day} value={day}>{(day===today?"今天 · ":"")+day.slice(5).replace("-"," 月 ")+" 日"}</option>)}
   </select></div>
+  <small className={styles.dayHint}>北京时间凌晨 1 点换日 · 悬停查看，点击柱形对照当天四项数据</small>
   <div className={styles.accuracy}>{(Object.keys(labels) as Kind[]).map(kind=>{
    const all=data?.days??[],rows=comparableScores(all),now=summarize(all,kind,dayKey,dayKey),period=summarize(rows,kind,days[0],today);
    return <article key={kind}>
     <h3>{labels[kind][0]}</h3>
     <div><strong>{now.percent===null?"—":now.percent+"%"}</strong> {!data?(error?"数据不可用":"读取中…"):now.total?now.hits+" / "+now.total+" 答对":(dayKey===today?"今天":dayKey.slice(5))+"暂无记录"}</div>
     {kind==="fixed"&&now.total>0&&now.total<8&&<small>已答 {now.total} / 8，暂不计入趋势</small>}
-    <div className={styles.accuracyBars}>{days.map(day=>{
-     const d=summarize(rows,kind,day,day);
-     const tip=day.slice(5)+" · "+(d.total?d.hits+"/"+d.total+" 正确，"+d.percent+"%":"无记录");
-     return <span key={day} data-selected={day===dayKey} title={tip} role="img" aria-label={tip}><i style={{height:d.total?Math.max(3,d.percent!)+"%":0}}/></span>;
-    })}</div>
+    <div className={styles.accuracyBars} role="group" aria-label={labels[kind][0]+"历史"} onPointerLeave={()=>show(undefined)}>
+     {days.map((day,index)=>{
+      const d=summarize(all,kind,day,day);
+      const tip=scoreTip(day,kind,d);
+      const active=preview?.kind===kind&&preview.day===day;
+      const partial=kind==="fixed"&&d.total>0&&d.total<8;
+      return <button type="button" key={day} aria-pressed={day===dayKey} aria-label={tip}
+       onPointerEnter={()=>show({kind,day})} onFocus={()=>show({kind,day})}
+       onBlur={()=>show(undefined)} onClick={()=>{select(day);show({kind,day});}}
+       onKeyDown={e=>{if(e.key==="Escape")show(undefined);}}>
+       <span data-active={active} data-partial={partial}><i style={{height:d.total?Math.max(3,d.percent!)+"%":0}}/></span>
+       {active&&<span role="tooltip" className={styles.scoreTip} style={{left:"clamp(min(110px, 50%), "+((index+.5)/days.length*100)+"%, max(50%, 100% - 110px))"}}>{tip}</span>}
+      </button>;
+     })}
+    </div>
     <small>近 14 天　{!data?"—":period.total?period.percent+"% · "+period.hits+" / "+period.total:"暂无记录"}</small>
     <p>{labels[kind][1]}</p>
     {kind==="context"&&data?.ready&&<small>待抽取 {data.ready.total} 题 · 其中 AI 长句 {data.ready.ai} 题</small>}
@@ -78,7 +103,7 @@ export function StudyAccuracy({today}:{today:string}){
   <details className={styles.checkInfo}>
    <summary>题目如何选取？成绩如何比较？</summary>
    <p>固定难度按首次入池时的 FSRS 难度分档，低于 6、6 到不足 9、9 及以上。每套 4 个名词、2 个动词、2 个形容词，抽题时距上次复习至少 24 小时。分档只控制题目构成，不能保证每套完全等难。</p>
-   <p>固定卷同档新词不足时，至少隔 21 个自然日再考旧词，换掉上次的干扰项。语境题优先使用后台预生成的长句，另有 24–29 词的备用题。语境抽题时避开近 30 个自然日考过的词，旧词换新句。只记首次提交，收起再打开继续未答题。四选一盲猜也有 25% 的机会答对，建议连看多套完整成绩。</p>
+   <p>固定卷同档新词不足时，至少隔 21 个学习日再考旧词，换掉上次的干扰项。语境题优先使用后台预生成的长句，另有 24–29 词的备用题。语境抽题时避开近 30 个学习日考过的词，旧词换新句。只记首次提交，收起再打开继续未答题。四选一盲猜也有 25% 的机会答对，建议连看多套完整成绩。</p>
    {!!data?.legacy&&<p>旧版的 {data.legacy} 条作答已保留，不计入新版统计。</p>}
   </details>
   {error&&<p role="status">{error} {error==="读取失败"&&<button onClick={()=>reload(n=>n+1)}>重试</button>}</p>}

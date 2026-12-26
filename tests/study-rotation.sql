@@ -2,7 +2,7 @@
 begin;
 set local statement_timeout='90s';
 do $$
-declare o uuid; i int; d date:=(now() at time zone 'Asia/Shanghai')::date; q jsonb;
+declare o uuid; i int; d date:=public.study_learning_day_v7(now()); q jsonb;
 begin
 select owner_id into strict o from personal_todo_workspace limit 1;
 if exists(select 1 from study_form_items where owner_id=o) then raise exception 'Live session';end if;

@@ -13,7 +13,7 @@ begin
  for attempt in 1..3 loop
   prompt:=study_form_draw(owner_key,'fixed');
   if prompt ? 'answer' or not prompt ? 'question' or prompt<>study_form_draw(owner_key,'fixed') then raise exception 'Unstable draw';end if;
-  if (select array_agg(tier order by tier) from study_form_items where owner_id=owner_key and day=(now() at time zone 'Asia/Shanghai')::date)<>array[1,1,2,2,2,3,3,3] then raise exception 'Wrong levels';end if;
+  if (select array_agg(tier order by tier) from study_form_items where owner_id=owner_key and day=public.study_learning_day_v7(now()))<>array[1,1,2,2,2,3,3,3] then raise exception 'Wrong levels';end if;
   for n in 1..8 loop
    prompt:=study_form_draw(owner_key,'fixed');
    select * into strict item from study_form_items where id=(prompt->>'question')::uuid;
@@ -23,7 +23,7 @@ begin
    if study_form_answer(owner_key,item.id,(select v from unnest(item.choices)v where v<>item.answer limit 1)) is not null then raise exception 'Second score';end if;
   end loop;
   if not study_form_draw(owner_key,'fixed') ? 'done' then raise exception 'Additional draw';end if;
-  update study_form_items set day=day-attempt,answered_at=answered_at-interval '1 day'*attempt where day=(now() at time zone 'Asia/Shanghai')::date and owner_id=owner_key;
+  update study_form_items set day=day-attempt,answered_at=answered_at-interval '1 day'*attempt where day=public.study_learning_day_v7(now()) and owner_id=owner_key;
  end loop;
  if (select count(distinct word) from study_form_items where owner_id=owner_key)<>24 then raise exception 'Repeated target';end if;
  prompt:=study_form_draw(owner_key,'context');
@@ -36,10 +36,10 @@ begin
  if not study_form_draw(owner_key,'context') ? 'empty' then raise exception 'Bank not empty';end if;
  -- Force a small pool. At 20 days a redraw must fail; at 21 it must be a new form.
  insert into study_form_items(owner_id,kind,day,slot,word,choices,answer,selected)
- select owner_key,'fixed',(now() at time zone 'Asia/Shanghai')::date-20,row_number() over(),word,
+ select owner_key,'fixed',public.study_learning_day_v7(now())-20,row_number() over(),word,
  array['甲','乙','丙','丁'],'甲','甲' from study_form_pool where owner_id=owner_key;
  if not study_form_draw(owner_key,'fixed') ? 'empty' then raise exception 'Early reuse';end if;
- update study_form_items set day=day-1 where owner_id=owner_key and day=(now() at time zone 'Asia/Shanghai')::date-20;
+ update study_form_items set day=day-1 where owner_id=owner_key and day=public.study_learning_day_v7(now())-20;
  if not study_form_draw(owner_key,'fixed') ? 'question' then raise exception 'No rotation';end if;
  update study_form_items set day=day-40,answered_at=answered_at-interval '40 days' where owner_id=owner_key;
  insert into study_generated(owner_id,word,sentence,answer,distractors)

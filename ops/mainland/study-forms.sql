@@ -70,8 +70,8 @@ language sql stable security invoker set search_path=pg_catalog,public as $$
  ), unused as (
   select b.* from bank b join public.study_recent_words(p_owner) l using(word)
   where not exists(select 1 from public.study_form_items f where f.owner_id=p_owner and f.sentence=b.sentence)
-  and not exists(select 1 from public.study_form_items f where f.owner_id=p_owner and f.word=b.word and greatest(f.day,(f.answered_at at time zone 'Asia/Shanghai')::date) >
-      (now() at time zone 'Asia/Shanghai')::date-30)
+  and not exists(select 1 from public.study_form_items f where f.owner_id=p_owner and f.word=b.word and greatest(f.day,public.study_learning_day_v7(f.answered_at)) >
+      public.study_learning_day_v7(now())-30)
   and not exists(select 1 from public.study_prior_targets t where t.owner_id=p_owner and t.word=b.word)
  )
  select distinct on (b.word) b.* from unused b where not exists(
@@ -87,7 +87,7 @@ grant execute on function public.study_recent_words(uuid),public.study_ready(uui
 create or replace function public.study_form_draw(p_owner uuid,p_kind text)
 returns jsonb language plpgsql security invoker set search_path=pg_catalog,public as $$
 declare
- d date:=(now() at time zone 'Asia/Shanghai')::date;
+ d date:=public.study_learning_day_v7(now());
  item public.study_form_items%rowtype;
  n integer;
 begin
@@ -130,7 +130,7 @@ begin
    ), ranked as (
     select e.*,row_number() over(partition by tier,pos order by h.last_day nulls first,random()) r
     from eligible e left join (
-     select word,max(greatest(day,(answered_at at time zone 'Asia/Shanghai')::date)) last_day
+     select word,max(greatest(day,public.study_learning_day_v7(answered_at))) last_day
      from public.study_form_items where owner_id=p_owner group by word
     ) h using(word)
     where (h.last_day is null or h.last_day<=d-21)
@@ -172,7 +172,7 @@ begin
  perform pg_advisory_xact_lock(hashtextextended(p_owner::text,172));
  update public.study_form_items set selected=p_choice,answered_at=now()
  where owner_id=p_owner and id=p_id and selected is null and p_choice=any(choices)
-  and (kind='context' or day=(now() at time zone 'Asia/Shanghai')::date)
+  and (kind='context' or day=public.study_learning_day_v7(now()))
  returning answer into result;
  if result is null then
   select answer into result from public.study_form_items where id=p_id and owner_id=p_owner and selected=p_choice;
@@ -185,10 +185,10 @@ returns jsonb language sql stable security invoker set search_path=pg_catalog,pu
  with scores as (
   select day,kind,total,hits from public.study_accuracy(p_owner) where kind in ('daily','delay')
   union all
-  select (answered_at at time zone 'Asia/Shanghai')::date,kind,count(*),count(*)filter(where selected=answer)
+  select public.study_learning_day_v7(answered_at),kind,count(*),count(*)filter(where selected=answer)
    from public.study_form_items where owner_id=p_owner and selected is not null group by 1,2
  )
- select jsonb_build_object('days',(select coalesce(jsonb_agg(scores),'[]') from scores),
+ select jsonb_build_object('today',public.study_learning_day_v7(now()),'nextDayAt',public.study_day_start_v7(public.study_learning_day_v7(now())+1),'days',(select coalesce(jsonb_agg(scores),'[]') from scores),
   'ready', (select jsonb_build_object('ai',count(created_at),'total',count(*)) from public.study_ready(p_owner)),
   'legacy',(select count(*) from public.study_checks where owner_id=p_owner))
 $$;

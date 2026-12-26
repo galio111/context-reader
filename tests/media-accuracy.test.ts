@@ -33,3 +33,18 @@ test("weighted totals, missing values and incomplete tests",async()=>{
  assert.equal(summarize(rows,"fixed",day,day).total,8);
  assert.equal(summarize(rows,"context",day,day).percent,0);
 });
+
+test("all charts distinguish zero, missing and incomplete attempts at the learning-day boundary",async()=>{
+ const {scoreTip}=await import("../lib/studyAccuracy");
+ const {shanghaiDay}=await import("../lib/studyScheduler");
+ const day=shanghaiDay(new Date("2026-12-27T00:04:20+08:00"));
+ assert.equal(day,"2026-12-26");
+ assert.equal(shanghaiDay(new Date("2026-12-27T01:00:00+08:00")),"2026-12-27");
+ for(const kind of ["daily","fixed","delay","context"] as const){
+  const score=summarize([{kind,day,total:8,hits:8}],kind,day,day);
+  assert.equal(scoreTip(day,kind,score),"12 月 26 日 · 100% · 答对 8/8");
+  assert.match(scoreTip(day,kind,summarize([],kind,day,day)),/暂无记录/);
+  assert.match(scoreTip(day,kind,{hits:0,total:1,percent:0}),/0% · 答对 0\/1/);
+ }
+ assert.match(scoreTip(day,"fixed",{hits:2,total:3,percent:67}),/未完成/);
+});
