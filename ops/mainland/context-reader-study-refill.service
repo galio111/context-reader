@@ -1,0 +1,11 @@
+[Unit]
+Description=Prepare private English comprehension questions
+After=network-online.target docker.service
+Wants=network-online.target
+ConditionPathExists=/opt/context-reader-current/ops/mainland/study-refill.py
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/context-reader-current/ops/mainland/study-refill.py
+TimeoutStartSec=210
+Nice=10

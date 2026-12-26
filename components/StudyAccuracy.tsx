@@ -5,9 +5,9 @@ import {studyHistoryDays} from "@/lib/studyPresentation";
 import styles from "./StudyPanel.module.css";
 const labels:Record<Kind,[string,string]>={
  daily:["每日复习正确率","每词每天首次复习，自评答对含犹豫后答对。排除首次学习和撤销。"],
- fixed:["固定难度测试正确率","每天 8 个新考词，难度低、中、高各 2、3、3 题。完成整组才计入趋势。"],
+ fixed:["固定难度测试正确率","每天 8 题，优先考新词。难度低、中、高各 2、3、3 题。完成整组才计入趋势。"],
  delay:["延迟回忆正确率","上次作答距今次至少 168 小时，按每日首次复习的自评计算。"],
- context:["陌生语境理解正确率","在 24–45 词的新句中判断已学词的含义。每个目标词和句子只测一次。"]
+ context:["陌生语境理解正确率","根据近期复习提前准备 32–45 词的 AI 长句，每句只考一次。"]
 };
 const endpoint="/api/study/accuracy";
 
@@ -40,7 +40,7 @@ export function StudyAccuracy({today}:{today:string}){
    pick("");reveal("");
    if("question" in next){ask(next);return;}
    ask(undefined);
-   warn("done" in next?"今天 8 题已完成。":kind==="fixed"?"当前可用词不足以按原比例组卷，请继续学习或明天再试。":"暂无符合条件的新长句，已做过的题不会重复。");
+   warn("done" in next?"今天 8 题已完成。":kind==="fixed"?"当前可用词不足以按原比例组卷，请继续学习或明天再试。":"暂时没有可用长句。后台会定时补题，请稍后再试。");
   }catch{warn("出题失败，请重试。");}finally{wait(false);}
  }
  async function answer(value:string){
@@ -71,18 +71,19 @@ export function StudyAccuracy({today}:{today:string}){
     })}</div>
     <small>近 14 天　{!data?"—":period.total?period.percent+"% · "+period.hits+" / "+period.total:"暂无记录"}</small>
     <p>{labels[kind][1]}</p>
+    {kind==="context"&&data?.ready&&<small>待抽取 {data.ready.total} 题 · 其中 AI 长句 {data.ready.ai} 题</small>}
     {(kind==="fixed"||kind==="context")&&<button disabled={!data||busy} onClick={()=>void start(kind)}>{kind==="fixed"?"固定难度小测":"新语境小测"}</button>}
    </article>;
   })}</div>
   <details className={styles.checkInfo}>
    <summary>题目如何选取？成绩如何比较？</summary>
    <p>固定难度按首次入池时的 FSRS 难度分档，低于 6、6 到不足 9、9 及以上。每套 4 个名词、2 个动词、2 个形容词，抽题时距上次复习至少 24 小时。分档只控制题目构成，不能保证每套完全等难。</p>
-   <p>语境题来自独立长句题库。两项测试不共用目标词。只记首次提交，收起再打开继续未答题。四选一盲猜也有 25% 的机会答对，建议连看多套完整成绩。</p>
+   <p>固定卷同档新词不足时，至少隔 21 个自然日再考旧词，换掉上次的干扰项。语境题优先使用后台预生成的长句，另有 24–29 词的备用题。语境抽题时避开近 30 个自然日考过的词，旧词换新句。只记首次提交，收起再打开继续未答题。四选一盲猜也有 25% 的机会答对，建议连看多套完整成绩。</p>
    {!!data?.legacy&&<p>旧版的 {data.legacy} 条作答已保留，不计入新版统计。</p>}
   </details>
   {error&&<p role="status">{error} {error==="读取失败"&&<button onClick={()=>reload(n=>n+1)}>重试</button>}</p>}
   {test&&<div ref={question} className={styles.check}>
-    <small>{test.kind==="fixed"?"第 "+test.slot+" / 8 题 · "+({noun:"名词",verb:"动词",adjective:"形容词"}[test.pos??""]??""):"语境理解"}</small>
+    <small>{test.kind==="fixed"?"第 "+test.slot+" / 8 题 · "+({noun:"名词",verb:"动词",adjective:"形容词"}[test.pos??""]??""):"语境理解 · "+test.sentence?.trim().split(/\s+/).length+" 词"}</small>
     <br/><b>{test.word}</b>　{test.sentence?"在下句中是什么意思？":"最接近哪个意思？"}
     {test.sentence&&<p lang="en">{test.sentence.split(/(\b[A-Za-z]+\b)/).map((part,i)=>part.toLowerCase()===test.word?<strong key={i}>{part}</strong>:part)}</p>}
     <div>{test.choices.map(c=><button key={c} disabled={busy||!!chosen} onClick={()=>void answer(c)}>{c}</button>)}</div>

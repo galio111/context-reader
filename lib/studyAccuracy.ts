@@ -1,7 +1,7 @@
 export type Kind="daily"|"delay"|"fixed"|"context";
 export type Score={day:string;kind:Kind;total:number;hits:number};
 export type Check={kind:"fixed"|"context";question:string;word:string;sentence?:string;pos?:string;slot:number;choices:string[]};
-export type Report={days:Score[];legacy:number};
+export type Report={days:Score[];legacy:number;ready?:{ai:number;total:number}};
 export function comparableScores(rows:Score[]){
  return rows.filter(row=>row.kind!=="fixed"||row.total===8);
 }

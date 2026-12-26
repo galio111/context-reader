@@ -21,7 +21,7 @@ create table if not exists public.study_form_items(
  kind text not null check (kind in ('fixed','context')), day date not null, slot integer not null,
  word text not null, tier int, pos text, sentence text, answer text not null, choices text[] not null,
  selected text, answered_at timestamptz,
- unique(owner_id,kind,day,slot),unique(owner_id,word),unique(owner_id,sentence),
+ unique(owner_id,kind,day,slot),unique(owner_id,sentence),
  check(array_length(choices,1)=4 and answer=any(choices) and (selected is null or selected=any(choices))));
 create table if not exists public.study_passages(
  word text primary key,sentence text unique not null,answer text not null, distractors text[] not null,
@@ -33,6 +33,54 @@ revoke all on public.study_form_pool,public.study_form_items,public.study_passag
 grant select,insert on public.study_form_pool,public.study_form_items to service_role;
 grant update(selected,answered_at) on public.study_form_items to service_role;
 grant select on public.study_passages to service_role;
+
+-- Reuse a lemma only after a cooldown. Sentences stay unique for life.
+alter table public.study_form_items drop constraint if exists study_form_items_owner_id_word_key;
+create unique index if not exists study_word_day on public.study_form_items(owner_id,word,day);
+create table if not exists public.study_generated(
+ owner_id uuid not null,word text not null,sentence text not null,answer text not null,
+ distractors text[] not null,created_at timestamptz not null default now(),
+ primary key(owner_id,sentence),
+ check(word~'^[a-z]+$' and cardinality(distractors)=3 and
+ cardinality(regexp_split_to_array(trim(sentence),'\s+')) between 32 and 45));
+create unique index if not exists study_generated_normalized on public.study_generated(owner_id,lower(regexp_replace(sentence,'[^a-zA-Z]','','g')));
+create table if not exists public.study_generation_budget(
+ owner_id uuid not null, day date not null, batches int not null,primary key(owner_id,day));
+alter table public.study_generated enable row level security;
+alter table public.study_generation_budget enable row level security;
+revoke all on public.study_generated,public.study_generation_budget from public,anon,authenticated;
+grant select on public.study_generated to service_role;
+
+create or replace function public.study_recent_words(p_owner uuid)
+returns table(word text,reviewed timestamptz) language sql stable security invoker set search_path=pg_catalog,public as $$
+ select lower(trim(u.payload->'dictionaryResult'->>'lemma')),max((c.memory->>'last_review')::timestamptz)
+ from public.study_cards c join public.user_data_objects u on u.user_id=c.user_id and u.object_key=c.entry_id
+ where c.user_id=p_owner and not c.suspended and (c.memory->>'reps')::int>0 and u.kind='vocabulary' and u.deleted_at is null
+ and u.payload->'dictionaryResult'->>'direction'='en_to_cn' and coalesce(u.payload->>'entryKind','')<>'sentence'
+ and lower(trim(u.payload->'dictionaryResult'->>'lemma'))~'^[a-z]{2,30}$'
+ group by 1
+$$;
+
+create or replace function public.study_ready(p_owner uuid)
+returns table(word text,sentence text,answer text,distractors text[],created_at timestamptz)
+language sql stable security invoker set search_path=pg_catalog,public as $$
+ with bank as (
+  select g.word,g.sentence,g.answer,g.distractors,g.created_at from public.study_generated g where owner_id=p_owner
+  union all select p.*,null::timestamptz from public.study_passages p
+ ), unused as (
+  select b.* from bank b join public.study_recent_words(p_owner) l using(word)
+  where not exists(select 1 from public.study_form_items f where f.owner_id=p_owner and f.sentence=b.sentence)
+  and not exists(select 1 from public.study_form_items f where f.owner_id=p_owner and f.word=b.word and greatest(f.day,(f.answered_at at time zone 'Asia/Shanghai')::date) >
+      (now() at time zone 'Asia/Shanghai')::date-30)
+  and not exists(select 1 from public.study_prior_targets t where t.owner_id=p_owner and t.word=b.word)
+ )
+ select distinct on (b.word) b.* from unused b where not exists(
+  select 1 from public.user_data_objects u where u.user_id=p_owner and u.kind='vocabulary' and u.deleted_at is null
+  and lower(trim(u.payload->'dictionaryResult'->>'lemma'))=b.word and position(lower(b.sentence) in lower(u.payload::text))>0)
+ order by b.word,b.created_at desc nulls last
+$$;
+revoke all on function public.study_recent_words(uuid),public.study_ready(uuid) from public,anon,authenticated;
+grant execute on function public.study_recent_words(uuid),public.study_ready(uuid) to service_role;
 
 -- A single canonical lemma per owner. Keep its difficulty at admission even
 -- when later FSRS reviews change the card. Recheck eligibility at draw time.
@@ -51,20 +99,11 @@ begin
   select count(*) into n from public.study_form_items where owner_id=p_owner and kind=p_kind and day=d;
   if p_kind='fixed' and n>=8 then return jsonb_build_object('done',true);end if;
   if p_kind='context' then
-   with learned as materialized (
-    select lower(trim(u.payload->'dictionaryResult'->>'lemma')) word,u.payload
-    from public.study_cards c join public.user_data_objects u on u.user_id=c.user_id and u.object_key=c.entry_id
-    where c.user_id=p_owner and not c.suspended and (c.memory->>'reps')::int>0 and u.kind='vocabulary' and u.deleted_at is null
-     and u.payload->'dictionaryResult'->>'direction'='en_to_cn' and coalesce(u.payload->>'entryKind','')<>'sentence'
-   )
    insert into public.study_form_items(owner_id,kind,day,slot,word,sentence,answer,choices)
    select p_owner,'context',d,n+1,p.word,p.sentence,p.answer,
     array(select v from unnest(array_prepend(p.answer,p.distractors)) v order by random())
-   from public.study_passages p
-   where not exists(select 1 from public.study_form_items f where f.owner_id=p_owner and f.word=p.word)
-    and not exists(select 1 from public.study_prior_targets t where t.owner_id=p_owner and t.word=p.word)
-    and exists(select 1 from learned l where l.word=p.word and position(lower(p.sentence) in lower(l.payload::text))=0)
-   order by random() limit 1 returning * into item;
+   from public.study_ready(p_owner) p
+   order by p.created_at desc nulls last,random() limit 1 returning * into item;
   else
    insert into public.study_form_pool(owner_id,word,difficulty)
    select p_owner,lower(trim(u.payload->'dictionaryResult'->>'lemma')),avg((c.memory->>'difficulty')::numeric)
@@ -87,17 +126,25 @@ begin
     where s->>'partOfSpeech' in ('noun','verb','adjective') and length(s->>'meaning') between 2 and 22
      and c.word not in ('reluctant','distinguish','subtle','retain','constraint','ambiguous','anticipate','consequence')
      and c.word not in (select t.word from public.study_prior_targets t where t.owner_id=p_owner)
-     and c.word not in (select b.word from public.study_passages b)
     order by c.word,c.id,ord
    ), ranked as (
-    select e.*,row_number() over(partition by tier,pos order by random()) r from eligible e
-    where not exists(select 1 from public.study_form_items i where i.owner_id=p_owner and i.word=e.word)
+    select e.*,row_number() over(partition by tier,pos order by h.last_day nulls first,random()) r
+    from eligible e left join (
+     select word,max(greatest(day,(answered_at at time zone 'Asia/Shanghai')::date)) last_day
+     from public.study_form_items where owner_id=p_owner group by word
+    ) h using(word)
+    where (h.last_day is null or h.last_day<=d-21)
+     and not exists(select 1 from public.study_form_items i where i.owner_id=p_owner and i.kind='context' and i.selected is null and i.word=e.word)
+     and not exists(select 1 from public.study_generated g where g.owner_id=p_owner and g.word=e.word and g.created_at>now()-interval '7 days')
    ), targets as materialized (
     select * from ranked where (tier,pos,r) in ((1,'noun',1),(1,'adjective',1),(2,'noun',1),(2,'verb',1),(2,'adjective',1),(3,'noun',1),(3,'noun',2),(3,'verb',1))
    ), built as materialized (
     select t.*,array(select a.meaning from (
       select distinct e.meaning from eligible e where e.pos=t.pos and e.tier=t.tier
       and e.word not in (select word from targets)
+      and not exists(select 1 from (select choices from public.study_form_items i
+       where i.owner_id=p_owner and i.word=t.word and i.kind='fixed' order by day desc limit 1) prev
+       where e.meaning=any(prev.choices))
       and not exists(select 1 from jsonb_array_elements(t.senses) sense where
         position(e.meaning in (sense->>'meaning'))>0 or position((sense->>'meaning') in e.meaning)>0)
      ) a order by (length(a.meaning)/6=length(t.meaning)/6) desc,random() limit 3) wrong from targets t
@@ -139,6 +186,7 @@ returns jsonb language sql stable security invoker set search_path=pg_catalog,pu
    from public.study_form_items where owner_id=p_owner and selected is not null group by 1,2
  )
  select jsonb_build_object('days',(select coalesce(jsonb_agg(scores),'[]') from scores),
+  'ready', (select jsonb_build_object('ai',count(created_at),'total',count(*)) from public.study_ready(p_owner)),
   'legacy',(select count(*) from public.study_checks where owner_id=p_owner))
 $$;
 revoke all on function public.study_form_report(uuid),public.study_form_draw(uuid,text),public.study_form_answer(uuid,uuid,text) from public,anon,authenticated;

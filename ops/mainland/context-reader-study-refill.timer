@@ -1,0 +1,10 @@
+[Unit]
+Description=Maintain the private comprehension question bank
+
+[Timer]
+OnCalendar=*:0/10
+Persistent=true
+AccuracySec=20s
+
+[Install]
+WantedBy=timers.target
