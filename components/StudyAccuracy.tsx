@@ -8,7 +8,7 @@ const labels:Record<Kind,[string,string]>={
  daily:["每日复习正确率","每词每天首次复习，自评答对含犹豫后答对。排除首次学习和撤销。"],
  fixed:["固定难度测试正确率","每天 8 题，优先考新词。难度低、中、高各 2、3、3 题。完成整组才计入趋势。"],
  delay:["延迟回忆正确率","上次作答距今次至少 168 小时，按每日首次复习的自评计算。"],
- context:["陌生语境独立理解率","读长句，先想再翻答案。独立自评达到基本理解或完全理解计入分子。"]
+ context:["陌生语境独立理解率","读长句，先想再翻答案。独立完成时，基本理解和完全理解都算达标。"]
 };
 const endpoint="/api/study/accuracy";
 
@@ -53,7 +53,7 @@ export function StudyAccuracy({today:snapshotDay,owner=""}:{today:string;owner?:
    if(!r.ok)throw Error();
    const next:Check|{done:true}|{empty:true}=await r.json();
    pick("");reveal("");
-   if("question" in next){ask(next);return;}
+   if("question" in next){ask(next);if(kind==="context")reload(n=>n+1);return;}
    ask(undefined);
    if("done" in next)reload(n=>n+1);
    warn("done" in next?"今天 8 题已完成。":kind==="fixed"?"当前可用词不足以按原比例组卷，请继续学习或明天再试。":"暂时没有可用长句。后台会定时补题，请稍后再试。");
@@ -77,15 +77,19 @@ export function StudyAccuracy({today:snapshotDay,owner=""}:{today:string;owner?:
   <small className={styles.dayHint}>北京时间凌晨 1 点换日 · 悬停查看，点击柱形对照当天四项数据</small>
   <div className={styles.accuracy}>{(Object.keys(labels) as Kind[]).map(kind=>{
    const all=data?.days??[],rows=comparableScores(all),now=summarize(all,kind,dayKey,dayKey),period=summarize(rows,kind,days[0],today);
+   const helpedDay=kind==="context"&&breakdown.assisted>0;
+   const helpedPeriod=kind==="context"?(data?.levels??[]).filter(r=>r.assisted&&r.day>=days[0]&&r.day<=today).reduce((n,r)=>n+r.n,0):0;
    return <article key={kind}>
     <h3>{labels[kind][0]}</h3>
-    <div><strong>{now.percent===null?"—":now.percent+"%"}</strong> {!data?(error?"数据不可用":"读取中…"):now.total?now.hits+" / "+now.total+(kind==="context"?" 达标":" 答对"):(dayKey===today?"今天":dayKey.slice(5))+"暂无记录"}</div>
+    <div><strong>{now.percent===null?"—":now.percent+"%"}</strong> {!data?(error?"数据不可用":"读取中…"):now.total?now.hits+" / "+now.total+(kind==="context"?" 达标":" 答对"):helpedDay?"已完成 "+breakdown.assisted+" 道辅助题":(dayKey===today?"今天":dayKey.slice(5))+"暂无记录"}</div>
     {kind==="fixed"&&now.total>0&&now.total<8&&<small>已答 {now.total} / 8，暂不计入趋势</small>}
     <div className={styles.accuracyBars} role="group" aria-label={labels[kind][0]+"历史"} onPointerLeave={()=>show(undefined)}>
      {days.map((day,index)=>{
       const d=summarize(all,kind,day,day);
-      const helped=kind==="context"?readingBreakdown(data?.levels,day).assisted:0;
-      const tip=scoreTip(day,kind,d)+(helped?" · 辅助 "+helped+" 题":"");
+      const stats=readingBreakdown(data?.levels,day);
+      const helped=kind==="context"?stats.assisted:0;
+      const baseTip=scoreTip(day,kind,d);
+      const tip=helped?(d.total?baseTip:baseTip.replace(" · 暂无记录",""))+" · 辅助达标 "+stats.helpedHits+"/"+helped:baseTip;
       const active=preview?.kind===kind&&preview.day===day;
       const partial=kind==="fixed"&&d.total>0&&d.total<8;
       return <button type="button" key={day} aria-pressed={day===dayKey} aria-label={tip}
@@ -97,7 +101,7 @@ export function StudyAccuracy({today:snapshotDay,owner=""}:{today:string;owner?:
       </button>;
      })}
     </div>
-    <small>近 14 天　{!data?"—":period.total?period.percent+"% · "+period.hits+" / "+period.total:"暂无记录"}</small>
+    <small>近 14 天　{!data?"—":period.total?period.percent+"% · "+period.hits+" / "+period.total:helpedPeriod?"尚无独立自评":"暂无记录"}{helpedPeriod>0&&" · 辅助 "+helpedPeriod+" 题"}</small>
     <p>{labels[kind][1]}</p>
     {kind==="context"&&data&&<>
      <small>独立自评　完全 {breakdown.counts[3]} · 基本 {breakdown.counts[2]} · 局部 {breakdown.counts[1]} · 未懂 {breakdown.counts[0]}</small>

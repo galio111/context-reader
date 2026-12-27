@@ -341,7 +341,7 @@
 .accuracy article button{margin-top:auto}
 .accuracyBars{width:100%}
 .dayHint{display:block;color:var(--study-muted);font-size:12px;line-height:1.6}
-.scoreDate{min-height:44px;padding:0 10px;background:var(--study-soft);color:var(--study-ink);border:1px solid var(--study-line);border-radius:10px;cursor:pointer}
+.dialog .sectionHead .scoreDate{width:auto;max-width:100%;min-height:44px;padding:0 10px;background:var(--study-soft);color:var(--study-ink);border:1px solid var(--study-line);border-radius:10px;cursor:pointer}
 @media(max-width:700px){.accuracy{grid-template-columns:1fr}}
 .accuracy h3,.check b{font-size:16px;color:var(--study-ink);margin:0}
 .accuracy strong{font-size:30px;font-variant-numeric:tabular-nums;color:var(--study-accent);margin-right:6px}
